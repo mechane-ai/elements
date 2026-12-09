@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "options": { "typeAware": false },
+  "rules": {
+    "import/no-unassigned-import": "off",
+    "promise/always-return": "off",
+    "unicorn/consistent-function-scoping": "off"
+  },
+  "ignorePatterns": ["dist/**", "node_modules/**", "storybook-static/**", "**/*.stories.tsx", "templates/**"]
+}

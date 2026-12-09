@@ -1,0 +1,7 @@
+node_modules/
+dist/
+storybook-static/
+.elements-release/
+.elements-consumer/
+*.tgz
+.DS_Store
