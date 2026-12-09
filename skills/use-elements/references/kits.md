@@ -15,8 +15,7 @@ interpretability kits:
   `@mechane-ai/elements/charts/transforms` first. A list may sort and filter the rows it is given.
 
 An explorable essay is not a kit: it uses the teaching layers in [teaching](teaching.md), which replace the old
-explainers kit. The rules for kits are
-[contract 141](https://github.com/mechane-ai/mechane/blob/main/workspaces/core/.contracts/141-ui-domain-kits/CONTRACT.md).
+explainers kit. Kit components follow the layering rules in `.dependency-cruiser.cjs` and the conventions above.
 
 | Kit              | Entry                    | Use it for                                                                   |
 | ---------------- | ------------------------ | ---------------------------------------------------------------------------- |

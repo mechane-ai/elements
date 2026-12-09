@@ -1,0 +1,8 @@
+allowBuilds:
+  '@swc/core': false
+  esbuild: false
+permissions:
+  '@tanstack/react-table':
+    skills: false
+  '@ui-sdk/core':
+    skills: false

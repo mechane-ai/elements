@@ -177,8 +177,7 @@ Every path below belongs to `@mechane-ai/elements`. There is one package, versio
 
 Focused entries keep renderer and chart dependencies out of basic controls. There is no all-components barrel. Renderers
 initialize when used, without a consumer-managed worker pool or grammar CDN. The
-[content guide](https://github.com/mechane-ai/mechane/blob/main/workspaces/core/docs/ui-content.md) explains assets,
-input limits, and readable fallbacks.
+[use-elements skill](skills/use-elements/SKILL.md) covers composition, asset limits, and readable fallbacks.
 
 ## The 5 page archetypes & layout grammar
 
@@ -448,7 +447,7 @@ Statistics stay outside charts. Compute bins, quantiles, densities and fits with
 
 The table is the library's own `chartGuide`: one entry per registered chart, grouped by family, with the question the
 chart answers. Each family is the import entry `@mechane-ai/elements/charts/<family>`. The
-[chart guide](https://github.com/mechane-ai/mechane/blob/main/workspaces/core/docs/ui-charts.md#choose-a-chart) adds
+[charts guide](skills/use-elements/references/charts.md) adds
 when to use each chart and when another is better. Use a table when exact comparison matters more than shape.
 
 | Family entry           | Chart                 | The reader asks                                                           |
@@ -874,9 +873,7 @@ Scrolling the essay then moves the rail, and a press in the rail scrolls the ess
 ### Choose an entry
 
 Every part has a question it answers; `explainerGuide` from `/lesson/spec` lists them with when to use each and an
-example. The
-[teaching guide](https://github.com/mechane-ai/mechane/blob/main/workspaces/core/docs/ui-teaching.md#choose-a-part)
-writes the guide out.
+example. The [teaching guide](skills/use-elements/references/teaching.md) writes the guide out.
 
 | Entry           | Main exports                                                                                                       | The author asks                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
@@ -983,30 +980,31 @@ const facts = summarizeTrace({ record: trace.read(), lesson, locale: 'en-US', an
 ```
 
 A tutor model calls `tools[0].run()` to read the outline and the others to act. The model never receives a `Predict`
-answer before the reader commits it. The
-[teaching guide](https://github.com/mechane-ai/mechane/blob/main/workspaces/core/docs/ui-teaching.md) has the full
-reference for every entry.
+answer before the reader commits it. The [teaching guide](skills/use-elements/references/teaching.md) and
+[write-explainer skill](skills/write-explainer/SKILL.md) cover every teaching entry.
 
 ## Develop and release
 
-From `workspaces/core`:
+From the repository root:
 
 ```sh
-pnpm --filter @mechane-ai/elements storybook
-pnpm --filter @mechane-ai/elements build
-pnpm --filter @mechane-ai/elements build-storybook
+pnpm run storybook
+pnpm run build
+pnpm run build-storybook
+pnpm run test
 ```
 
-The component catalog belongs to Elements. Console keeps its application screen examples separately. Both compile the
-same source components and use synthetic inputs. The
-[component guide](https://github.com/mechane-ai/mechane/blob/main/workspaces/core/docs/components.md) explains
-composition, supported states, and browser review. Stories are documentation; they do not create an automatic assertion
-suite.
+The component catalog belongs to Elements. Stories compile the same source components using synthetic inputs and serve
+as interactive documentation rather than an automatic assertion suite. The
+[extend-elements skill](skills/extend-elements/SKILL.md) explains composition, UI SDK primitives, supported states, and
+how to add charts, kits, or teaching parts.
 
 Internal families live in `packages/` and share one manifest. Its explicit exports drive the build and compiled
-publication paths. Contracts check family dependencies, public entries, token ownership, and renderer confinement.
-Private helpers remain private. Mechane installation releases and Elements releases have independent versions.
+publication paths. `.dependency-cruiser.cjs` checks family dependencies, acyclic layering, and renderer confinement;
+private helpers remain private.
 
-The public repository publishes immutable `elements-vVERSION` releases through `publish-elements.yml`. The workflow
-rebuilds the reviewed archive, checks its digest, and uses npm trusted publishing with provenance. Package owners
-establish that trust once; routine releases need no interactive login or stored npm token.
+The public repository (`mechane-ai/elements`) publishes immutable `vVERSION` releases through
+`.github/workflows/publish-npm.yml`. The workflow rebuilds the reviewed archive from the tagged commit, verifies its
+SHA-256 digest against the GitHub Release asset, and publishes `@mechane-ai/elements` with npm Trusted Publishing
+(`--provenance`). Package owners establish that trust once; routine releases need no interactive login or stored npm
+token.

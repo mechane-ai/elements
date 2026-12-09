@@ -308,7 +308,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
 
   const mainElement = root.querySelector('main') ?? root.querySelector('[data-page-viewport]');
   const scopeRoot: ParentNode | null = mainElement ?? (args.isLayoutCheck ? null : root);
-  const mainRect = mainElement?.getBoundingClientRect();
+  const mainRect = args.isLayoutCheck ? mainElement?.getBoundingClientRect() : undefined;
 
   const flushTabGapViolations: ReadonlyArray<VerifyViolation> = (() => {
     if (!args.isLayoutCheck || scopeRoot === null || visibleTopTabBars.length === 0) {
@@ -644,6 +644,18 @@ export function verifyNavigationNoFlash(root?: ParentNode): VerifyReport {
   });
 
   return { isPassed: violations.length === 0, violations };
+}
+
+/**
+ * Throws an error with formatted details if revisiting a previously loaded route flashes any loading indicator
+ * (`[aria-busy="true"]`, `[data-mechane-placeholder]`, or skeleton placeholders).
+ */
+export function assertNoNavigationFlash(root?: ParentNode): void {
+  const report = verifyNavigationNoFlash(root);
+
+  if (!report.isPassed) {
+    throw new Error(formatVerifyReport(report));
+  }
 }
 
 /** Formats a verification report into a readable multi-line summary (empty when passed). */

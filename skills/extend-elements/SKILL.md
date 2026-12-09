@@ -126,9 +126,8 @@ changes.
 
 ## A chart
 
-Read contract `workspaces/core/.contracts/140-ui-data-display/CONTRACT.md` and the chart guide
-`workspaces/core/docs/ui-charts.md` first. Copy the structure of `packages/charts/src/trend/curve-chart.tsx` and its
-story.
+Read the [charts guide](../use-elements/references/charts.md) and `.dependency-cruiser.cjs` first. Copy the structure
+of `packages/charts/src/trend/curve-chart.tsx` and its story.
 
 1. Choose the family by the reader's question. A chart that no family fits needs a new kernel part first, and only when
    a named chart needs it. Add the part to `packages/charts/src/plot` or `figure`, keep the edit additive, and export it
@@ -156,8 +155,8 @@ story.
 8. Add a guide entry in `spec/chart-guide.tsx`: the `question` the chart answers in a reader's words, `use` for when to
    choose it, `avoid` for the chart that is better otherwise, and a small valid `example` spec. Build the data with the
    helpers in `spec/guide-data.ts` where they fit. The types require one entry for every registered chart. The entry
-   feeds the wall. Write the chart into the chooser tables of the package `README.md`, `docs/ui-charts.md` and the
-   `use-elements` charts reference, which are the guide written out.
+   feeds the wall. Write the chart into the chooser tables of the package `README.md` and the `use-elements` charts
+   reference (`skills/use-elements/references/charts.md`), which are the guide written out.
 9. Write the stories: `Charts/<ChartName>` with a default, an interactive story and a `States` story, in `en-US` with
    deterministic data.
 10. Check the wall. `Charts/Wall`, in `spec/wall.stories.tsx`, draws every registered chart from its guide example
@@ -165,16 +164,16 @@ story.
     needs a title and a place in the wall's list. Review it in light and dark themes and at phone width. Inspect a
     record by pointer, touch and keyboard. Compare the frame, axes, ticks, legend, readout, footnote and each state with
     its neighbors.
-11. Add the chart to the family `index.ts`, with its types and its limits. Run `mise run fix` and `mise run check` from
-    the factory root.
+11. Add the chart to the family `index.ts`, with its types and its limits. Run `pnpm run format` and `mise run check`
+    (or `pnpm run typecheck && pnpm run lint && pnpm run test`) from the repository root.
 
 ## A kit component
 
 A kit under `packages/kits/src/<kit>` composes charts and collections for a domain question. It adds no marks, scales,
 axes or colors. If you want to draw an SVG mark, use or request a chart instead.
 
-- Follow contract `workspaces/core/.contracts/141-ui-domain-kits/CONTRACT.md`. Import other families only through their
-  public `index.ts` entries.
+- Follow [the kits guide](../use-elements/references/kits.md) and `.dependency-cruiser.cjs` layering rules. Import other
+  families only through their public `index.ts` entries.
 - Take `locale` and declared formats. Take the state the application owns as a value with a change callback. Take the
   words as one partial `labels` prop with English defaults.
 - Use one `ToneScope` over the things shown in more than one figure, and one `ChartLink` or `ChartGrid`
@@ -188,8 +187,8 @@ axes or colors. If you want to draw an SVG mark, use or request a chart instead.
 ## A teaching part
 
 The teaching layers live in `packages/teaching/src`: `lesson`, `time`, `scene`, `article`, `mdx`, `spec` and `agent`.
-Read contract `workspaces/core/.contracts/142-ui-teaching-layers/CONTRACT.md` first. A part an essay keeps drawing by
-hand, with `SceneCustom` or raw SVG, is a candidate.
+Read the [teaching guide](../use-elements/references/teaching.md) and `packages/teaching/src/spec/explainer-guide.ts`
+first. A part an essay keeps drawing by hand, with `SceneCustom` or raw SVG, is a candidate.
 
 - Put a scene part in the scene folder that owns its kind: `scene/plane` for coordinate marks, `scene/shapes` for cards,
   cells and tokens, `scene/flow` and `scene/morph`, or the folder root for a core part. Copy `scene/scene-node.tsx` for
