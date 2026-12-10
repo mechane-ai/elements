@@ -12,6 +12,7 @@ import {
 import type { DataTableColumnLayout, DataTableColumnRole } from './data-table-geometry.ts';
 import { tableStyles as styles } from './data-table-styles.ts';
 import { tableCellAlign, TableCellAlignContext } from './table-cell-align.ts';
+import type { TableSortValue } from './table-sort.ts';
 
 export { computeColumnMinimumWidth, hasOpposingAlignGutter, isCompactIntrinsicRole, prepareColumns, tableWidths };
 export type { DataTableColumnLayout, DataTableColumnRole };
@@ -47,10 +48,12 @@ export const viewportStyles = { content: styles.content, fill: styles.fillViewpo
 >;
 
 export type DataTableColumn<Row> = DataTableColumnLayout & {
+  /** Brand applied by `tableColumns.*` factories to distinguish structured columns cleanly. */
+  readonly __mechaneColumn?: true;
   readonly cell: (row: Row) => ReactNode;
   readonly shouldTruncate?: boolean;
   readonly canSort?: boolean;
-  readonly sortValue?: ((row: Row) => number | null | undefined) | undefined;
+  readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
 };
 
 export function subscribeToCompactTable(onChange: () => void): () => void {

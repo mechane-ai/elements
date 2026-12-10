@@ -13,6 +13,8 @@ import { ChartRange } from '../chart-range.tsx';
 import type { ChartRangeDetails, ChartRangeValue } from '../chart-range.tsx';
 import type { ChartMarkShape } from '../chart-series-marker.tsx';
 import { Chart, plotLabel } from '../chart.tsx';
+import { ChartReadHost } from '../figure/chart-read-host.tsx';
+import type { ChartReadProps } from '../figure/chart-read-host.tsx';
 import { formatTime, formatValue } from '../figure/figure-format.ts';
 import type { TimeFormat, ValueFormat } from '../figure/figure-format.ts';
 import { FigureEmpty, FigureFrame, FigureInvalid } from '../figure/figure-frame.tsx';
@@ -43,11 +45,29 @@ import type { TimeLabelledInstant } from './time-series-overlays.tsx';
 export type TimestampUnit = 'seconds' | 'milliseconds';
 
 /**
- * A line chart of measures over time. The series share their observation timestamps; a null value is a gap. Formats
- * write the values and instants in the figure's locale.
+ * Range selection props for `LineChart` and `AreaChart`. Supplying `onRangeChange` requires `rangeStep` at compile time
+ * so interactive range controls are never misconfigured.
  */
-export type TimeSeriesChartProps = SeriesFigureProps & {
-  readonly series: ReadonlyArray<TimeSeries>;
+export type TimeSeriesRangeProps =
+  | {
+      /**
+       * Lets a reader select a range of time by dragging on the plot, with the keyboard, or with the buttons below it.
+       * Requires `rangeStep`.
+       */
+      readonly onRangeChange: (range: ChartRangeValue | null, details: ChartRangeDetails) => void;
+      /** What each end of the range snaps to and what an arrow key moves it by, in the timestamps' unit. */
+      readonly rangeStep: number;
+      /** The selected time range, in the timestamps' unit. The application owns it, for example to filter another view. */
+      readonly range?: ChartRangeValue | null | undefined;
+    }
+  | {
+      readonly onRangeChange?: undefined;
+      readonly rangeStep?: number | undefined;
+      /** The selected time range, in the timestamps' unit. The application owns it, for example to filter another view. */
+      readonly range?: ChartRangeValue | null | undefined;
+    };
+
+type TimeSeriesChartBaseProps = SeriesFigureProps & {
   readonly timestampUnit: TimestampUnit;
   /** How readouts, tables and the time axis write an instant. */
   readonly timeFormat: TimeFormat;
@@ -66,16 +86,21 @@ export type TimeSeriesChartProps = SeriesFigureProps & {
   readonly bands?: ReadonlyArray<TimeSeriesBand> | undefined;
   /** Where a series or band center first reaches a value. A crossing that never happens is listed as not reached. */
   readonly crossings?: ReadonlyArray<TimeSeriesCrossing> | undefined;
-  /** The selected time range, in the timestamps' unit. The application owns it, for example to filter another view. */
-  readonly range?: ChartRangeValue | null | undefined;
-  /**
-   * Lets a reader select a range of time by dragging on the plot, with the keyboard, or with the buttons below it.
-   * Requires `rangeStep`.
-   */
-  readonly onRangeChange?: ((range: ChartRangeValue | null, details: ChartRangeDetails) => void) | undefined;
-  /** What each end of the range snaps to and what an arrow key moves it by, in the timestamps' unit. */
-  readonly rangeStep?: number | undefined;
 };
+
+type TimeSeriesChartDirectProps = TimeSeriesChartBaseProps &
+  TimeSeriesRangeProps & { readonly series: ReadonlyArray<TimeSeries> };
+
+/**
+ * A line chart of measures over time. The series share their observation timestamps; a null value is a gap. Formats
+ * write the values and instants in the figure's locale.
+ */
+export type TimeSeriesChartProps = TimeSeriesChartBaseProps &
+  TimeSeriesRangeProps &
+  (
+    | { readonly series: ReadonlyArray<TimeSeries>; readonly read?: never }
+    | (ChartReadProps<ReadonlyArray<TimeSeries>> & { readonly series?: never })
+  );
 
 /** A filled area chart over time. Stacked areas add up supplied nonnegative values from zero. */
 export type AreaChartProps = TimeSeriesChartProps & { readonly isStacked?: boolean | undefined };
@@ -91,13 +116,13 @@ export type TimeSeriesChartPlaceholderProps = Omit<FigureFrameInput, 'status'> &
  * (the same `TimeSeriesBand` shape a line chart takes).
  */
 export type SmallMultiplesPanel = Omit<SeriesFigureProps, 'locale' | 'status'> &
-  Pick<TimeSeriesChartProps, 'series' | 'valueFormat' | 'tickFormat' | 'valueLabel' | 'markers' | 'bands'> & {
+  Pick<TimeSeriesChartDirectProps, 'series' | 'valueFormat' | 'tickFormat' | 'valueLabel' | 'markers' | 'bands'> & {
     readonly id: string;
   };
 
 /** Panels that share observation timestamps, the time axis and one inspected timestamp. */
 export type SmallMultiplesProps = Pick<
-  TimeSeriesChartProps,
+  TimeSeriesChartBaseProps,
   'timestampUnit' | 'timeFormat' | 'height' | 'locale' | 'status'
 > & { readonly charts: ReadonlyArray<SmallMultiplesPanel> };
 
@@ -267,11 +292,51 @@ function crossingText({
 
 /** Measures over elapsed time, with gaps, markers, bands, crossings and an optional selected range. */
 export function LineChart(props: TimeSeriesChartProps): ReactNode {
+  if (props.read !== undefined) {
+    const { read, resourceKey, errorTitle, retryLabel, ...rest } = props;
+
+    return (
+      <ChartReadHost
+        title={rest.title}
+        locale={rest.locale}
+        description={rest.description}
+        hideTitle={rest.hideTitle}
+        height={rest.height ?? 'compact'}
+        hasLegend
+        read={read}
+        resourceKey={resourceKey}
+        errorTitle={errorTitle}
+        retryLabel={retryLabel}
+        render={(series) => <TimeChart {...rest} series={series} kind="line" isStacked={false} />}
+      />
+    );
+  }
+
   return <TimeChart {...props} kind="line" isStacked={false} />;
 }
 
 /** Magnitudes over elapsed time, filled from zero, or stacked when the supplied values add up. */
 export function AreaChart({ isStacked = false, ...props }: AreaChartProps): ReactNode {
+  if (props.read !== undefined) {
+    const { read, resourceKey, errorTitle, retryLabel, ...rest } = props;
+
+    return (
+      <ChartReadHost
+        title={rest.title}
+        locale={rest.locale}
+        description={rest.description}
+        hideTitle={rest.hideTitle}
+        height={rest.height ?? 'compact'}
+        hasLegend
+        read={read}
+        resourceKey={resourceKey}
+        errorTitle={errorTitle}
+        retryLabel={retryLabel}
+        render={(series) => <TimeChart {...rest} series={series} kind="area" isStacked={isStacked} />}
+      />
+    );
+  }
+
   return <TimeChart {...props} kind="area" isStacked={isStacked} />;
 }
 
@@ -494,7 +559,7 @@ function TimeChart({
   rangeStep,
   emptyLabel = 'No observations',
   ...frame
-}: TimeSeriesChartProps & {
+}: TimeSeriesChartDirectProps & {
   readonly kind: 'line' | 'area';
   readonly isStacked: boolean;
   readonly sharedInspection?: SharedInspection;

@@ -69,7 +69,7 @@ export const IconsAndNavigation: Story = {
       <IconButton aria-label="Refresh items">
         <RefreshCw size={16} aria-hidden />
       </IconButton>
-      <Button render={<a href="#example-source" />}>Open source</Button>
+      <TextLink href="#example-source">Open source</TextLink>
       <IconLink aria-label="Open source" href="#example-source">
         <ExternalLink size={16} aria-hidden />
       </IconLink>

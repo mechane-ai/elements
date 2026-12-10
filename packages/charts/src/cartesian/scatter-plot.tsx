@@ -14,6 +14,8 @@ import { hasUniqueIds } from '../chart-input.ts';
 import { useLinkedInspection } from '../chart-link.tsx';
 import { chartStyles } from '../chart-theme.ts';
 import { Chart, ChartMark, inspectedLabel, plotLabel } from '../chart.tsx';
+import { ChartReadHost } from '../figure/chart-read-host.tsx';
+import type { ChartReadProps } from '../figure/chart-read-host.tsx';
 import { formatValue } from '../figure/figure-format.ts';
 import { FigureEmpty, FigureFrame, FigureInvalid, FigureLoading } from '../figure/figure-frame.tsx';
 import type { FigureProps, FigureSelectionProps } from '../figure/figure-props.ts';
@@ -56,9 +58,8 @@ export type ScatterDiagonal = {
   readonly belowLabel?: string | undefined;
 };
 
-export type ScatterPlotProps = FigureProps &
+type ScatterPlotBaseProps = FigureProps &
   FigureSelectionProps & {
-    readonly points: ReadonlyArray<ScatterPoint>;
     readonly x: PlotAxis;
     readonly y: PlotAxis;
     /** Optional `y = x` reference diagonal (true or labelled regions) for paired/generalization plots. */
@@ -77,6 +78,14 @@ export type ScatterPlotProps = FigureProps &
     readonly rangeStep?: { readonly x: number; readonly y: number } | undefined;
     readonly height?: PlotHeight | undefined;
   };
+
+type ScatterPlotDirectProps = ScatterPlotBaseProps & { readonly points: ReadonlyArray<ScatterPoint> };
+
+export type ScatterPlotProps = ScatterPlotBaseProps &
+  (
+    | { readonly points: ReadonlyArray<ScatterPoint>; readonly read?: never }
+    | (ChartReadProps<ReadonlyArray<ScatterPoint>> & { readonly points?: never })
+  );
 
 /** The most points one scatter plot draws. Supply a labelled sample or window for more. */
 export const scatterLimits = { points: 1000 } as const;
@@ -179,7 +188,7 @@ function scatterProblem({
   range,
   onRangeChange,
   rangeStep,
-}: Pick<ScatterPlotProps, 'points' | 'x' | 'y' | 'range' | 'onRangeChange' | 'rangeStep'> & {
+}: Pick<ScatterPlotDirectProps, 'points' | 'x' | 'y' | 'range' | 'onRangeChange' | 'rangeStep'> & {
   readonly xDomain: NumericDomain;
   readonly yDomain: NumericDomain;
 }): string | undefined {
@@ -234,6 +243,29 @@ function ordered(first: number, second: number): NumericDomain {
  * with two range sliders. The application computes positions, and the plot never infers similarity or causation.
  */
 export function ScatterPlot(props: ScatterPlotProps): ReactNode {
+  if (props.read !== undefined) {
+    const { read, resourceKey, errorTitle, retryLabel, ...rest } = props;
+
+    return (
+      <ChartReadHost
+        title={rest.title}
+        locale={rest.locale}
+        description={rest.description}
+        hideTitle={rest.hideTitle}
+        height={rest.height ?? 'regular'}
+        read={read}
+        resourceKey={resourceKey}
+        errorTitle={errorTitle}
+        retryLabel={retryLabel}
+        render={(points) => <ScatterPlotContent {...rest} points={points} />}
+      />
+    );
+  }
+
+  return <ScatterPlotContent {...props} />;
+}
+
+function ScatterPlotContent(props: ScatterPlotDirectProps): ReactNode {
   const {
     points,
     x,

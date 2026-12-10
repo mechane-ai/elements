@@ -19,6 +19,12 @@ export type { ChartLinkControl, ChartLinkInspectChange, ChartLinkProps } from '.
 export { ChartLink, useChartLinkControl, useLinkedInspection } from './chart-link.tsx';
 export type { CaptionScopeProps } from './figure/caption-scope.tsx';
 export { CaptionScope, useIsCaptioned } from './figure/caption-scope.tsx';
+export type { ChartReadHostProps, ChartReadProps } from './figure/chart-read-host.tsx';
+export { ChartReadHost } from './figure/chart-read-host.tsx';
+export type { ChartSurfaceOptions } from './figure/chart-surface.ts';
+export { chartSurface } from './figure/chart-surface.ts';
+export { TabSoleSurfaceContext, useIsTabSoleSurface } from '../../foundations/src/tab-sole-surface-context.tsx';
+export type { SurfaceDescriptor } from '../../foundations/src/surface-descriptor.ts';
 export type { ChartPlaceholderProps } from './figure/figure-frame.tsx';
 export { ChartPlaceholder } from './figure/figure-frame.tsx';
 export type { TimeFormat, ValueFormat } from './figure/figure-format.ts';

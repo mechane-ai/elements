@@ -2,6 +2,53 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.130.0
+
+elements `0.130.0` completes full interaction ownership across forms, atomic collection queries, unified actions, stable-tree
+reads, scoped bulk selection, workbench focus return, `ReadState`-native charts, provenance-aware AST guardrails, and
+single-path canonical catalog lookup.
+
+### Breaking changes
+
+- **Closed tab selection & route-tab split on `WorkspacePage` and `RecordPage.View`.** Local `kind: 'tabs'` tabs no
+  longer accept `href`—use `kind: 'route-tabs'` with `tabs: [{ id, label, href }]`, `selectedId`, `onNavigate`, and
+  `outlet` for router-backed tabs. Controlled `kind: 'tabs'` with `selectedId` now requires `onSelect` (or `onSelectTab`)
+  at compile time so inert tabs are rejected statically.
+- **`TimeSeries` (`LineChart` / `AreaChart`) requires `rangeStep` when `onRangeChange` is provided.** Supply a finite
+  positive `rangeStep` (in domain units) whenever interactive range selection is enabled.
+- **Public `RouteLinkProps` locks `style`, `className`, and `render` (`?: never`).** Use `RouteLink`, `TextLink`, or
+  `NavigationLink` without overriding styles or render props.
+- **`consequence: 'destructive'` requires `confirm` at compile time, and synchronous callbacks use `SyncVoid`.**
+  Destructive `Action` / `MutateAction` / `MutationButton` / `Form` / `FormDialog` / `CollectionBulkAction` callers must
+  supply `confirm: ActionConfirmation`. Synchronous callbacks (`local.onAction`, `navigation.onNavigate`, tab `onSelect`)
+  reject `async` functions statically.
+
+### Adopt
+
+- **Host-owned edit transactions (`Form`, `FormDialog`, `FormField.*`, `ComboboxControl`)** from
+  `@mechane-ai/elements/forms` — built-in `recordKey` draft reconciliation across refreshes, synchronous double-submit
+  lock, client + server `field-errors` focus return in DOM order, `FormDialog` dirty-dismiss protection, and destructive
+  `confirm` integration.
+- **Atomic `CollectionQuery` (`mode: 'atomic'`) + `createQueryCodec`** from `@mechane-ai/elements/collections` — eliminates
+  stale-closure search/filter/clearAll races, resets `page: 1` / `offset: 0` atomically, emits `'replace' | 'push'`
+  history hints, and round-trips/sanitizes `URLSearchParams`.
+- **Real local sorting (`sortTableRows`), `detailItems.*`, & scoped bulk selection snapshots** from
+  `@mechane-ai/elements/collections` — `mode: 'local'` sorts `tableColumns.*` columns natively, `detailItems.*` mirrors
+  every `tableColumns.*` formatter for `<Details>`, and `selectionActions` captures an immutable `SelectionSnapshot` via
+  `createSelectionSnapshot` when confirmation opens.
+- **Stable-tree `ReadView` + `resourceKey` & `ReadState`-native charts** — `ReadView` keeps mounted trees and drafts
+  alive across refreshes while flushing stale data when `resourceKey` changes; charts accept `read: ReadState<Data>`
+  natively and suppress duplicate visible titles automatically inside named tabs via `TabSoleSurfaceContext`.
+- **Workbench inspector return & `/unsafe/plot` escape hatch** — `Workbench` / `WorkbenchPage` renders a compact
+  inspector Back button and restores focus on close; low-level plot kernel exports are available at
+  `@mechane-ai/elements/unsafe/plot` (with `./charts/plot` kept as a deprecated alias), and `unsafeCell` plus raw
+  compound `Field`, `Dialog`, `AlertDialog`, and `Combobox` are exported from `@mechane-ai/elements/unsafe`.
+- **Provenance-aware AST checks, interaction verifiers & 1-path catalog** — `mechane-elements-check` tracks aliased and
+  namespace imports, counts `/unsafe/plot` and `tableColumns.unsafeCell` toward `--max-unsafe`, and adds
+  `no-duplicate-descriptor-id` and `no-async-sync-action`; `@mechane-ai/elements/verify` adds `verifyMutationLock`,
+  `verifyDraftRetention`, and empty-DOM/inert-tab checks in `verifyMechaneRoutes`; `mechane-elements-catalog` returns
+  one canonical safest path by default (use `--all` for alternatives).
+
 ## 0.120.0
 
 No breaking changes. elements stamps recurring application ergonomics directly into host primitives: symmetric

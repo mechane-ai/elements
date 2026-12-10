@@ -7,6 +7,11 @@ description:
 
 # Build with elements
 
+`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.130.0).
+Explorable-essay and lesson authoring workflows (`plan-lesson`, `write-explainer`, `review-explainer`, and the
+`/lesson`, `/scene`, `/article`, `/mdx` teaching entries) are explicit opt-in workflows—do not reach for them when
+building an ordinary application screen.
+
 ## Look it up in the installed version
 
 From the app with `@mechane-ai/elements` installed, look up the user's task:
@@ -15,7 +20,8 @@ From the app with `@mechane-ai/elements` installed, look up the user's task:
 pnpm exec mechane-elements-catalog "searchable table with filters"
 ```
 
-The answer is JSON for the installed version: the matching recipes, the best recipe's TSX, and its public imports. Start
+The answer is JSON for the installed version returning **one canonical safest path** by default (`recommended`, the best
+recipe's TSX, and its public imports; pass `--all` to inspect alternatives or `/unsafe` authoring primitives). Start
 from that TSX. The same example runs in the elements Storybook under **Recipes**.
 
 Look up one component by its export name, without spaces:
@@ -73,34 +79,40 @@ or surface to place inside it.
   toggle, single-line title or `/` breadcrumb, quiet non-live `Freshness`, and bounded typed `PageAction` or collection
   query controls—never put `<Badge>`, `<Status>`, or `meta` pills in the top navbar. Put record metadata in a `Details`
   block inside the record body or first tab.
-- **No manual Refresh buttons, symmetric UI writes, zero `"Loading…"` titles & zero back-navigation flash.** Live reads
+- **No manual Refresh buttons, unified actions, symmetric writes, zero `"Loading…"` titles & zero back-navigation flash.** Live reads
   update quietly; surface degraded sync state with `Freshness` from `/feedback` (silent while `live`; exposes `Retry`
-  only when `stale` or `offline`) and handle read failures inline in `ReadView`, `EmptyState`, or a collection header
-  failure popover. Trigger async mutations with `MutationButton`, `useMutationAction`, or `PageAction` `{ kind: 'mutate' }`
-  for built-in pending locks, inline `ConfirmDialog` error capture, and success/error toasts. `PageAction` enforces
-  `NonRefreshLabel`, and page/placeholder/empty-state titles enforce `NonLoadingLabel` at compile time. Store reads in
-  `@tanstack/db` or `@tanstack/query-core` and keep raw `fetch(...)` out of `pages/` and `components/`.
+  only when `stale` or `offline`) and handle read failures inline in `ReadView` (with `resourceKey` to flush stale data
+  when switching records), `EmptyState`, or a collection header failure popover. Build forms with `Form`, `FormDialog`,
+  and `FormField.*`, and trigger standalone async mutations with `MutationButton`, `useMutationAction`, or `PageAction`
+  `{ kind: 'mutate' }` (declaring `consequence: 'destructive'` with required `confirm` for destructive writes, and never
+  passing `async` callbacks to `SyncVoid` props). `PageAction` enforces `NonRefreshLabel`, and page/placeholder/empty-state
+  titles enforce `NonLoadingLabel` at compile time. Store reads in `@tanstack/db` or `@tanstack/query-core` and keep raw
+  `fetch(...)` out of `pages/` and `components/`.
 - **1–2 blocks per view & unified top full-width tabs.** Cap each screen or tab to 1 primary surface (optionally paired
   with 1 summary strip of `<= 5` `Metric` items). Put additional views in `WorkspacePage` or `RecordPage.View`
-  `body={{ kind: 'tabs' | 'route-tabs', ... }}` (`>= 2` tabs) or separate sidebar routes. Tabbed `RecordPage.View`
-  renders zero `description`, `metrics`, or `hero` content above the tab bar; a hosted `CollectionSection` automatically
-  hoists its controls into the tab bar (even in `summary-and-surface` tabs) and lets you omit `title` (or set `hideTitle`
-  on a chart) so panels never repeat the tab label.
-- **Clickable-by-default intrinsic tables, quantitative columns & unclearable-proof filters.** `rowAction` is required
-  on `CollectionPage`, `CollectionSection`, and `DataTable` (opt out explicitly with `rowAction={{ mode: 'static', reason }}`
-  for static reference tables). Keep tables at `<= 7` primary columns, use `tableColumns.{percent,ratio,duration,currency,metric}`
-  for quantitative values, keep `secondary` subtext short and scannable (never prose), and let opposing-alignment gutters
-  separate right-aligned numbers/timestamps/actions from adjacent text automatically. `CollectionFilters` guarantee a
-  reset option for every filter plus `"Clear all"` and automatic `filteredEmpty`. Tuck raw JSON payloads into
-  `<Details rawPayload={record} />` instead of top-level `"Raw JSON"` tabs.
+  `body={{ kind: 'tabs' | 'route-tabs', ... }}` (`>= 2` tabs; controlled `tabs` requires `onSelect` at compile time) or
+  separate sidebar routes. Tabbed `RecordPage.View` renders zero `description`, `metrics`, or `hero` content above the
+  tab bar; a hosted `CollectionSection` automatically hoists its controls into the tab bar (even in `summary-and-surface`
+  tabs) and lets you omit `title`, while a sole chart inside a named tab suppresses its duplicate visible title
+  automatically via `TabSoleSurfaceContext`.
+- **Atomic collection queries, clickable-by-default tables, `detailItems.*` & scoped bulk selection.** Use
+  `query={{ mode: 'atomic', value, onQueryChange }}` + `createQueryCodec` for URL-backed/paged collections (eliminating
+  stale closures) and `mode: 'local'` for real in-memory sorting. `rowAction` is required on `CollectionPage`,
+  `CollectionSection`, and `DataTable` (opt out explicitly with `rowAction={{ mode: 'static', reason }}`). Keep tables
+  at `<= 7` primary columns, use `tableColumns.{percent,ratio,duration,currency,metric}` and matching `detailItems.*`
+  formatters, keep `secondary` subtext short and scannable (never prose), and let opposing-alignment gutters separate
+  right-aligned numbers/timestamps/actions from adjacent text automatically. `CollectionFilters` guarantee a reset option
+  plus `"Clear all"` and automatic `filteredEmpty`. Pass `selectionActions` for immutable `SelectionSnapshot` bulk
+  mutations, and tuck raw JSON payloads into `<Details rawPayload={record} />`.
 - **Intrinsic geometry, zero card bloat.** Never wrap tables, metrics, or charts in bordered cards or manual insets.
   `CollectionPage` and `CollectionSection` span full width with header-fused search/filters; `RecordPage.View` and
   `WorkspacePage` control `bleed: 'inset' | 'full' | 'reading'`. Use `LinkCard` for destination cards and
   `ActionCallout` for inline attention strips instead of generic `Panel` wrappers.
 - **Escape hatch:** Demoted low-level and compound primitives (`UnsafePageLayout`, `UnsafePageSection`,
   `UnsafePageInset`, `UnsafePanel`, `UnsafeRecordPage`, `UnsafeFigureGrid`, `UnsafeDataTable`, `UnsafeAsyncRegion`,
-  `UnsafeSkeleton`, `UnsafeContentTabs`, `UnsafeSelect`, etc.) live exclusively in `@mechane-ai/elements/unsafe` and
-  require a concrete `reason` prop (at least 10 characters).
+  `UnsafeSkeleton`, `UnsafeContentTabs`, `UnsafeSelect`, `unsafeCell`, raw compound `Field`/`Dialog`/`AlertDialog`/`Combobox`)
+  live in `@mechane-ai/elements/unsafe` (and custom low-level plots in `@mechane-ai/elements/unsafe/plot`) and count
+  against `--max-unsafe=<N>`.
 
 ## Pick the block or kit
 
@@ -112,8 +124,8 @@ or surface to place inside it.
 | A small static breakdown or reference table            | `DataTable` (`query={{ mode: 'static', reason }}`) and `tableColumns` from `/collections`                                                                                                | [collections](references/collections.md)                 |
 | Records as cards in columns by state (a kanban board)  | `CardColumns` with `onMoveCard` from `/collections`                                                                                                                                      | [collections](references/collections.md)                 |
 | Async pending, empty, failed, live refresh & mutations | `ReadView` / `ReadState<T>`, `MutationButton`, `useMutationAction`, `mapReadState`, `combineReadStates`, `Freshness`, `LoadingScope`, `EmptyState`, `Toaster` / `toast` from `/feedback` | [reports](references/reports.md)                         |
-| Fields, choices, dates, files, a save                  | `Field`, `/forms` controls (`SelectControl`, `Combobox`, etc.), `FormActions`, `ConfirmDialog`                                                                                           | [forms](references/forms.md)                             |
-| A trend, comparison, distribution or relationship      | One chart from a `/charts/*` entry (`ChartGrid` for multi-chart layouts, `ChartPlaceholder` while pending)                                                                               | [charts](references/charts.md)                           |
+| Fields, choices, dates, files, a save                  | `Form`, `FormDialog`, `FormField.*`, `SelectControl`, `ComboboxControl`, `MutationButton`, `ConfirmDialog`                                                                               | [forms](references/forms.md)                             |
+| A trend, comparison, distribution or relationship      | One chart from a `/charts/*` entry (`read` prop native, `ChartGrid` for multi-chart layouts, `ChartPlaceholder` while pending)                                                           | [charts](references/charts.md)                           |
 | A figure an agent or a server writes as JSON           | `Figure`, `validateFigureSpec`, `describeFigure` and `chartGuide` from `/charts/figure`                                                                                                  | [figures](references/figures.md)                         |
 | Destination link cards or inline attention strips      | `LinkCard` and `ActionCallout` from `@mechane-ai/elements` (replaces bordered `Panel`)                                                                                                   | [editorial restraint](references/editorial-restraint.md) |
 | Page focus, zero-card layout, anti-slop copy           | Flat `MetricGrid`, `WorkspacePage` tabs, `CollectionPage`, concise titles                                                                                                                | [editorial restraint](references/editorial-restraint.md) |
@@ -155,8 +167,9 @@ or surface to place inside it.
   [charts](references/charts.md). It lists all 50 registered charts by family, with when to use each one.
 - **Allocation report.** Show how one total divides with a parts strip above one explanatory chart. Give each part one
   tone everywhere.
-- **Consequential form.** The owner validates and submits the draft. Use the shared confirmation and pending states,
-  mark sensitive input at its source, and keep the draft available when the save fails.
+- **Consequential form.** Start with the `consequential-form` recipe (`Form`, `FormDialog`, `FormField.*`,
+  `recordKey`, `validate`, `consequence="destructive"` + `confirm`). The host owns draft retention, double-submit
+  locking, first-invalid-field focus return, dirty-dismiss protection, and inline retry.
 
 For a task outside the recipes, search the catalog for a public component and compose it with the archetypes above. In a
 running elements Storybook, an MCP client can also discover components and examples at `/mcp`.
@@ -170,17 +183,20 @@ running elements Storybook, an MCP client can also discover components and examp
    pnpm exec mechane-elements-check --max-unsafe=3 src # optional migration ratchet
    ```
 
-   Powered by `oxc-parser`, it enforces 22 semantic rules: `no-refresh-button` (including `aria-label`, `title`, and
-   refresh icons), `no-visible-loading-copy`, `no-narrating-ui-copy`, `no-header-badge-soup`, `max-table-columns`
-   (`<= 7`), `max-metric-grid-items` (`<= 5`), `concise-ui-labels`, `max-blocks-per-view`, `no-detached-table-query`,
-   `no-panel-card-bloat`, `no-prose-in-table-secondary`, `no-ephemeral-page-fetch`, `no-unsafe-import` (pass
-   `--max-unsafe=<N>` or `--allow-unsafe` during migration), `no-unsafe-without-reason` (`>= 10` chars, including aliased
-   imports), `no-inline-style`, `no-adhoc-layout-classname`, `no-raw-html-controls`, `no-segmented-control-overcrowded`,
-   `no-dual-controlled-props`, `no-nested-page-archetypes`, `no-ui-sdk-alongside-elements`, and `parse-error`.
+   Powered by provenance-aware `oxc-parser` (tracking aliased and namespace imports), it enforces semantic rules
+   including `no-refresh-button`, `no-visible-loading-copy`, `no-narrating-ui-copy`, `no-header-badge-soup`,
+   `max-table-columns` (`<= 7`), `max-metric-grid-items` (`<= 5`), `concise-ui-labels`, `max-blocks-per-view`,
+   `no-detached-table-query`, `no-panel-card-bloat`, `no-prose-in-table-secondary`, `no-ephemeral-page-fetch`,
+   `no-duplicate-descriptor-id`, `no-async-sync-action`, `no-unsafe-import` (including `/unsafe/plot` and
+   `tableColumns.unsafeCell`; pass `--max-unsafe=<N>` or `--allow-unsafe` during migration), `no-unsafe-without-reason`
+   (`>= 10` chars), `no-inline-style`, `no-adhoc-layout-classname`, `no-raw-html-controls`,
+   `no-segmented-control-overcrowded`, `no-dual-controlled-props`, `no-nested-page-archetypes`,
+   `no-ui-sdk-alongside-elements`, and `parse-error`.
 
-2. Run automated DOM verification from `@mechane-ai/elements/verify`: `verifyMechaneRoutes(options)` /
-   `assertMechaneRoutes(options)` for full route + tab + revisit matrices, `verifyMechaneDocument(root?, options?)`
-   synchronously in Vitest/JSDOM unit tests, `verifyMechanePage(page, options?)` + `formatVerifyReport(report)` in
+2. Run automated DOM & interaction verification from `@mechane-ai/elements/verify`: `verifyMechaneRoutes(options)` /
+   `assertMechaneRoutes(options)` for full route + tab + empty-DOM + inert-tab + revisit matrices,
+   `verifyMechaneDocument(root?, options?)` synchronously in Vitest/JSDOM unit tests, `verifyMutationLock` and
+   `verifyDraftRetention` for transaction safety, `verifyMechanePage(page, options?)` + `formatVerifyReport(report)` in
    Playwright browser tests, and `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` on cached route
    round-trips.
 3. Check the page with the `review-elements` skill: keyboard alone, every read state, a phone width, the dark theme, and

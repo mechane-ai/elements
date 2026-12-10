@@ -1,23 +1,66 @@
 # Forms
 
-Import controls from `@mechane-ai/elements/forms` and date controls from `/forms/dates`. The application supplies
-values, labels, validation, permissions and the save.
+Import form transactions and controls from `@mechane-ai/elements/forms`, date controls from `/forms/dates`, and
+standalone mutation triggers from `@mechane-ai/elements` or `@mechane-ai/elements/feedback`. The application supplies
+initial values, business validation rules, authorization, and persistence; elements owns the edit transaction.
+
+## Host-owned edit transactions: `Form`, `FormDialog`, and `FormField.*`
+
+Start with `Form` (inline or `WorkspacePage` reading surface) or `FormDialog` (modal edit/create flow) paired with
+`FormField.{Text,Textarea,Select,Checkbox,Switch,Combobox}`. See the installed catalog's `consequential-form` recipe.
+
+```tsx
+import { Form, FormField } from '@mechane-ai/elements/forms';
+
+<Form
+  recordKey={projectId}
+  initialValue={{ name: project.name, visibility: project.visibility }}
+  validate={(values) => (values.name.trim().length === 0 ? { name: 'Enter a project name.' } : undefined)}
+  submitLabel="Save changes"
+  pendingLabel="Saving…"
+  onSubmit={async (values) => {
+    await updateProject(projectId, values);
+    return { status: 'ok', message: 'Project updated.' };
+  }}
+>
+  <FormField.Text name="name" label="Project name" required />
+  <FormField.Select
+    name="visibility"
+    label="Visibility"
+    items={[
+      { value: 'team', label: 'Team' },
+      { value: 'org', label: 'Organization' },
+    ]}
+  />
+</Form>;
+```
+
+- **Draft preservation (`recordKey`):** Refreshes with the same `recordKey` preserve dirty user edits; changing
+  `recordKey` resets the draft cleanly to the new `initialValue`.
+- **Synchronous double-submit lock & focus return:** Submitting locks concurrent activations synchronously until the
+  promise settles. Client validation failures and `{ status: 'field-errors', fieldErrors }` responses preserve the draft
+  and move focus to the first invalid registered field in DOM order.
+- **Dirty-dismiss protection (`FormDialog`):** Closing a dirty `FormDialog` via Escape, backdrop click, or Cancel
+  automatically prompts with a discard confirmation, and dismissal is blocked while submitting.
+- **Destructive confirmation:** Pass `consequence="destructive"` with `confirm={{ title, description, confirmLabel, tone: 'negative' }}`
+  on `Form` or `FormDialog` to require explicit confirmation before running `onSubmit`.
 
 ## Choose the control
 
-| The reader                                           | Use                                                                |
-| ---------------------------------------------------- | ------------------------------------------------------------------ |
-| Types a line or several lines                        | `Input`, `Textarea`                                                |
-| Types a number with steps, or drags a bound          | `NumberField`, `Slider`, both with a `locale`                      |
-| Ticks a choice that a later save submits             | `Checkbox`                                                         |
-| Turns on a setting that applies at once              | `Switch`                                                           |
-| Picks one value in a form                            | `RadioGroup`                                                       |
-| Switches between 2–4 fixed views, one always checked | `SegmentedControl` (no dynamic `.map` lists)                       |
-| Presses independent options, such as formatting      | `ToggleGroup`                                                      |
-| Picks one of several labeled strings                 | `SelectControl`                                                    |
-| Searches a finite, rich, or remote set of options    | `Combobox` (compound `UnsafeSelect` lives in `/unsafe`)            |
-| Chooses, drops or pastes files                       | `FilePicker`                                                       |
-| Picks a date, a day range, a month or months         | `DatePicker`, `DateRangePicker`, `MonthPicker`, `MonthRangePicker` |
+| The reader                                           | Use                                                                    |
+| ---------------------------------------------------- | ---------------------------------------------------------------------- |
+| Edits a record inline or in a modal                  | `Form` / `FormDialog` + `FormField.*`                                  |
+| Types a line or several lines                        | `FormField.Text` / `FormField.Textarea` (or `Input`, `Textarea`)       |
+| Types a number with steps, or drags a bound          | `NumberField`, `Slider`, both with a `locale`                          |
+| Ticks a choice that a later save submits             | `FormField.Checkbox` (or `Checkbox`)                                   |
+| Turns on a setting that applies at once              | `FormField.Switch` (or `Switch`)                                       |
+| Picks one value in a form                            | `RadioGroup`                                                           |
+| Switches between 2–4 fixed views, one always checked | `SegmentedControl` (no dynamic `.map` lists)                           |
+| Presses independent options, such as formatting      | `ToggleGroup`                                                          |
+| Picks one of several labeled strings                 | `FormField.Select` / `SelectControl`                                   |
+| Searches a finite, rich, or remote set of options    | `FormField.Combobox` / `ComboboxControl` (raw `Combobox` in `/unsafe`) |
+| Chooses, drops or pastes files                       | `FilePicker`                                                           |
+| Picks a date, a day range, a month or months         | `DatePicker`, `DateRangePicker`, `MonthPicker`, `MonthRangePicker`     |
 
 ```tsx
 <SegmentedControl.Root value={view} onValueChange={setView} aria-label="View">
@@ -26,40 +69,29 @@ values, labels, validation, permissions and the save.
 </SegmentedControl.Root>
 ```
 
-Use `Menu` from `/overlays` for commands and immediate choices, not for a form value.
+Use `Menu` from `/overlays` for commands and immediate choices, not for a form value. `ComboboxControl` provides a
+single-prop searchable select with `items`, `value`, `onValueChange`, `query`/`onQueryChange`, `isLoading`, and
+`isClearable` without assembling compound parts.
 
-## Label and validate
+## Standalone mutations & `MutationButton`
 
-`Field.Root` associates `Field.Label`, `Field.Description` and `Field.Error` with its control. Validation text stays
-beside its field. Use `Fieldset` to name a group of fields, and `InputGroup` for a prefix, suffix or action beside an
-`Input`.
+For single-click or confirmed writes outside a multi-field form, use `MutationButton` (`@mechane-ai/elements` or
+`@mechane-ai/elements/feedback`), `useMutationAction`, or `PageAction` `{ kind: 'mutate' }`:
 
-```tsx
-<Field.Root name="reason" invalid={isInvalid}>
-  <Field.Label>Reason</Field.Label>
-  <Input required value={reason} onValueChange={setReason} />
-  <Field.Error match={isInvalid}>Enter a reason.</Field.Error>
-</Field.Root>
-```
+- Built-in pending lock and synchronous double-submit protection.
+- `consequence="destructive"` requires `confirm: ActionConfirmation` at compile time (`title`, `description`,
+  `confirmLabel`, optional `requireTypedMatch`), keeping `ConfirmDialog` open with inline errors if the server rejects.
+- Unconfirmed errors surface via `toast.error`; successful writes fire optional `successToast`.
 
-- `Input` and `Textarea` report edits through `onValueChange`, from a person or an agent.
-- Set `isSensitive` on `Field.Root` for credentials and private drafts. The value, label and validation then stay out of
-  what an agent can read. Password inputs do this already.
-- A disabled control is unavailable. A read-only value stays selectable.
+## Sensitive fields & low-level composition
 
-## Save
-
-Put the submit row in `FormActions`. Pass `isPending` to the button while the request runs; it keeps focus and prevents
-a second activation. Show the outcome with `FormStatus` in its pending, error or success state.
-
-For a change that is hard to undo, use `ConfirmDialog` from `@mechane-ai/elements/overlays` (with optional
-`requireTypedMatch` for high-impact deletions, `isPending`, and inline `error`) or `PageAction` `kind: 'destructive'` on
-page headers (which opens `ConfirmDialog` automatically). Use `AlertDialog` directly only when a custom confirmation
-body is required. Keep the safe action first, keep the dialog open with an inline error until the server acknowledges
-success, and keep the draft when the save fails. Use `FieldPlaceholder` from `@mechane-ai/elements/feedback` when
-reserving single-line field geometry during cold reads. `Dialog.Popup` and `Popover.Popup` reset `QueryFrameContext`
-automatically so forms and tables inside overlays stay isolated from enclosing collections. The **Consequential form**
-recipe shows the whole flow.
+- Set `isSensitive` on `FormField.Text`, `FormField.Textarea`, or `Field.Root` for credentials and private drafts so
+  labels, values, and validation stay hidden from the agent bridge. Password inputs do this automatically.
+- `Dialog.Popup` and `Popover.Popup` reset `QueryFrameContext` automatically so forms and tables inside overlays stay
+  isolated from enclosing collections.
+- Low-level compound `Field`, `Dialog`, `AlertDialog`, and `Combobox` remain available as escape hatches in
+  `@mechane-ai/elements/unsafe` when a custom layout cannot be expressed with `Form`, `FormDialog`, `ConfirmDialog`, or
+  `ComboboxControl`.
 
 ## Files
 
@@ -82,4 +114,4 @@ presets explicitly; a picker reads no clock. The app converts an inclusive range
 ## Settings pages
 
 `SettingsSection` groups settings and `SettingsRow` binds a real `controlId` to its label and description. Settings that
-apply at once use `Switch` or a select. Settings saved together use a form with `FormActions`.
+apply at once use `Switch` or a select. Settings saved together use `Form` with `FormField.*`.

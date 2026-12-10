@@ -1,4 +1,16 @@
+export type {
+  Action,
+  ActionConfirmation,
+  ActionConsequence,
+  CopyAction,
+  LocalAction,
+  MutateAction,
+  MutationConsequenceProps,
+  NavigationAction,
+  SyncVoid,
+} from '../../foundations/src/action.ts';
 export type { ControlDensity } from '../../foundations/src/control-density.ts';
+export type { ButtonProps, IconButtonProps } from './actions.tsx';
 export { Button, IconButton, TextButton, TextLink } from './actions.tsx';
 export type { ActionCalloutProps, ActionCalloutTone } from './action-callout.tsx';
 export { ActionCallout } from './action-callout.tsx';

@@ -1,11 +1,15 @@
 import * as stylex from '@stylexjs/stylex';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
+import { Skeleton } from '../../../feedback/src/skeleton.tsx';
 import { accessibility } from '../../../foundations/src/accessibility.ts';
 import { chartToneColors } from '../../../foundations/src/chart-tones.ts';
+import { useIsTabSoleSurface } from '../../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartFrame } from '../chart-frame.tsx';
 import { useIsCaptioned } from '../figure/caption-scope.tsx';
+import { ChartReadHost } from '../figure/chart-read-host.tsx';
+import type { ChartReadProps } from '../figure/chart-read-host.tsx';
 import { useTones } from '../figure/tone-scope.tsx';
 import { usePlotWidth } from '../plot-width.ts';
 import { continuousScale, isFiniteDomain } from '../plot/scale.ts';
@@ -17,12 +21,11 @@ import { TimeSeriesLine } from './time-series-line.tsx';
 /** A recorded point a sparkline can mark: the lowest, the highest, or the latest present observation. */
 export type SparklinePoint = 'minimum' | 'maximum' | 'last';
 
-export type SparklineProps = {
+type SparklineBaseProps = {
   readonly title: string;
   readonly summary: string;
   readonly unit: string;
   readonly timestampUnit: 'seconds' | 'milliseconds';
-  readonly series: TimeSeries;
   readonly valueDomain: NumericDomain;
   /**
    * Marks these recorded points: hollow rings at the first lowest and highest values, and a solid dot at the latest.
@@ -37,6 +40,11 @@ export type SparklineProps = {
    */
   readonly layout?: SparklineLayout | undefined;
 };
+
+type SparklineDirectProps = SparklineBaseProps & { readonly series: TimeSeries };
+
+export type SparklineProps = SparklineBaseProps &
+  ({ readonly series: TimeSeries; readonly read?: never } | (ChartReadProps<TimeSeries> & { readonly series?: never }));
 
 /** Where a sparkline sits: inline beside text, or as a small figure of its own. */
 export type SparklineLayout = 'inline' | 'figure';
@@ -98,7 +106,30 @@ function markedObservations({
  * A passive trend of one measure: a line on a supplied value domain, with optional marked points and a reference value.
  * The application supplies the summary sentence that states what the line shows.
  */
-export function Sparkline({
+export function Sparkline(props: SparklineProps): ReactNode {
+  if (props.read !== undefined) {
+    const { read, resourceKey, errorTitle, retryLabel, ...rest } = props;
+    const isFigure = (rest.layout ?? 'inline') === 'figure';
+
+    return (
+      <ChartReadHost
+        title={rest.title}
+        description={rest.summary}
+        height="compact"
+        read={read}
+        resourceKey={resourceKey}
+        errorTitle={errorTitle}
+        retryLabel={retryLabel}
+        placeholder={isFigure ? undefined : <Skeleton width={sizes.inline.width} height={sizes.inline.height} />}
+        render={(series) => <SparklineContent {...rest} series={series} />}
+      />
+    );
+  }
+
+  return <SparklineContent {...props} />;
+}
+
+function SparklineContent({
   title,
   summary,
   unit,
@@ -108,7 +139,7 @@ export function Sparkline({
   markedPoints = [],
   baseline,
   layout = 'inline',
-}: SparklineProps): ReactNode {
+}: SparklineDirectProps): ReactNode {
   const titleId = useId();
   const measured = usePlotWidth();
   const isFigure = layout === 'figure';
@@ -117,6 +148,8 @@ export function Sparkline({
   const descriptionId = useId();
   const tones = useTones();
   const isCaptioned = useIsCaptioned();
+  const isTabSoleSurface = useIsTabSoleSurface();
+  const isTitleHidden = isCaptioned || isTabSoleSurface;
   const issue = validateSparkline({ title, summary, unit, series, valueDomain, markedPoints, baseline });
   const observed = series.points.some((point) => point.value !== null);
 
@@ -187,7 +220,7 @@ export function Sparkline({
 
   return (
     <ChartFrame
-      title={isCaptioned ? <span {...stylex.props(accessibility.hidden)}>{title}</span> : title}
+      title={isTitleHidden ? <span {...stylex.props(accessibility.hidden)}>{title}</span> : title}
       description={isCaptioned ? undefined : summary}
     >
       <div ref={measured.ref} {...stylex.props(styles.fill)}>
@@ -205,9 +238,9 @@ function validateSparkline({
   valueDomain,
   markedPoints,
   baseline,
-}: Omit<SparklineProps, 'timestampUnit' | 'markedPoints'> & { readonly markedPoints: ReadonlyArray<SparklinePoint> }):
-  | string
-  | undefined {
+}: Omit<SparklineDirectProps, 'timestampUnit' | 'markedPoints'> & {
+  readonly markedPoints: ReadonlyArray<SparklinePoint>;
+}): string | undefined {
   if (title.trim() === '' || summary.trim() === '' || unit.trim() === '') {
     return 'A trend requires a title, a readable summary, and a value unit.';
   }

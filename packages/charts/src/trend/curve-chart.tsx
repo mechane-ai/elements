@@ -9,6 +9,8 @@ import { ChartInspection } from '../chart-inspection.tsx';
 import type { ChartInspectionRow } from '../chart-inspection.tsx';
 import { useLinkedHighlight, useLinkedInspection } from '../chart-link.tsx';
 import { Chart, plotLabel } from '../chart.tsx';
+import { ChartReadHost } from '../figure/chart-read-host.tsx';
+import type { ChartReadProps } from '../figure/chart-read-host.tsx';
 import { formatValue } from '../figure/figure-format.ts';
 import { FigureEmpty, FigureFrame, FigureInvalid, FigureLoading } from '../figure/figure-frame.tsx';
 import type { FigureProps } from '../figure/figure-props.ts';
@@ -55,8 +57,7 @@ export type CurveReference = { readonly id: string; readonly label: string; read
 /** A position on the ordered variable the reader should find, such as the selected layer. Drawn as a labelled guide. */
 export type CurveMarker = { readonly x: number; readonly label: string };
 
-export type CurveChartProps = FigureProps & {
-  readonly series: ReadonlyArray<CurveSeries>;
+type CurveChartBaseProps = FigureProps & {
   /** The ordered variable: a training step, a layer, a dose, a context length. */
   readonly x: PlotAxis;
   readonly y: PlotAxis;
@@ -77,6 +78,14 @@ export type CurveChartProps = FigureProps & {
   readonly height?: PlotHeight | undefined;
 };
 
+type CurveChartDirectProps = CurveChartBaseProps & { readonly series: ReadonlyArray<CurveSeries> };
+
+export type CurveChartProps = CurveChartBaseProps &
+  (
+    | { readonly series: ReadonlyArray<CurveSeries>; readonly read?: never }
+    | (ChartReadProps<ReadonlyArray<CurveSeries>> & { readonly series?: never })
+  );
+
 export const curveLimits = { series: 12, pointsPerSeries: 2000, references: 8, markers: 8 } as const;
 
 const LABEL_OFFSET = 6;
@@ -92,7 +101,7 @@ function curveInputError({
   yDomain,
   x,
   y,
-}: Pick<CurveChartProps, 'series' | 'x' | 'y'> & {
+}: Pick<CurveChartDirectProps, 'series' | 'x' | 'y'> & {
   readonly references: ReadonlyArray<CurveReference>;
   readonly markers: ReadonlyArray<CurveMarker>;
   readonly xDomain: NumericDomain;
@@ -155,6 +164,30 @@ function curveInputError({
  * modelled series is dashed. Use `LineChart` when the ordered variable is a timestamp.
  */
 export function CurveChart(props: CurveChartProps): ReactNode {
+  if (props.read !== undefined) {
+    const { read, resourceKey, errorTitle, retryLabel, ...rest } = props;
+
+    return (
+      <ChartReadHost
+        title={rest.title}
+        locale={rest.locale}
+        description={rest.description}
+        hideTitle={rest.hideTitle}
+        height={rest.height ?? 'regular'}
+        hasLegend={(rest.labels ?? 'legend') === 'legend'}
+        read={read}
+        resourceKey={resourceKey}
+        errorTitle={errorTitle}
+        retryLabel={retryLabel}
+        render={(series) => <CurveChartContent {...rest} series={series} />}
+      />
+    );
+  }
+
+  return <CurveChartContent {...props} />;
+}
+
+function CurveChartContent(props: CurveChartDirectProps): ReactNode {
   const { series, x, y, references = [], curve = 'linear', labels = 'legend', height = 'regular', ...rest } = props;
   const { highlighted, markers = [], ...figure } = rest;
   const { emptyLabel = 'No observations are available.', ...frame } = figure;

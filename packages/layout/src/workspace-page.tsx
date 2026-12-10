@@ -1,23 +1,49 @@
 import * as stylex from '@stylexjs/stylex';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
+import { ActionButton } from '../../core/src/actions.tsx';
 import { Button, CopyValue, MutationButton, RouteLink } from '../../core/src/index.ts';
-import type { MutationButtonConfirm } from '../../core/src/index.ts';
+import { StyledRouteLink } from '../../core/src/route-link.tsx';
 import { Freshness } from '../../feedback/src/index.ts';
 import type { FreshnessState } from '../../feedback/src/index.ts';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
+import type {
+  Action,
+  ActionConfirmation,
+  ActionConsequence,
+  CopyAction,
+  LocalAction,
+  MutateAction,
+  NavigationAction,
+  SyncVoid,
+} from '../../foundations/src/action.ts';
 import type { NonLoadingLabel, NonRefreshLabel } from '../../foundations/src/labels.ts';
+import { isSurfaceDescriptor } from '../../foundations/src/surface-descriptor.ts';
+import type { SurfaceBleed, SurfaceDescriptor } from '../../foundations/src/surface-descriptor.ts';
+import { TabSoleSurfaceContext } from '../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, spacing } from '../../foundations/src/tokens.stylex.ts';
 import { Breadcrumb, isCurrentPageClick } from '../../navigation/src/index.ts';
 import type { PageNavigationItem } from '../../navigation/src/index.ts';
-import { ConfirmDialog, Menu } from '../../overlays/src/index.ts';
+import { Menu } from '../../overlays/src/index.ts';
 import type { PageActionMenuItem } from './page-action-types.ts';
 import { PageInset } from './page-inset.tsx';
 import { PageLayout } from './page-layout.tsx';
 import { ReadingColumn } from './reading-column.tsx';
 
-export type { NonRefreshLabel, PageActionMenuItem };
+export type {
+  Action,
+  ActionConfirmation,
+  ActionConsequence,
+  CopyAction,
+  LocalAction,
+  MutateAction,
+  NavigationAction,
+  NonRefreshLabel,
+  PageActionMenuItem,
+  SurfaceDescriptor,
+  SyncVoid,
+};
 
 const styles = stylex.create({
   body: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0, minHeight: 0 },
@@ -36,16 +62,22 @@ const styles = stylex.create({
   linkAction: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
 });
 
+type PageMutateAction<Label extends string = string> = MutateAction<Label> & { readonly kind: 'mutate' };
+
 /**
  * Typed page-header action for `WorkspacePage`, `RecordPage.View`, `CollectionPage`, `CollectionSection`, and
- * `WorkbenchPage`. Manual Refresh buttons are excluded at compile time and runtime; destructive actions require
- * built-in confirmation copy.
+ * `WorkbenchPage`. Unified onto `Action` from foundations: manual Refresh buttons are excluded at compile time and
+ * runtime, synchronous local callbacks use `SyncVoid`, and `consequence: 'destructive'` mutations require `confirm`.
  */
 export type PageAction<Label extends string = string> =
+  | NavigationAction<Label>
+  | CopyAction<Label>
+  | LocalAction<Label>
+  | PageMutateAction<Label>
   | {
       readonly kind: 'create';
       readonly label: Label & NonRefreshLabel<Label>;
-      readonly onAction: () => void;
+      readonly onAction: () => SyncVoid;
       readonly icon?: ReactNode;
       readonly isDisabled?: boolean | undefined;
       readonly isPending?: boolean | undefined;
@@ -54,7 +86,7 @@ export type PageAction<Label extends string = string> =
       readonly kind: 'navigate';
       readonly label: Label & NonRefreshLabel<Label>;
       readonly href: string;
-      readonly onNavigate?: (() => void) | undefined;
+      readonly onNavigate?: (() => SyncVoid) | undefined;
       readonly icon?: ReactNode;
       readonly trailingIcon?: ReactNode;
       readonly isExternal?: boolean | undefined;
@@ -63,16 +95,10 @@ export type PageAction<Label extends string = string> =
   | {
       readonly kind: 'export';
       readonly label: Label & NonRefreshLabel<Label>;
-      readonly onAction: () => void;
+      readonly onAction: () => SyncVoid;
       readonly icon?: ReactNode;
       readonly isDisabled?: boolean | undefined;
       readonly isPending?: boolean | undefined;
-    }
-  | {
-      readonly kind: 'copy';
-      readonly label: Label & NonRefreshLabel<Label>;
-      readonly value: string;
-      readonly copiedLabel?: string | undefined;
     }
   | {
       readonly kind: 'menu';
@@ -84,23 +110,10 @@ export type PageAction<Label extends string = string> =
   | {
       readonly kind: 'action';
       readonly label: Label & NonRefreshLabel<Label>;
-      readonly onAction: () => void;
+      readonly onAction: () => SyncVoid;
       readonly icon?: ReactNode;
       readonly isDisabled?: boolean | undefined;
       readonly isPending?: boolean | undefined;
-    }
-  | {
-      readonly kind: 'mutate';
-      readonly id: string;
-      readonly label: Label & NonRefreshLabel<Label>;
-      readonly onRun: () => Promise<void>;
-      readonly icon?: ReactNode;
-      readonly tone?: 'default' | 'negative' | undefined;
-      readonly variant?: 'solid' | 'outline' | undefined;
-      readonly isDisabled?: boolean | undefined;
-      readonly confirm?: MutationButtonConfirm | undefined;
-      readonly successToast?: string | undefined;
-      readonly errorTitle?: string | undefined;
     }
   | {
       readonly kind: 'destructive';
@@ -126,28 +139,50 @@ export type ExclusivePageActions<Label extends string = string> =
   | { readonly action?: PageAction<Label> | undefined; readonly actions?: never }
   | { readonly actions?: PageActions<Label> | undefined; readonly action?: never };
 
+export type { SurfaceBleed };
+
+/** Primary surface accepted by `WorkspacePage` and `RecordPage.View`: either a `ReactNode` or a `SurfaceDescriptor`. */
+export type PageSurface = ReactNode | SurfaceDescriptor;
+
 /**
- * Surface bleed mode: `full` spans edge-to-edge (collections, tables), `inset` applies standard page padding (charts,
- * grids), and `reading` wraps content in a `ReadingColumn` for prose and forms.
+ * Controlled-or-uncontrolled tab selection contract. Passing `selectedId` requires `onSelect` (or `onSelectTab`) so
+ * inert controlled tabs are rejected at compile time.
  */
-export type SurfaceBleed = 'full' | 'inset' | 'reading';
+export type TabSelectionProps<TabId extends string = string> =
+  | {
+      readonly selectedId: TabId;
+      readonly defaultSelectedId?: never;
+      readonly onSelect: (tabId: TabId) => void;
+      readonly onSelectTab?: never;
+    }
+  | {
+      readonly selectedId: TabId;
+      readonly defaultSelectedId?: never;
+      readonly onSelect?: never;
+      readonly onSelectTab: (tabId: TabId) => void;
+    }
+  | {
+      readonly selectedId?: never;
+      readonly defaultSelectedId?: TabId | undefined;
+      readonly onSelect?: ((tabId: TabId) => void) | undefined;
+      readonly onSelectTab?: ((tabId: TabId) => void) | undefined;
+    };
 
 /** Single-view body capped at 1 primary surface, or 1 inset summary strip paired with 1 primary surface. */
 export type WorkspaceSurfaceBody =
-  | { readonly kind: 'single'; readonly surface: ReactNode; readonly bleed?: SurfaceBleed | undefined }
+  | { readonly kind: 'single'; readonly surface: PageSurface; readonly bleed?: SurfaceBleed | undefined }
   | {
       readonly kind: 'summary-and-surface';
       readonly summary: ReactNode;
-      readonly surface: ReactNode;
+      readonly surface: PageSurface;
       readonly bleed?: SurfaceBleed | undefined;
     };
 
-/** One tab inside `WorkspacePage`. Supply `href` for route-backed navigation tabs, or omit for local tab state. */
+/** One local tab inside `WorkspacePage` (`kind: 'tabs'`). Use `kind: 'route-tabs'` for routed navigation tabs. */
 export type WorkspaceTab<TabId extends string = string> = {
   readonly id: TabId;
   readonly label: string;
-  readonly href?: string | undefined;
-  readonly content: WorkspaceSurfaceBody;
+  readonly content: WorkspaceSurfaceBody | SurfaceDescriptor;
 };
 
 /** One route tab inside a router-outlet `WorkspacePage` (`kind: 'route-tabs'`). */
@@ -170,14 +205,11 @@ export type WorkspaceBreadcrumb = {
  */
 export type WorkspaceBody<TabId extends string = string> =
   | WorkspaceSurfaceBody
-  | {
+  | ({
       readonly kind: 'tabs';
       readonly label: string;
       readonly tabs: readonly [WorkspaceTab<TabId>, WorkspaceTab<TabId>, ...ReadonlyArray<WorkspaceTab<TabId>>];
-      readonly selectedId?: TabId | undefined;
-      readonly defaultSelectedId?: TabId | undefined;
-      readonly onSelectTab?: ((tabId: TabId) => void) | undefined;
-    }
+    } & TabSelectionProps<TabId>)
   | {
       readonly kind: 'route-tabs';
       readonly label: string;
@@ -188,7 +220,7 @@ export type WorkspaceBody<TabId extends string = string> =
       ];
       readonly selectedId: TabId;
       readonly onNavigate?: ((tabId: TabId) => void) | undefined;
-      readonly outlet: ReactNode;
+      readonly outlet: PageSurface;
       readonly bleed?: SurfaceBleed | undefined;
     };
 
@@ -274,109 +306,10 @@ function normalizePageActions(
   return action === undefined ? [] : [action];
 }
 
-function formatConfirmError(error: unknown): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-
-  if (typeof error === 'string' && error.trim().length > 0) {
-    return error;
-  }
-
-  return 'Could not complete this action. Please try again.';
-}
-
-function DestructiveActionButton({
-  action,
-}: {
-  readonly action: Extract<PageAction, { readonly kind: 'destructive' }>;
-}): ReactNode {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isConfirming, setIsConfirming] = useState(false);
-  const [confirmError, setConfirmError] = useState<string | undefined>(undefined);
-  const isMountedRef = useRef(true);
-  const isPending = isConfirming || action.isPending === true;
-
-  useEffect(() => {
-    isMountedRef.current = true;
-
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  async function handleConfirm(): Promise<void> {
-    setConfirmError(undefined);
-    setIsConfirming(true);
-
-    try {
-      await action.onConfirm();
-
-      if (isMountedRef.current && action.isPending !== true) {
-        setIsOpen(false);
-      }
-    } catch (error: unknown) {
-      if (isMountedRef.current) {
-        setConfirmError(formatConfirmError(error));
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setIsConfirming(false);
-      }
-    }
-  }
-
-  return (
-    <>
-      <Button
-        data-mechane-page-action=""
-        variant="outline"
-        tone="danger"
-        density="compact"
-        {...(action.isDisabled !== undefined && { disabled: action.isDisabled })}
-        isPending={isPending}
-        onClick={() => {
-          setConfirmError(undefined);
-          setIsOpen(true);
-        }}
-      >
-        <span {...stylex.props(styles.actionButtonContent)}>
-          {action.icon}
-          <span>{action.label}</span>
-        </span>
-      </Button>
-      <ConfirmDialog
-        isOpen={isOpen}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen && isPending) {
-            return;
-          }
-
-          if (!nextOpen) {
-            setConfirmError(undefined);
-          }
-
-          setIsOpen(nextOpen);
-        }}
-        title={action.confirmTitle}
-        description={action.confirmDescription}
-        confirmLabel={action.confirmLabel ?? action.label}
-        tone="danger"
-        {...(action.requireTypedMatch !== undefined && { requireTypedMatch: action.requireTypedMatch })}
-        {...(confirmError !== undefined && { error: confirmError })}
-        isPending={isPending}
-        onConfirm={() => {
-          void handleConfirm();
-        }}
-      />
-    </>
-  );
-}
-
 function NavigatePageAction({
   action,
 }: {
-  readonly action: Extract<PageAction, { readonly kind: 'navigate' }>;
+  readonly action: Extract<PageAction, { readonly kind: 'navigate' | 'navigation' }>;
 }): ReactNode {
   const isExternal = action.isExternal === true;
   const isButton = action.appearance === 'button';
@@ -402,7 +335,7 @@ function NavigatePageAction({
 
   if (isButton) {
     return (
-      <Button
+      <ActionButton
         data-mechane-page-action=""
         variant="outline"
         density="compact"
@@ -415,12 +348,12 @@ function NavigatePageAction({
         }
       >
         <span {...stylex.props(styles.actionButtonContent)}>{content}</span>
-      </Button>
+      </ActionButton>
     );
   }
 
   return (
-    <RouteLink
+    <StyledRouteLink
       data-mechane-page-action=""
       href={action.href}
       {...(isExternal && { target: '_blank', rel: 'noreferrer' })}
@@ -428,14 +361,14 @@ function NavigatePageAction({
       {...stylex.props(styles.linkAction)}
     >
       {content}
-    </RouteLink>
+    </StyledRouteLink>
   );
 }
 
 function SinglePageAction({ action }: { readonly action: PageAction }): ReactNode {
   assertNotRefreshAction(action);
 
-  if (action.kind === 'navigate') {
+  if (action.kind === 'navigate' || action.kind === 'navigation') {
     return <NavigatePageAction action={action} />;
   }
 
@@ -488,6 +421,14 @@ function SinglePageAction({ action }: { readonly action: PageAction }): ReactNod
   }
 
   if (action.kind === 'mutate') {
+    const consequenceProps =
+      action.consequence === 'destructive'
+        ? { consequence: 'destructive' as const, confirm: action.confirm }
+        : {
+            ...(action.consequence !== undefined && { consequence: action.consequence }),
+            ...(action.confirm !== undefined && { confirm: action.confirm }),
+          };
+
     return (
       <MutationButton
         data-mechane-page-action=""
@@ -498,7 +439,7 @@ function SinglePageAction({ action }: { readonly action: PageAction }): ReactNod
         {...(action.tone !== undefined && { tone: action.tone })}
         {...(action.variant !== undefined && { variant: action.variant })}
         {...(action.isDisabled !== undefined && { disabled: action.isDisabled })}
-        {...(action.confirm !== undefined && { confirm: action.confirm })}
+        {...consequenceProps}
         {...(action.successToast !== undefined && { successToast: action.successToast })}
         {...(action.errorTitle !== undefined && { errorTitle: action.errorTitle })}
       />
@@ -506,10 +447,32 @@ function SinglePageAction({ action }: { readonly action: PageAction }): ReactNod
   }
 
   if (action.kind === 'destructive') {
-    return <DestructiveActionButton action={action} />;
+    return (
+      <MutationButton
+        data-mechane-page-action=""
+        density="compact"
+        variant="outline"
+        label={action.label}
+        consequence="destructive"
+        confirm={{
+          title: action.confirmTitle,
+          description: action.confirmDescription,
+          ...(action.confirmLabel !== undefined && { confirmLabel: action.confirmLabel }),
+          ...(action.requireTypedMatch !== undefined && { requireTypedMatch: action.requireTypedMatch }),
+          tone: 'negative',
+        }}
+        {...(action.icon !== undefined && { icon: action.icon })}
+        {...(action.isDisabled !== undefined && { disabled: action.isDisabled })}
+        onRun={async () => {
+          await action.onConfirm();
+        }}
+      />
+    );
   }
 
-  const variant = action.kind === 'create' ? 'solid' : 'outline';
+  const variant =
+    action.kind === 'create' ? 'solid' : action.kind === 'local' ? (action.variant ?? 'outline') : 'outline';
+  const isPending = action.kind === 'local' ? undefined : action.isPending;
 
   return (
     <Button
@@ -517,7 +480,7 @@ function SinglePageAction({ action }: { readonly action: PageAction }): ReactNod
       variant={variant}
       density="compact"
       {...(action.isDisabled !== undefined && { disabled: action.isDisabled })}
-      {...(action.isPending !== undefined && { isPending: action.isPending })}
+      {...(isPending !== undefined && { isPending })}
       onClick={() => action.onAction()}
     >
       <span {...stylex.props(styles.actionButtonContent)}>
@@ -546,12 +509,24 @@ export function renderPageActions(options: {
       {showFreshness && <Freshness state={options.freshness} />}
       {list.map((item) => (
         <SinglePageAction
-          key={item.kind === 'mutate' ? `mutate-${item.id}` : `${item.kind}-${item.label}`}
+          key={item.kind === 'mutate' ? `mutate-${item.id ?? item.label}` : `${item.kind}-${item.label}`}
           action={item}
         />
       ))}
     </div>
   );
+}
+
+export function resolvePageSurface(
+  surface: PageSurface,
+  explicitBleed: SurfaceBleed | undefined,
+  defaultBleed: SurfaceBleed = 'inset',
+): { readonly node: ReactNode; readonly bleed: SurfaceBleed } {
+  if (isSurfaceDescriptor(surface)) {
+    return { node: surface.node, bleed: explicitBleed ?? surface.bleed };
+  }
+
+  return { node: surface, bleed: explicitBleed ?? defaultBleed };
 }
 
 export function wrapSurface(node: ReactNode, bleed: SurfaceBleed): ReactNode {
@@ -567,12 +542,12 @@ export function wrapSurface(node: ReactNode, bleed: SurfaceBleed): ReactNode {
 }
 
 function renderSurfaceBody(body: WorkspaceSurfaceBody): ReactNode {
-  const bleed = body.bleed ?? 'inset';
-  const surfaceNode = wrapSurface(body.surface, bleed);
+  const resolved = resolvePageSurface(body.surface, body.bleed, 'inset');
+  const surfaceNode = wrapSurface(resolved.node, resolved.bleed);
 
   if (body.kind === 'single') {
     return (
-      <div data-mechane-block="surface" data-mechane-bleed={bleed} {...stylex.props(styles.body)}>
+      <div data-mechane-block="surface" data-mechane-bleed={resolved.bleed} {...stylex.props(styles.body)}>
         {surfaceNode}
       </div>
     );
@@ -583,7 +558,7 @@ function renderSurfaceBody(body: WorkspaceSurfaceBody): ReactNode {
       <div data-mechane-block="summary" data-mechane-bleed="inset" {...stylex.props(styles.block)}>
         <PageInset>{body.summary}</PageInset>
       </div>
-      <div data-mechane-block="surface" data-mechane-bleed={bleed} {...stylex.props(styles.body)}>
+      <div data-mechane-block="surface" data-mechane-bleed={resolved.bleed} {...stylex.props(styles.body)}>
         {surfaceNode}
       </div>
     </div>
@@ -665,14 +640,14 @@ export function WorkspacePage<
       href: tab.href,
     }));
 
-    const bleed = body.bleed ?? 'full';
+    const resolvedOutlet = resolvePageSurface(body.outlet, body.bleed, 'full');
 
     return (
       <PageLayout
         title={headerTitle}
         showBreadcrumb={hasBreadcrumbs}
         actions={headerActions}
-        hasTabActionsSlot={bleed === 'full'}
+        hasTabActionsSlot={resolvedOutlet.bleed === 'full'}
         {...(scrollRestorationId !== undefined && { scrollRestorationId })}
         navigation={{
           label: body.label,
@@ -684,8 +659,10 @@ export function WorkspacePage<
         }}
       >
         <div data-mechane-page="workspace" {...stylex.props(styles.body)}>
-          <div data-mechane-block="surface" data-mechane-bleed={bleed} {...stylex.props(styles.body)}>
-            {wrapSurface(body.outlet, bleed)}
+          <div data-mechane-block="surface" data-mechane-bleed={resolvedOutlet.bleed} {...stylex.props(styles.body)}>
+            <TabSoleSurfaceContext value={true}>
+              {wrapSurface(resolvedOutlet.node, resolvedOutlet.bleed)}
+            </TabSoleSurfaceContext>
           </div>
         </div>
       </PageLayout>
@@ -701,7 +678,7 @@ export function WorkspacePage<
         {...(scrollRestorationId !== undefined && { scrollRestorationId })}
       >
         <div data-mechane-page="workspace" {...stylex.props(styles.body)}>
-          {renderSurfaceBody(body)}
+          <TabSoleSurfaceContext value={false}>{renderSurfaceBody(body)}</TabSoleSurfaceContext>
         </div>
       </PageLayout>
     );
@@ -709,43 +686,12 @@ export function WorkspacePage<
 
   const activeId = body.selectedId ?? localTabId ?? body.tabs[0].id;
   const activeTab = body.tabs.find((tab) => tab.id === activeId) ?? body.tabs[0];
-  const hasRouteTabs = body.tabs.every((tab) => tab.href !== undefined);
-  const hasTabActionsSlot =
-    activeTab.content.kind === 'summary-and-surface' || (activeTab.content.bleed ?? 'inset') === 'full';
-
-  if (hasRouteTabs) {
-    const items: ReadonlyArray<PageNavigationItem<TabId>> = body.tabs.map((tab) => ({
-      id: tab.id,
-      label: tab.label,
-      href: tab.href ?? '#',
-    }));
-
-    return (
-      <PageLayout
-        title={headerTitle}
-        showBreadcrumb={hasBreadcrumbs}
-        actions={headerActions}
-        hasTabActionsSlot={hasTabActionsSlot}
-        {...(scrollRestorationId !== undefined && { scrollRestorationId })}
-        navigation={{
-          label: body.label,
-          items,
-          selectedId: activeTab.id,
-          onNavigate: (item) => {
-            if (body.selectedId === undefined) {
-              setLocalTabId(item.id);
-            }
-
-            body.onSelectTab?.(item.id);
-          },
-        }}
-      >
-        <div data-mechane-page="workspace" {...stylex.props(styles.body)}>
-          {renderSurfaceBody(activeTab.content)}
-        </div>
-      </PageLayout>
-    );
-  }
+  const activeContent: WorkspaceSurfaceBody = isSurfaceDescriptor(activeTab.content)
+    ? { kind: 'single', surface: activeTab.content }
+    : activeTab.content;
+  const activeSurfaceBleed = resolvePageSurface(activeContent.surface, activeContent.bleed, 'inset').bleed;
+  const hasTabActionsSlot = activeContent.kind === 'summary-and-surface' || activeSurfaceBleed === 'full';
+  const onSelectCallback = body.onSelect ?? body.onSelectTab;
 
   return (
     <PageLayout
@@ -764,7 +710,7 @@ export function WorkspacePage<
             setLocalTabId(next);
           }
 
-          body.onSelectTab?.(next);
+          onSelectCallback?.(next);
         },
       }}
     >
@@ -775,7 +721,9 @@ export function WorkspacePage<
           aria-labelledby={`${tabsId}-tab-${activeTab.id}`}
           {...stylex.props(styles.tabPanel)}
         >
-          {renderSurfaceBody(activeTab.content)}
+          <TabSoleSurfaceContext value={activeContent.kind === 'single'}>
+            {renderSurfaceBody(activeContent)}
+          </TabSoleSurfaceContext>
         </div>
       </div>
     </PageLayout>

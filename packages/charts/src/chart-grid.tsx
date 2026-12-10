@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { ChartTone } from '../../foundations/src/chart-tones.ts';
+import { TabSoleSurfaceContext } from '../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { ChartLink } from './chart-link.tsx';
 import type { ChartLinkProps } from './chart-link.tsx';
@@ -117,7 +118,9 @@ export function ChartGrid({
         {headingNode}
         <ToneScope ids={ids} tones={tones}>
           <ChartLink {...link}>
-            <div {...panelStyle}>{children}</div>
+            <TabSoleSurfaceContext value={false}>
+              <div {...panelStyle}>{children}</div>
+            </TabSoleSurfaceContext>
           </ChartLink>
         </ToneScope>
       </section>

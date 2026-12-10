@@ -1,12 +1,15 @@
 import * as stylex from '@stylexjs/stylex';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { ActionConfirmation, ActionConsequence, MutationConsequenceProps } from '../../foundations/src/action.ts';
 import type { ControlDensity } from '../../foundations/src/control-density.ts';
 import type { NonRefreshLabel } from '../../foundations/src/labels.ts';
 import { toast } from '../../foundations/src/notifications.ts';
 import { spacing } from '../../foundations/src/tokens.stylex.ts';
 import { ConfirmDialog } from '../../overlays/src/confirm-dialog.tsx';
 import { Button } from './actions.tsx';
+
+export type { ActionConfirmation, ActionConsequence, MutationConsequenceProps };
 
 const styles = stylex.create({
   content: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
@@ -18,22 +21,18 @@ export type UseMutationActionOptions = {
   readonly errorTitle?: string | undefined;
   /** Suppresses error toast notifications (for example when errors render inline inside a confirmation dialog). */
   readonly suppressErrorToast?: boolean | undefined;
-};
+} & MutationConsequenceProps;
 
 export type MutationActionState = {
   readonly isPending: boolean;
   readonly error: string | null;
+  readonly consequence: ActionConsequence;
+  readonly confirm: ActionConfirmation | undefined;
   readonly run: () => Promise<boolean>;
   readonly clearError: () => void;
 };
 
-export type MutationButtonConfirm = {
-  readonly title: string;
-  readonly description?: ReactNode;
-  readonly confirmLabel?: string | undefined;
-  readonly tone?: 'negative' | 'default' | undefined;
-  readonly requireTypedMatch?: string | undefined;
-};
+export type MutationButtonConfirm = ActionConfirmation;
 
 export type MutationButtonProps<Label extends string = string> = {
   readonly 'label': Label & NonRefreshLabel<Label>;
@@ -43,11 +42,13 @@ export type MutationButtonProps<Label extends string = string> = {
   readonly 'density'?: ControlDensity | undefined;
   readonly 'icon'?: ReactNode;
   readonly 'disabled'?: boolean | undefined;
-  readonly 'confirm'?: MutationButtonConfirm | undefined;
   readonly 'successToast'?: string | undefined;
   readonly 'errorTitle'?: string | undefined;
   readonly 'data-mechane-page-action'?: string | undefined;
-};
+  readonly 'style'?: never;
+  readonly 'className'?: never;
+  readonly 'render'?: never;
+} & MutationConsequenceProps;
 
 function formatMutationError(caught: unknown): string {
   if (caught instanceof Error && caught.message.trim().length > 0) {
@@ -67,6 +68,8 @@ function formatMutationError(caught: unknown): string {
  */
 export function useMutationAction({
   onRun,
+  consequence = 'default',
+  confirm,
   successToast,
   errorTitle = 'Action failed',
   suppressErrorToast = false,
@@ -129,18 +132,20 @@ export function useMutationAction({
     }
   }, [errorTitle, successToast, suppressErrorToast]);
 
-  return { isPending, error, run, clearError };
+  return { isPending, error, consequence, confirm, run, clearError };
 }
 
 /**
- * Symmetric write button with built-in pending state, double-submit lock, optional `ConfirmDialog` (displaying caught
- * errors inline), error toast on unconfirmed failures, and success toast on completion.
+ * Symmetric write button with built-in pending state, double-submit lock, optional `ConfirmDialog` (required when
+ * `consequence="destructive"`, displaying caught errors inline), error toast on unconfirmed failures, and success toast
+ * on completion.
  */
 export function MutationButton<Label extends string = string>({
   label,
   onRun,
   variant = 'outline',
-  tone = 'default',
+  tone,
+  consequence = 'default',
   density = 'standard',
   icon,
   disabled = false,
@@ -160,10 +165,25 @@ export function MutationButton<Label extends string = string>({
     };
   }, []);
 
-  const mutation = useMutationAction({ onRun, successToast, errorTitle, suppressErrorToast: confirm !== undefined });
+  const mutationOptions: UseMutationActionOptions =
+    consequence === 'destructive'
+      ? {
+          onRun,
+          consequence: 'destructive',
+          confirm: confirm as ActionConfirmation,
+          successToast,
+          errorTitle,
+          suppressErrorToast: true,
+        }
+      : { onRun, consequence: 'default', confirm, successToast, errorTitle, suppressErrorToast: confirm !== undefined };
 
-  const buttonTone = tone === 'negative' ? 'danger' : 'neutral';
-  const confirmTone = (confirm?.tone ?? tone) === 'negative' ? 'danger' : 'neutral';
+  const mutation = useMutationAction(mutationOptions);
+
+  const isDestructive = consequence === 'destructive';
+  const effectiveTone = tone ?? (isDestructive ? 'negative' : 'default');
+  const buttonTone = effectiveTone === 'negative' ? 'danger' : 'neutral';
+  const confirmTone =
+    (confirm?.tone ?? (isDestructive ? 'negative' : effectiveTone)) === 'negative' ? 'danger' : 'neutral';
 
   return (
     <>

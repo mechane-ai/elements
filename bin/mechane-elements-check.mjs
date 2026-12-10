@@ -22,6 +22,10 @@ const MAX_METRIC_DETAIL_CHARS = 48;
 const MAX_EMPTY_STATE_BODY_CHARS = 160;
 const MIN_COLUMN_ARRAY_MATCHES = 2;
 
+const ELEMENTS_SPECIFIER_RE = /^@mechane-ai\/elements(?:\/|$)/;
+const UNSAFE_SPECIFIER_RE = /^@mechane-ai\/elements\/unsafe(?:\/|$)/;
+const DESCRIPTOR_ARRAY_KEYS = new Set(['tabs', 'items', 'columns', 'filters', 'actions']);
+const SYNC_LOCAL_ACTION_PROPS = new Set(['onSelect', 'onNavigate']);
 const VISIBLE_LOADING_COPY_RE = /^(?:loading|checking|fetching|initializing)\b/i;
 const RAW_JSON_TAB_RE = /^(?:raw\s+)?json$/i;
 const HEX_HASH_OR_UUID_RE =
@@ -232,6 +236,7 @@ const USAGE = [
  *   readonly inActionProp: boolean;
  *   readonly inHeaderSlot: boolean;
  *   readonly blockScope: BlockScope;
+ *   readonly shadowedLocals: ReadonlySet<string>;
  * }} WalkContext
  */
 
@@ -949,6 +954,152 @@ function containsJsx(value) {
 }
 
 /**
+ * Collects bound identifier names from a binding pattern (`Identifier`, `ObjectPattern`, `ArrayPattern`, etc.).
+ *
+ * @param {unknown} rawPattern Binding pattern AST node.
+ * @param {Set<string>} out Destination set of identifier names.
+ */
+function collectPatternIdentifiers(rawPattern, out) {
+  const node = toNode(rawPattern);
+
+  if (node === null) {
+    return;
+  }
+
+  if (node.type === 'Identifier' && typeof node.name === 'string') {
+    out.add(node.name);
+    return;
+  }
+
+  if (node.type === 'AssignmentPattern') {
+    collectPatternIdentifiers(node.left, out);
+    return;
+  }
+
+  if (node.type === 'RestElement') {
+    collectPatternIdentifiers(node.argument, out);
+    return;
+  }
+
+  if (node.type === 'ArrayPattern') {
+    for (const element of toNodeArray(node.elements)) {
+      collectPatternIdentifiers(element, out);
+    }
+
+    return;
+  }
+
+  if (node.type === 'ObjectPattern') {
+    for (const prop of toNodeArray(node.properties)) {
+      if (prop.type === 'RestElement') {
+        collectPatternIdentifiers(prop.argument, out);
+      } else {
+        collectPatternIdentifiers(prop.value, out);
+      }
+    }
+  }
+}
+
+/**
+ * Collects locally declared value names from a list of statements (top-level or block body).
+ *
+ * @param {ReadonlyArray<AstNode>} statements Statement AST nodes.
+ * @returns {Set<string>} Declared local identifier names.
+ */
+function collectDeclaredNames(statements) {
+  /** @type {Set<string>} */
+  const names = new Set();
+
+  for (const stmt of statements) {
+    const decl =
+      stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportDefaultDeclaration'
+        ? toNode(stmt.declaration)
+        : stmt;
+
+    if (decl === null) {
+      continue;
+    }
+
+    if (decl.type === 'FunctionDeclaration' || decl.type === 'ClassDeclaration') {
+      const id = toNode(decl.id);
+
+      if (id?.type === 'Identifier' && typeof id.name === 'string') {
+        names.add(id.name);
+      }
+    } else if (decl.type === 'VariableDeclaration') {
+      for (const declarator of toNodeArray(decl.declarations)) {
+        collectPatternIdentifiers(declarator.id, names);
+      }
+    }
+  }
+
+  return names;
+}
+
+/**
+ * Returns true if the expression (unwrapped through JSX containers and TS assertions) is an inline `async` function.
+ *
+ * @param {unknown} rawNode Expression or JSXAttribute.value AST node.
+ * @returns {boolean} True when the value is an inline async arrow or function expression.
+ */
+function isAsyncFunctionNode(rawNode) {
+  let current = toNode(rawNode);
+
+  if (current?.type === 'JSXExpressionContainer') {
+    current = toNode(current.expression);
+  }
+
+  while (
+    current !== null &&
+    (current.type === 'TSAsExpression' ||
+      current.type === 'TSSatisfiesExpression' ||
+      current.type === 'TSTypeAssertion' ||
+      current.type === 'ParenthesizedExpression')
+  ) {
+    current = toNode(current.expression);
+  }
+
+  return (
+    current !== null &&
+    (current.type === 'ArrowFunctionExpression' || current.type === 'FunctionExpression') &&
+    current.async === true
+  );
+}
+
+/**
+ * Extracts a full dotted callee path (e.g. `['E', 'tableColumns', 'unsafeCell']`) when non-computed.
+ *
+ * @param {unknown} rawCallee CallExpression.callee AST node.
+ * @returns {ReadonlyArray<string>} Identifier segments in order, or empty array when dynamic.
+ */
+function readCalleePath(rawCallee) {
+  const callee = toNode(rawCallee);
+
+  if (callee === null) {
+    return [];
+  }
+
+  if (callee.type === 'Identifier' && typeof callee.name === 'string') {
+    return [callee.name];
+  }
+
+  if (callee.type === 'MemberExpression' && callee.computed !== true) {
+    const prop = toNode(callee.property);
+    const propName = prop?.type === 'Identifier' && typeof prop.name === 'string' ? prop.name : '';
+
+    if (propName.length === 0) {
+      return [];
+    }
+
+    const prefix = readCalleePath(callee.object);
+
+    return prefix.length > 0 ? [...prefix, propName] : [];
+  }
+
+  return [];
+}
+
+/**
  * Extracts a simple callee name for direct calls (`foo(...)`) or member calls (`obj.foo(...)`).
  *
  * @param {unknown} rawCallee CallExpression.callee AST node.
@@ -1144,14 +1295,28 @@ function checkFile(filePath, cwd) {
   const errors = [];
   /** @type {UnsafeRef[]} */
   const unsafeRefs = [];
-  /** @type {Map<string, { readonly source: string; readonly imported: string }>} */
+  /**
+   * @type {Map<
+   *   string,
+   *   {
+   *     readonly kind: 'named' | 'namespace' | 'default';
+   *     readonly source: string;
+   *     readonly imported: string;
+   *     readonly fromElements: boolean;
+   *     readonly fromUnsafe: boolean;
+   *   }
+   * >}
+   */
   const importsByLocal = new Map();
+  const topLevelDeclarations = collectDeclaredNames(toNodeArray(parsed.program.body));
   /** @type {Set<number>} */
   const checkedSecondaryOffsets = new Set();
   /** @type {Set<number>} */
   const checkedColumnArrayOffsets = new Set();
   /** @type {Set<number>} */
   const checkedColumnLabelOffsets = new Set();
+  /** @type {Set<number>} */
+  const checkedDuplicateIdOffsets = new Set();
   /** @type {Set<number>} */
   const reportedBlockLines = new Set();
   /** @type {Set<number>} */
@@ -1174,12 +1339,14 @@ function checkFile(filePath, cwd) {
 
   for (const stmt of parsed.module.staticImports) {
     const specifier = stmt.moduleRequest.value;
+    const fromElements = ELEMENTS_SPECIFIER_RE.test(specifier);
+    const fromUnsafe = UNSAFE_SPECIFIER_RE.test(specifier);
 
-    if (specifier.startsWith('@mechane-ai/elements')) {
+    if (fromElements) {
       hasElementsImport = true;
     }
 
-    if (specifier === '@mechane-ai/elements/unsafe') {
+    if (fromUnsafe) {
       unsafeRefs.push({ file: rel, line: lineOf(source, stmt.start) });
     }
 
@@ -1197,14 +1364,44 @@ function checkFile(filePath, cwd) {
     }
 
     for (const entry of stmt.entries) {
-      if (entry.localName.value.length > 0 && entry.importName.name !== null) {
-        importsByLocal.set(entry.localName.value, { source: specifier, imported: entry.importName.name });
+      const localName = entry.localName.value;
+
+      if (localName.length === 0) {
+        continue;
+      }
+
+      if (entry.importName.kind === 'NamespaceObject') {
+        importsByLocal.set(localName, {
+          kind: 'namespace',
+          source: specifier,
+          imported: '*',
+          fromElements,
+          fromUnsafe,
+        });
+      } else if (entry.importName.kind === 'Default') {
+        importsByLocal.set(localName, {
+          kind: 'default',
+          source: specifier,
+          imported: 'default',
+          fromElements,
+          fromUnsafe,
+        });
+      } else if (entry.importName.name !== null) {
+        importsByLocal.set(localName, {
+          kind: 'named',
+          source: specifier,
+          imported: entry.importName.name,
+          fromElements,
+          fromUnsafe,
+        });
       }
     }
   }
 
   for (const stmt of parsed.module.staticExports) {
-    const reexportsUnsafe = stmt.entries.some((entry) => entry.moduleRequest?.value === '@mechane-ai/elements/unsafe');
+    const reexportsUnsafe = stmt.entries.some(
+      (entry) => entry.moduleRequest !== null && UNSAFE_SPECIFIER_RE.test(entry.moduleRequest.value),
+    );
 
     if (reexportsUnsafe) {
       unsafeRefs.push({ file: rel, line: lineOf(source, stmt.start) });
@@ -1223,22 +1420,52 @@ function checkFile(filePath, cwd) {
   }
 
   /**
-   * Resolves a JSX tag name or identifier back to its canonical imported symbol name when aliased.
+   * Resolves a JSX tag name or dotted identifier back to its canonical imported symbol name with source provenance.
    *
-   * @param {string} rawTag JSX tag name or identifier as written.
-   * @returns {{ readonly canonical: string; readonly fromUnsafe: boolean }} Canonical name and unsafe flag.
+   * @param {string} rawTag JSX tag name or dotted identifier as written.
+   * @param {ReadonlySet<string>} [shadowedLocals] Locally declared identifiers shadowing module imports.
+   * @returns {{ readonly canonical: string; readonly fromElements: boolean; readonly fromUnsafe: boolean }} Canonical
+   *   name and `@mechane-ai/elements` provenance flags.
    */
-  function resolveTag(rawTag) {
-    const rootIdent = rawTag.split('.')[0] ?? rawTag;
+  function resolveTag(rawTag, shadowedLocals) {
+    if (rawTag.length === 0) {
+      return { canonical: '', fromElements: false, fromUnsafe: false };
+    }
+
+    const parts = rawTag.split('.');
+    const rootIdent = parts[0] ?? rawTag;
+
+    if (topLevelDeclarations.has(rootIdent) || shadowedLocals?.has(rootIdent) === true) {
+      return { canonical: rawTag, fromElements: false, fromUnsafe: false };
+    }
+
     const binding = importsByLocal.get(rootIdent);
 
     if (binding === undefined) {
-      return { canonical: rawTag, fromUnsafe: false };
+      return { canonical: rawTag, fromElements: false, fromUnsafe: false };
     }
 
-    const suffix = rawTag.includes('.') ? rawTag.slice(rootIdent.length) : '';
+    if (binding.kind === 'namespace') {
+      const memberPath = parts.slice(1).join('.');
 
-    return { canonical: `${binding.imported}${suffix}`, fromUnsafe: binding.source === '@mechane-ai/elements/unsafe' };
+      return {
+        canonical: memberPath.length > 0 ? memberPath : rawTag,
+        fromElements: binding.fromElements && memberPath.length > 0,
+        fromUnsafe: binding.fromUnsafe && memberPath.length > 0,
+      };
+    }
+
+    if (binding.kind === 'default') {
+      return { canonical: rawTag, fromElements: binding.fromElements, fromUnsafe: binding.fromUnsafe };
+    }
+
+    const suffix = parts.length > 1 ? `.${parts.slice(1).join('.')}` : '';
+
+    return {
+      canonical: `${binding.imported}${suffix}`,
+      fromElements: binding.fromElements,
+      fromUnsafe: binding.fromUnsafe,
+    };
   }
 
   /**
@@ -1363,9 +1590,10 @@ function checkFile(filePath, cwd) {
    * Extracts the column spec `ObjectExpression` from a `tableColumns.*(...)` call or plain column object literal.
    *
    * @param {unknown} rawElement Array element AST node.
+   * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
    * @returns {AstNode | null} Column spec object expression or null when not a column definition.
    */
-  function extractColumnSpecObject(rawElement) {
+  function extractColumnSpecObject(rawElement, shadowedLocals) {
     const node = unwrapExpression(rawElement);
 
     if (node === null) {
@@ -1373,10 +1601,14 @@ function checkFile(filePath, cwd) {
     }
 
     if (node.type === 'CallExpression') {
-      const { objectName } = readCalleeName(node.callee);
+      const calleePath = readCalleePath(node.callee);
 
-      if (objectName.length > 0 && resolveTag(objectName).canonical === 'tableColumns') {
-        return unwrapExpression(toNodeArray(node.arguments).at(0));
+      if (calleePath.length >= 2) {
+        const resolved = resolveTag(calleePath.slice(0, -1).join('.'), shadowedLocals);
+
+        if (resolved.fromElements && resolved.canonical === 'tableColumns') {
+          return unwrapExpression(toNodeArray(node.arguments).at(0));
+        }
       }
 
       return null;
@@ -1427,12 +1659,96 @@ function checkFile(filePath, cwd) {
   }
 
   /**
+   * Flags duplicate literal `id` strings inside `tabs`, `items`, `columns`, `filters`, or `actions` array literals.
+   *
+   * @param {unknown} rawArrayExpr Candidate `ArrayExpression` (optionally wrapped in TS assertions).
+   * @param {string} containerName Property, prop, or variable name (`tabs`, `items`, `columns`, `filters`, `actions`).
+   * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
+   */
+  function checkDuplicateDescriptorIds(rawArrayExpr, containerName, shadowedLocals) {
+    const arrayNode = unwrapExpression(rawArrayExpr);
+
+    if (arrayNode === null || arrayNode.type !== 'ArrayExpression') {
+      return;
+    }
+
+    const arrayStart = typeof arrayNode.start === 'number' ? arrayNode.start : 0;
+
+    if (checkedDuplicateIdOffsets.has(arrayStart)) {
+      return;
+    }
+
+    checkedDuplicateIdOffsets.add(arrayStart);
+    /** @type {Set<string>} */
+    const seenIds = new Set();
+
+    for (const element of toNodeArray(arrayNode.elements)) {
+      const unwrapped = unwrapExpression(element);
+
+      if (unwrapped === null) {
+        continue;
+      }
+
+      /** @type {AstNode | null} */
+      let specObj = null;
+
+      if (unwrapped.type === 'ObjectExpression') {
+        specObj = unwrapped;
+      } else if (unwrapped.type === 'CallExpression') {
+        const calleePath = readCalleePath(unwrapped.callee);
+
+        if (calleePath.length >= 2) {
+          const objResolved = resolveTag(calleePath.slice(0, -1).join('.'), shadowedLocals);
+
+          if (objResolved.fromElements && objResolved.canonical === 'tableColumns') {
+            const firstArg = unwrapExpression(toNodeArray(unwrapped.arguments).at(0));
+
+            if (firstArg !== null && firstArg.type === 'ObjectExpression') {
+              specObj = firstArg;
+            }
+          }
+        }
+      }
+
+      if (specObj === null) {
+        continue;
+      }
+
+      const idProp = objectPropertyNode(specObj, 'id');
+
+      if (idProp === null) {
+        continue;
+      }
+
+      const idValue = staticStringOf(idProp.value);
+
+      if (idValue === null) {
+        continue;
+      }
+
+      if (seenIds.has(idValue)) {
+        const dupOffset = typeof idProp.start === 'number' ? idProp.start : arrayStart;
+
+        errors.push({
+          file: rel,
+          line: lineOf(source, dupOffset),
+          rule: 'mechane/no-duplicate-descriptor-id',
+          message: `Duplicate descriptor id "${idValue}" in "${containerName}" array. Fix: Give every descriptor in "${containerName}" a unique literal id string.`,
+        });
+      } else {
+        seenIds.add(idValue);
+      }
+    }
+  }
+
+  /**
    * Checks a static array of column definitions against `MAX_TABLE_COLUMNS` (excluding `isSecondary: true` columns).
    *
    * @param {unknown} rawArrayExpr Candidate `ArrayExpression` (optionally wrapped in `as const` / `satisfies`).
    * @param {boolean} isExplicitColumnsProp True when passed directly via a `columns={...}` prop.
+   * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
    */
-  function checkColumnArray(rawArrayExpr, isExplicitColumnsProp) {
+  function checkColumnArray(rawArrayExpr, isExplicitColumnsProp, shadowedLocals) {
     const arrayNode = unwrapExpression(rawArrayExpr);
 
     if (arrayNode === null || arrayNode.type !== 'ArrayExpression') {
@@ -1446,13 +1762,16 @@ function checkFile(filePath, cwd) {
     }
 
     const elements = toNodeArray(arrayNode.elements);
-    const columnSpecs = elements.map((element) => extractColumnSpecObject(element)).filter((spec) => spec !== null);
+    const columnSpecs = elements
+      .map((element) => extractColumnSpecObject(element, shadowedLocals))
+      .filter((spec) => spec !== null);
 
     if (!isExplicitColumnsProp && columnSpecs.length < MIN_COLUMN_ARRAY_MATCHES) {
       return;
     }
 
     checkedColumnArrayOffsets.add(arrayStart);
+    checkDuplicateDescriptorIds(arrayNode, 'columns', shadowedLocals);
 
     let primaryCount = 0;
 
@@ -1653,7 +1972,7 @@ function checkFile(filePath, cwd) {
     if (record.type === 'ImportExpression') {
       const dynamicSpec = staticStringOf(record.source);
 
-      if (dynamicSpec === '@mechane-ai/elements/unsafe') {
+      if (dynamicSpec !== null && UNSAFE_SPECIFIER_RE.test(dynamicSpec)) {
         unsafeRefs.push({ file: rel, line: lineOf(source, startOffset) });
       } else if (!isInternalFile && dynamicSpec !== null && dynamicSpec.startsWith('@ui-sdk/')) {
         errors.push({
@@ -1686,15 +2005,43 @@ function checkFile(filePath, cwd) {
       }
 
       const fnScope = createBlockScope();
+      const nextShadowed = new Set(context.shadowedLocals);
 
-      walk(namedFn.fnNode.body, { ancestors: [], inActionProp: false, inHeaderSlot: false, blockScope: fnScope });
+      for (const param of toNodeArray(namedFn.fnNode.params)) {
+        collectPatternIdentifiers(param, nextShadowed);
+      }
+
+      const fnBody = toNode(namedFn.fnNode.body);
+
+      if (fnBody?.type === 'BlockStatement') {
+        for (const localName of collectDeclaredNames(toNodeArray(fnBody.body))) {
+          nextShadowed.add(localName);
+        }
+      }
+
+      walk(namedFn.fnNode.body, {
+        ancestors: [],
+        inActionProp: false,
+        inHeaderSlot: false,
+        blockScope: fnScope,
+        shadowedLocals: nextShadowed,
+      });
       flushBlockScope(fnScope);
 
       return;
     }
 
+    if (record.type === 'VariableDeclarator') {
+      const idNode = toNode(record.id);
+      const varName = idNode?.type === 'Identifier' && typeof idNode.name === 'string' ? idNode.name : '';
+
+      if (DESCRIPTOR_ARRAY_KEYS.has(varName)) {
+        checkDuplicateDescriptorIds(record.init, varName, context.shadowedLocals);
+      }
+    }
+
     if (record.type === 'ArrayExpression') {
-      checkColumnArray(record, false);
+      checkColumnArray(record, false, context.shadowedLocals);
     }
 
     if (record.type === 'ReturnStatement' && context.ancestors.length === 0) {
@@ -1710,6 +2057,10 @@ function checkFile(filePath, cwd) {
     if (record.type === 'Property') {
       const keyName = propertyKeyName(record);
       const valueNode = unwrapExpression(record.value);
+
+      if (DESCRIPTOR_ARRAY_KEYS.has(keyName) && valueNode?.type === 'ArrayExpression') {
+        checkDuplicateDescriptorIds(valueNode, keyName, context.shadowedLocals);
+      }
 
       if (keyName === 'tabs' && valueNode?.type === 'ArrayExpression') {
         checkTabLabels(valueNode);
@@ -1753,6 +2104,28 @@ function checkFile(filePath, cwd) {
         checkActionSpecObject(record, startOffset);
       }
 
+      const objKind = objectPropertyString(record, 'kind');
+
+      for (const prop of toNodeArray(record.properties)) {
+        if (prop.type !== 'Property') {
+          continue;
+        }
+
+        const propKey = propertyKeyName(prop);
+        const isSyncProp = SYNC_LOCAL_ACTION_PROPS.has(propKey) || (propKey === 'onAction' && objKind === 'local');
+
+        if (isSyncProp && isAsyncFunctionNode(prop.value)) {
+          const propOffset = typeof prop.start === 'number' ? prop.start : startOffset;
+
+          errors.push({
+            file: rel,
+            line: lineOf(source, propOffset),
+            rule: 'mechane/no-async-sync-action',
+            message: `Synchronous local action "${propKey}" must not use an inline async function. Fix: Use a PageAction with kind: 'mutate' or <MutationButton> so pending lock and error handling are managed automatically.`,
+          });
+        }
+      }
+
       if (objectHasAnyKey(record, COLUMN_OBJECT_KEYS)) {
         const secondaryProp = objectPropertyNode(record, 'secondary');
 
@@ -1774,7 +2147,12 @@ function checkFile(filePath, cwd) {
 
     if (record.type === 'CallExpression') {
       const { name, objectName } = readCalleeName(record.callee);
-      const resolvedObject = objectName.length > 0 ? resolveTag(objectName).canonical : '';
+      const calleePath = readCalleePath(record.callee);
+      const calleeMethod = calleePath.length >= 2 ? (calleePath.at(-1) ?? '') : name;
+      const resolvedCalleeObject =
+        calleePath.length >= 2
+          ? resolveTag(calleePath.slice(0, -1).join('.'), context.shadowedLocals)
+          : { canonical: '', fromElements: false, fromUnsafe: false };
 
       if (isUiFetchRestrictedPath && FETCH_CALLEE_NAMES.has(name) && GLOBAL_FETCH_OBJECTS.has(objectName)) {
         const fetchLine = lineOf(source, startOffset);
@@ -1790,11 +2168,12 @@ function checkFile(filePath, cwd) {
         }
       }
 
-      if (resolvedObject === 'tableColumns') {
+      if (resolvedCalleeObject.fromElements && resolvedCalleeObject.canonical === 'tableColumns') {
         const args = toNodeArray(record.arguments);
         const firstArg = args.at(0);
 
-        if (name === 'unsafeCell') {
+        if (calleeMethod === 'unsafeCell') {
+          unsafeRefs.push({ file: rel, line: lineOf(source, startOffset) });
           const reasonProp = objectPropertyNode(firstArg, 'reason');
 
           if (reasonProp === null || !isValidStaticReason(reasonProp.value)) {
@@ -1815,7 +2194,7 @@ function checkFile(filePath, cwd) {
           checkSecondaryProse(secondaryProp.value, secStart);
         }
 
-        if (name === 'text') {
+        if (calleeMethod === 'text') {
           const textProp = objectPropertyNode(firstArg, 'text');
           const metricOffset = textProp === null ? null : findMetricTemplateOffset(textProp.value);
 
@@ -1841,6 +2220,15 @@ function checkFile(filePath, cwd) {
     if (record.type === 'JSXAttribute') {
       const nameRecord = toNode(record.name);
       const attrName = typeof nameRecord?.name === 'string' ? nameRecord.name : '';
+
+      if (DESCRIPTOR_ARRAY_KEYS.has(attrName)) {
+        const attrVal = toNode(record.value);
+
+        if (attrVal?.type === 'JSXExpressionContainer') {
+          checkDuplicateDescriptorIds(attrVal.expression, attrName, context.shadowedLocals);
+        }
+      }
+
       const nextInActionProp = context.inActionProp || ACTION_PROP_NAMES.has(attrName);
       const hostTag = context.ancestors.at(-1) ?? '';
       const nextInHeaderSlot =
@@ -1859,144 +2247,357 @@ function checkFile(filePath, cwd) {
       }
 
       const rawTag = jsxTagName(opening.name);
-      const { canonical, fromUnsafe } = resolveTag(rawTag);
+      const { canonical, fromElements, fromUnsafe } = resolveTag(rawTag, context.shadowedLocals);
       const children = toNodeArray(record.children);
       const isInsideErrorBoundary = context.ancestors.includes('EmptyState') || context.ancestors.includes('ReadView');
 
-      if (
-        BLOCK_COMPONENT_NAMES.has(canonical) &&
-        !context.ancestors.some((ancestor) => BLOCK_COMPONENT_NAMES.has(ancestor))
-      ) {
-        const targetList = context.blockScope.activeBranch ?? context.blockScope.bodyOffsets;
+      if (fromElements) {
+        if (
+          BLOCK_COMPONENT_NAMES.has(canonical) &&
+          !context.ancestors.some((ancestor) => BLOCK_COMPONENT_NAMES.has(ancestor))
+        ) {
+          const targetList = context.blockScope.activeBranch ?? context.blockScope.bodyOffsets;
 
-        targetList.push(startOffset);
-      }
-
-      if (PAGE_ARCHETYPE_NAMES.has(canonical)) {
-        const enclosingArchetype = context.ancestors.find((name) => PAGE_ARCHETYPE_NAMES.has(name));
-
-        if (enclosingArchetype !== undefined) {
-          errors.push({
-            file: rel,
-            line: lineOf(source, startOffset),
-            rule: 'mechane/no-nested-page-archetypes',
-            message: `Do not nest <${canonical}> inside <${enclosingArchetype}>. Fix: Keep one page archetype per route and replace the inner <${canonical}> with CollectionSection, Details, or a tab inside <${enclosingArchetype}>.`,
-          });
+          targetList.push(startOffset);
         }
-      }
 
-      if (requiresUnsafeReasonTag(canonical, fromUnsafe)) {
-        const reasonAttr = getJsxAttr(opening, 'reason');
+        if (PAGE_ARCHETYPE_NAMES.has(canonical)) {
+          const enclosingArchetype = context.ancestors.find((name) => PAGE_ARCHETYPE_NAMES.has(name));
 
-        if (reasonAttr === undefined || !isValidStaticReason(reasonAttr.value)) {
-          errors.push({
-            file: rel,
-            line: lineOf(source, startOffset),
-            rule: 'mechane/no-unsafe-without-reason',
-            message: `<${rawTag}> requires a concrete static string literal reason="..." prop (at least ${UNSAFE_REASON_CHARS_MIN} chars). Fix: Add a concrete reason="..." explaining the exception or replace <${rawTag}> with a primary mechane archetype.`,
-          });
-        }
-      }
-
-      for (const propName of STATIC_REASON_PROP_NAMES) {
-        const attr = getJsxAttr(opening, propName);
-        const attrVal = toNode(attr?.value);
-        const expr = attrVal?.type === 'JSXExpressionContainer' ? attrVal.expression : undefined;
-
-        if (objectPropertyString(expr, 'mode') === 'static') {
-          const reasonProp = objectPropertyNode(expr, 'reason');
-
-          if (reasonProp === null || !isValidStaticReason(reasonProp.value)) {
-            const attrStart = typeof attr?.start === 'number' ? attr.start : startOffset;
-
+          if (enclosingArchetype !== undefined) {
             errors.push({
               file: rel,
-              line: lineOf(source, attrStart),
-              rule: 'mechane/no-unsafe-without-reason',
-              message: `<${rawTag} ${propName}={{ mode: 'static', ... }}> requires a concrete static string literal reason (at least ${UNSAFE_REASON_CHARS_MIN} chars). Fix: Supply ${propName}={{ mode: 'static', reason: 'Describe why this table is static' }} or provide interactive behavior.`,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/no-nested-page-archetypes',
+              message: `Do not nest <${canonical}> inside <${enclosingArchetype}>. Fix: Keep one page archetype per route and replace the inner <${canonical}> with CollectionSection, Details, or a tab inside <${enclosingArchetype}>.`,
             });
           }
         }
-      }
 
-      if (ACTION_BUTTON_NAMES.has(canonical) && !isInsideErrorBoundary) {
-        const text = jsxStaticText(children);
-        const labelAttr = getJsxAttr(opening, 'label');
-        const ariaAttr = getJsxAttr(opening, 'aria-label');
-        const titleAttr = getJsxAttr(opening, 'title');
-        const iconAttr = getJsxAttr(opening, 'icon');
-        const labelText = labelAttr === undefined ? null : staticStringOf(labelAttr.value);
-        const ariaText = ariaAttr === undefined ? null : staticStringOf(ariaAttr.value);
-        const titleText = titleAttr === undefined ? null : staticStringOf(titleAttr.value);
-        const refreshIcon = findRefreshIconInChildren(children) ?? findRefreshIconInExpr(iconAttr?.value);
+        if (requiresUnsafeReasonTag(canonical, fromUnsafe)) {
+          const reasonAttr = getJsxAttr(opening, 'reason');
 
-        const forbiddenText =
-          (text.length > 0 && isForbiddenRefreshText(text) ? text : null) ??
-          (labelText !== null && isForbiddenRefreshText(labelText) ? labelText : null) ??
-          (ariaText !== null && isForbiddenRefreshText(ariaText) ? ariaText : null) ??
-          (titleText !== null && isForbiddenRefreshText(titleText) ? titleText : null);
+          if (reasonAttr === undefined || !isValidStaticReason(reasonAttr.value)) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/no-unsafe-without-reason',
+              message: `<${rawTag}> requires a concrete static string literal reason="..." prop (at least ${UNSAFE_REASON_CHARS_MIN} chars). Fix: Add a concrete reason="..." explaining the exception or replace <${rawTag}> with a primary mechane archetype.`,
+            });
+          }
+        }
 
-        if (forbiddenText !== null || refreshIcon !== null) {
+        for (const propName of STATIC_REASON_PROP_NAMES) {
+          const attr = getJsxAttr(opening, propName);
+          const attrVal = toNode(attr?.value);
+          const expr = attrVal?.type === 'JSXExpressionContainer' ? attrVal.expression : undefined;
+
+          if (objectPropertyString(expr, 'mode') === 'static') {
+            const reasonProp = objectPropertyNode(expr, 'reason');
+
+            if (reasonProp === null || !isValidStaticReason(reasonProp.value)) {
+              const attrStart = typeof attr?.start === 'number' ? attr.start : startOffset;
+
+              errors.push({
+                file: rel,
+                line: lineOf(source, attrStart),
+                rule: 'mechane/no-unsafe-without-reason',
+                message: `<${rawTag} ${propName}={{ mode: 'static', ... }}> requires a concrete static string literal reason (at least ${UNSAFE_REASON_CHARS_MIN} chars). Fix: Supply ${propName}={{ mode: 'static', reason: 'Describe why this table is static' }} or provide interactive behavior.`,
+              });
+            }
+          }
+        }
+
+        const jsxKind = staticStringOf(getJsxAttr(opening, 'kind')?.value);
+
+        for (const attr of toNodeArray(opening.attributes)) {
+          if (attr.type !== 'JSXAttribute') {
+            continue;
+          }
+
+          const attrNameRecord = toNode(attr.name);
+          const attrName = typeof attrNameRecord?.name === 'string' ? attrNameRecord.name : '';
+          const isSyncAttr = SYNC_LOCAL_ACTION_PROPS.has(attrName) || (attrName === 'onAction' && jsxKind === 'local');
+
+          if (isSyncAttr && isAsyncFunctionNode(attr.value)) {
+            const attrOffset = typeof attr.start === 'number' ? attr.start : startOffset;
+
+            errors.push({
+              file: rel,
+              line: lineOf(source, attrOffset),
+              rule: 'mechane/no-async-sync-action',
+              message: `Synchronous local action prop "${attrName}" on <${rawTag}> must not use an inline async function. Fix: Use a PageAction with kind: 'mutate' or <MutationButton> so pending lock and error handling are managed automatically.`,
+            });
+          }
+        }
+
+        if (ACTION_BUTTON_NAMES.has(canonical) && !isInsideErrorBoundary) {
+          const text = jsxStaticText(children);
+          const labelAttr = getJsxAttr(opening, 'label');
+          const ariaAttr = getJsxAttr(opening, 'aria-label');
+          const titleAttr = getJsxAttr(opening, 'title');
+          const iconAttr = getJsxAttr(opening, 'icon');
+          const labelText = labelAttr === undefined ? null : staticStringOf(labelAttr.value);
+          const ariaText = ariaAttr === undefined ? null : staticStringOf(ariaAttr.value);
+          const titleText = titleAttr === undefined ? null : staticStringOf(titleAttr.value);
+          const refreshIcon = findRefreshIconInChildren(children) ?? findRefreshIconInExpr(iconAttr?.value);
+
+          const forbiddenText =
+            (text.length > 0 && isForbiddenRefreshText(text) ? text : null) ??
+            (labelText !== null && isForbiddenRefreshText(labelText) ? labelText : null) ??
+            (ariaText !== null && isForbiddenRefreshText(ariaText) ? ariaText : null) ??
+            (titleText !== null && isForbiddenRefreshText(titleText) ? titleText : null);
+
+          if (forbiddenText !== null || refreshIcon !== null) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/no-refresh-button',
+              message: `Manual "${forbiddenText ?? refreshIcon}" button is forbidden. Fix: Remove the manual Refresh button; let cached reads update quietly and expose Retry only inside an inline failure EmptyState or ReadView.`,
+            });
+          }
+        }
+
+        if (canonical === 'DataTable') {
+          const queryAttr = getJsxAttr(opening, 'query');
+          const queryVal = toNode(queryAttr?.value);
+          const queryExpr = queryVal?.type === 'JSXExpressionContainer' ? queryVal.expression : undefined;
+          const mode = objectPropertyString(queryExpr, 'mode');
+
+          if (mode !== 'static') {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/no-detached-table-query',
+              message:
+                'DataTable requires a static query={{ mode: "static", reason: "..." }}. Fix: Replace <DataTable> with <CollectionPage> or <CollectionSection> so search and filters fuse into the header, or pass query={{ mode: "static", reason: "..." }}.',
+            });
+          }
+        }
+
+        if (canonical === 'DataTableText') {
+          const secondaryAttr = getJsxAttr(opening, 'secondary');
+
+          if (secondaryAttr !== undefined) {
+            const secStart = typeof secondaryAttr.start === 'number' ? secondaryAttr.start : startOffset;
+
+            checkSecondaryProse(secondaryAttr.value, secStart);
+          }
+        }
+
+        if (
+          DATA_SURFACE_NAMES.has(canonical) &&
+          (context.ancestors.includes('Panel') || context.ancestors.includes('UnsafePanel'))
+        ) {
           errors.push({
             file: rel,
             line: lineOf(source, startOffset),
-            rule: 'mechane/no-refresh-button',
-            message: `Manual "${forbiddenText ?? refreshIcon}" button is forbidden. Fix: Remove the manual Refresh button; let cached reads update quietly and expose Retry only inside an inline failure EmptyState or ReadView.`,
+            rule: 'mechane/no-panel-card-bloat',
+            message: `Do not wrap <${canonical}> inside a Panel card. Fix: Remove the wrapping Panel and render <${canonical}> directly inside WorkspacePage, CollectionPage, or RecordPage.View.`,
           });
         }
-      }
 
-      if (canonical === 'DataTable') {
-        const queryAttr = getJsxAttr(opening, 'query');
-        const queryVal = toNode(queryAttr?.value);
-        const queryExpr = queryVal?.type === 'JSXExpressionContainer' ? queryVal.expression : undefined;
-        const mode = objectPropertyString(queryExpr, 'mode');
+        if (canonical === 'SegmentedControl.Root') {
+          const hasDynamicMap = containsMapCall(children);
+          const itemCount = countMatchingJsx(children, (tag) => {
+            const resolvedItem = resolveTag(tag, context.shadowedLocals);
 
-        if (mode !== 'static') {
+            return resolvedItem.fromElements && resolvedItem.canonical === 'SegmentedControl.Item';
+          });
+          const outOfRange = itemCount > SEGMENTED_ITEMS_MAX || (itemCount > 0 && itemCount < SEGMENTED_ITEMS_MIN);
+
+          if (hasDynamicMap || outOfRange) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/no-segmented-control-overcrowded',
+              message: `SegmentedControl must hold ${SEGMENTED_ITEMS_MIN}-${SEGMENTED_ITEMS_MAX} fixed options (no dynamic .map lists). Fix: Use 2-4 fixed <SegmentedControl.Item> options, or switch to <Combobox> or <SelectControl> from @mechane-ai/elements/forms.`,
+            });
+          }
+        }
+
+        if (context.inHeaderSlot && HEADER_BADGE_COMPONENTS.has(canonical)) {
           errors.push({
             file: rel,
             line: lineOf(source, startOffset),
-            rule: 'mechane/no-detached-table-query',
-            message:
-              'DataTable requires a static query={{ mode: "static", reason: "..." }}. Fix: Replace <DataTable> with <CollectionPage> or <CollectionSection> so search and filters fuse into the header, or pass query={{ mode: "static", reason: "..." }}.',
+            rule: 'mechane/no-header-badge-soup',
+            message: `Do not render <${canonical}> inside the top page navbar/toolbar. Fix: Remove <${canonical}> from the 48px navbar and render status/badges inside <Details> in the page body (or pass freshness on the page archetype).`,
           });
         }
-      }
 
-      if (canonical === 'DataTableText') {
-        const secondaryAttr = getJsxAttr(opening, 'secondary');
+        if (TABLE_HOST_COMPONENTS.has(canonical)) {
+          const columnsAttr = getJsxAttr(opening, 'columns');
+          const columnsVal = toNode(columnsAttr?.value);
 
-        if (secondaryAttr !== undefined) {
-          const secStart = typeof secondaryAttr.start === 'number' ? secondaryAttr.start : startOffset;
-
-          checkSecondaryProse(secondaryAttr.value, secStart);
+          if (columnsVal?.type === 'JSXExpressionContainer') {
+            checkColumnArray(columnsVal.expression, true, context.shadowedLocals);
+          }
         }
-      }
 
-      if (
-        DATA_SURFACE_NAMES.has(canonical) &&
-        (context.ancestors.includes('Panel') || context.ancestors.includes('UnsafePanel'))
-      ) {
-        errors.push({
-          file: rel,
-          line: lineOf(source, startOffset),
-          rule: 'mechane/no-panel-card-bloat',
-          message: `Do not wrap <${canonical}> inside a Panel card. Fix: Remove the wrapping Panel and render <${canonical}> directly inside WorkspacePage, CollectionPage, or RecordPage.View.`,
-        });
-      }
+        if (canonical === 'MetricGrid') {
+          const metricCount = countMatchingJsx(children, (tag) => {
+            const resolvedMetric = resolveTag(tag, context.shadowedLocals);
 
-      if (canonical === 'SegmentedControl.Root') {
-        const hasDynamicMap = containsMapCall(children);
-        const itemCount = countMatchingJsx(children, (tag) => resolveTag(tag).canonical === 'SegmentedControl.Item');
-        const outOfRange = itemCount > SEGMENTED_ITEMS_MAX || (itemCount > 0 && itemCount < SEGMENTED_ITEMS_MIN);
-
-        if (hasDynamicMap || outOfRange) {
-          errors.push({
-            file: rel,
-            line: lineOf(source, startOffset),
-            rule: 'mechane/no-segmented-control-overcrowded',
-            message: `SegmentedControl must hold ${SEGMENTED_ITEMS_MIN}-${SEGMENTED_ITEMS_MAX} fixed options (no dynamic .map lists). Fix: Use 2-4 fixed <SegmentedControl.Item> options, or switch to <Combobox> or <SelectControl> from @mechane-ai/elements/forms.`,
+            return resolvedMetric.fromElements && resolvedMetric.canonical === 'Metric';
           });
+
+          if (metricCount > MAX_METRIC_GRID_ITEMS) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/max-metric-grid-items',
+              message: `MetricGrid renders ${metricCount} <Metric> items (max ${MAX_METRIC_GRID_ITEMS}). Fix: Trim <MetricGrid> to 3-5 primary metrics and move secondary stats into <Details>.`,
+            });
+          }
+        }
+
+        if (canonical === 'Metric') {
+          const detailAttr = getJsxAttr(opening, 'detail');
+          const detailVal = detailAttr === undefined ? null : staticStringOf(detailAttr.value);
+
+          if (detailVal !== null && detailVal.trim().length > MAX_METRIC_DETAIL_CHARS) {
+            const detailStart = typeof detailAttr?.start === 'number' ? detailAttr.start : startOffset;
+
+            errors.push({
+              file: rel,
+              line: lineOf(source, detailStart),
+              rule: 'mechane/concise-ui-labels',
+              message: `Metric detail "${detailVal.trim().slice(0, 48)}" is ${detailVal.trim().length} chars (max ${MAX_METRIC_DETAIL_CHARS}). Fix: Shorten the Metric detail prop to <= ${MAX_METRIC_DETAIL_CHARS} chars.`,
+            });
+          }
+        }
+
+        if (canonical === 'EmptyState') {
+          const bodyText = jsxStaticText(children);
+
+          if (bodyText.length > 0) {
+            checkNarratingCopy(bodyText, startOffset);
+
+            if (bodyText.length > MAX_EMPTY_STATE_BODY_CHARS) {
+              errors.push({
+                file: rel,
+                line: lineOf(source, startOffset),
+                rule: 'mechane/concise-ui-labels',
+                message: `EmptyState body is ${bodyText.length} chars (max ${MAX_EMPTY_STATE_BODY_CHARS}). Fix: Shorten the EmptyState body to a concise <= ${MAX_EMPTY_STATE_BODY_CHARS}-char explanation.`,
+              });
+            }
+          }
+        }
+
+        if (NAV_TEXT_COMPONENTS.has(canonical)) {
+          const navText = jsxStaticText(children);
+
+          if (navText.length > MAX_NAV_LABEL_CHARS) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/concise-ui-labels',
+              message: `Navigation label "${navText}" is ${navText.length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the navigation label to <= ${MAX_NAV_LABEL_CHARS} chars so it fits on one line.`,
+            });
+          }
+        }
+
+        if (canonical === 'NavigationSection') {
+          const labelAttr = getJsxAttr(opening, 'label');
+          const sectionLabel = labelAttr === undefined ? null : staticStringOf(labelAttr.value);
+
+          if (sectionLabel !== null && sectionLabel.trim().length > MAX_NAV_LABEL_CHARS) {
+            const labelStart = typeof labelAttr?.start === 'number' ? labelAttr.start : startOffset;
+
+            errors.push({
+              file: rel,
+              line: lineOf(source, labelStart),
+              rule: 'mechane/concise-ui-labels',
+              message: `NavigationSection label "${sectionLabel.trim()}" is ${sectionLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the NavigationSection label to <= ${MAX_NAV_LABEL_CHARS} chars.`,
+            });
+          }
+        }
+
+        if (canonical === 'NavigationRail') {
+          const linksAttr = getJsxAttr(opening, 'links');
+          const linksVal = toNode(linksAttr?.value);
+          const linksExpr = linksVal?.type === 'JSXExpressionContainer' ? unwrapExpression(linksVal.expression) : null;
+
+          if (linksExpr?.type === 'ArrayExpression') {
+            const elements = toNodeArray(linksExpr.elements);
+            const hasSpread = elements.some((element) => element.type === 'SpreadElement');
+
+            if (!hasSpread && elements.length <= 1) {
+              errors.push({
+                file: rel,
+                line: lineOf(source, startOffset),
+                rule: 'mechane/no-single-icon-rail',
+                message:
+                  'Do not render <NavigationRail> with 1 or fewer links. Fix: Remove <NavigationRail>, omit AppShell.rail, and pass sidebarFooter={{ menu }} on <AppShell> with <SidebarSwitcher> in sidebarHeader.',
+              });
+            }
+
+            for (const element of elements) {
+              const obj = unwrapExpression(element);
+              const labelProp = obj === null ? null : objectPropertyNode(obj, 'label');
+              const navLabel = labelProp === null ? null : staticStringOf(labelProp.value);
+
+              if (navLabel !== null && navLabel.trim().length > MAX_NAV_LABEL_CHARS) {
+                const offset = typeof labelProp?.start === 'number' ? labelProp.start : startOffset;
+
+                errors.push({
+                  file: rel,
+                  line: lineOf(source, offset),
+                  rule: 'mechane/concise-ui-labels',
+                  message: `NavigationRail link label "${navLabel.trim()}" is ${navLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the NavigationRail link label to <= ${MAX_NAV_LABEL_CHARS} chars.`,
+                });
+              }
+            }
+          }
+        }
+
+        if (canonical === 'SidebarBrand' || canonical === 'SidebarSwitcher') {
+          const checkedProps = canonical === 'SidebarBrand' ? ['title', 'subtitle'] : ['title', 'eyebrow'];
+
+          for (const propName of checkedProps) {
+            const propAttr = getJsxAttr(opening, propName);
+
+            if (propAttr === undefined) {
+              continue;
+            }
+
+            const propOffset = typeof propAttr.start === 'number' ? propAttr.start : startOffset;
+
+            if (canonical === 'SidebarBrand' && propName === 'subtitle') {
+              const subtitleText = staticQuasisTextOf(propAttr.value);
+              const hashMatch = subtitleText === null ? null : HEX_HASH_OR_UUID_RE.exec(subtitleText);
+
+              if (hashMatch !== null) {
+                errors.push({
+                  file: rel,
+                  line: lineOf(source, propOffset),
+                  rule: 'mechane/concise-ui-labels',
+                  message: `SidebarBrand subtitle contains raw hash or UUID "${hashMatch[0]}". Fix: Replace the subtitle with a short human-readable environment/scope name and move build/commit identifiers into <Details> or Settings.`,
+                });
+                continue;
+              }
+            }
+
+            const propVal = staticStringOf(propAttr.value);
+
+            if (propVal !== null && propVal.trim().length > MAX_NAV_LABEL_CHARS) {
+              errors.push({
+                file: rel,
+                line: lineOf(source, propOffset),
+                rule: 'mechane/concise-ui-labels',
+                message: `${canonical} ${propName} "${propVal.trim()}" is ${propVal.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten ${canonical} ${propName} to <= ${MAX_NAV_LABEL_CHARS} chars.`,
+              });
+            }
+          }
+        }
+
+        if (canonical === 'PageTabBar' || canonical === 'PageNavigation') {
+          const itemsAttr = getJsxAttr(opening, 'items');
+          const itemsVal = toNode(itemsAttr?.value);
+
+          if (itemsVal?.type === 'JSXExpressionContainer') {
+            checkTabLabels(itemsVal.expression);
+          }
         }
       }
 
@@ -2020,194 +2621,16 @@ function checkFile(filePath, cwd) {
         }
       }
 
-      if (context.inHeaderSlot && HEADER_BADGE_COMPONENTS.has(canonical)) {
-        errors.push({
-          file: rel,
-          line: lineOf(source, startOffset),
-          rule: 'mechane/no-header-badge-soup',
-          message: `Do not render <${canonical}> inside the top page navbar/toolbar. Fix: Remove <${canonical}> from the 48px navbar and render status/badges inside <Details> in the page body (or pass freshness on the page archetype).`,
-        });
-      }
-
-      if (TABLE_HOST_COMPONENTS.has(canonical)) {
-        const columnsAttr = getJsxAttr(opening, 'columns');
-        const columnsVal = toNode(columnsAttr?.value);
-
-        if (columnsVal?.type === 'JSXExpressionContainer') {
-          checkColumnArray(columnsVal.expression, true);
-        }
-      }
-
-      if (canonical === 'MetricGrid') {
-        const metricCount = countMatchingJsx(children, (tag) => resolveTag(tag).canonical === 'Metric');
-
-        if (metricCount > MAX_METRIC_GRID_ITEMS) {
-          errors.push({
-            file: rel,
-            line: lineOf(source, startOffset),
-            rule: 'mechane/max-metric-grid-items',
-            message: `MetricGrid renders ${metricCount} <Metric> items (max ${MAX_METRIC_GRID_ITEMS}). Fix: Trim <MetricGrid> to 3-5 primary metrics and move secondary stats into <Details>.`,
-          });
-        }
-      }
-
-      if (canonical === 'Metric') {
-        const detailAttr = getJsxAttr(opening, 'detail');
-        const detailVal = detailAttr === undefined ? null : staticStringOf(detailAttr.value);
-
-        if (detailVal !== null && detailVal.trim().length > MAX_METRIC_DETAIL_CHARS) {
-          const detailStart = typeof detailAttr?.start === 'number' ? detailAttr.start : startOffset;
-
-          errors.push({
-            file: rel,
-            line: lineOf(source, detailStart),
-            rule: 'mechane/concise-ui-labels',
-            message: `Metric detail "${detailVal.trim().slice(0, 48)}" is ${detailVal.trim().length} chars (max ${MAX_METRIC_DETAIL_CHARS}). Fix: Shorten the Metric detail prop to <= ${MAX_METRIC_DETAIL_CHARS} chars.`,
-          });
-        }
-      }
-
-      if (canonical === 'EmptyState') {
-        const bodyText = jsxStaticText(children);
-
-        if (bodyText.length > 0) {
-          checkNarratingCopy(bodyText, startOffset);
-
-          if (bodyText.length > MAX_EMPTY_STATE_BODY_CHARS) {
-            errors.push({
-              file: rel,
-              line: lineOf(source, startOffset),
-              rule: 'mechane/concise-ui-labels',
-              message: `EmptyState body is ${bodyText.length} chars (max ${MAX_EMPTY_STATE_BODY_CHARS}). Fix: Shorten the EmptyState body to a concise <= ${MAX_EMPTY_STATE_BODY_CHARS}-char explanation.`,
-            });
-          }
-        }
-      }
-
-      if (NAV_TEXT_COMPONENTS.has(canonical)) {
-        const navText = jsxStaticText(children);
-
-        if (navText.length > MAX_NAV_LABEL_CHARS) {
-          errors.push({
-            file: rel,
-            line: lineOf(source, startOffset),
-            rule: 'mechane/concise-ui-labels',
-            message: `Navigation label "${navText}" is ${navText.length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the navigation label to <= ${MAX_NAV_LABEL_CHARS} chars so it fits on one line.`,
-          });
-        }
-      }
-
-      if (canonical === 'NavigationSection') {
-        const labelAttr = getJsxAttr(opening, 'label');
-        const sectionLabel = labelAttr === undefined ? null : staticStringOf(labelAttr.value);
-
-        if (sectionLabel !== null && sectionLabel.trim().length > MAX_NAV_LABEL_CHARS) {
-          const labelStart = typeof labelAttr?.start === 'number' ? labelAttr.start : startOffset;
-
-          errors.push({
-            file: rel,
-            line: lineOf(source, labelStart),
-            rule: 'mechane/concise-ui-labels',
-            message: `NavigationSection label "${sectionLabel.trim()}" is ${sectionLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the NavigationSection label to <= ${MAX_NAV_LABEL_CHARS} chars.`,
-          });
-        }
-      }
-
-      if (canonical === 'NavigationRail') {
-        const linksAttr = getJsxAttr(opening, 'links');
-        const linksVal = toNode(linksAttr?.value);
-        const linksExpr = linksVal?.type === 'JSXExpressionContainer' ? unwrapExpression(linksVal.expression) : null;
-
-        if (linksExpr?.type === 'ArrayExpression') {
-          const elements = toNodeArray(linksExpr.elements);
-          const hasSpread = elements.some((element) => element.type === 'SpreadElement');
-
-          if (!hasSpread && elements.length <= 1) {
-            errors.push({
-              file: rel,
-              line: lineOf(source, startOffset),
-              rule: 'mechane/no-single-icon-rail',
-              message:
-                'Do not render <NavigationRail> with 1 or fewer links. Fix: Remove <NavigationRail>, omit AppShell.rail, and pass sidebarFooter={{ menu }} on <AppShell> with <SidebarSwitcher> in sidebarHeader.',
-            });
-          }
-
-          for (const element of elements) {
-            const obj = unwrapExpression(element);
-            const labelProp = obj === null ? null : objectPropertyNode(obj, 'label');
-            const navLabel = labelProp === null ? null : staticStringOf(labelProp.value);
-
-            if (navLabel !== null && navLabel.trim().length > MAX_NAV_LABEL_CHARS) {
-              const offset = typeof labelProp?.start === 'number' ? labelProp.start : startOffset;
-
-              errors.push({
-                file: rel,
-                line: lineOf(source, offset),
-                rule: 'mechane/concise-ui-labels',
-                message: `NavigationRail link label "${navLabel.trim()}" is ${navLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the NavigationRail link label to <= ${MAX_NAV_LABEL_CHARS} chars.`,
-              });
-            }
-          }
-        }
-      }
-
-      if (canonical === 'SidebarBrand' || canonical === 'SidebarSwitcher') {
-        const checkedProps = canonical === 'SidebarBrand' ? ['title', 'subtitle'] : ['title', 'eyebrow'];
-
-        for (const propName of checkedProps) {
-          const propAttr = getJsxAttr(opening, propName);
-
-          if (propAttr === undefined) {
-            continue;
-          }
-
-          const propOffset = typeof propAttr.start === 'number' ? propAttr.start : startOffset;
-
-          if (canonical === 'SidebarBrand' && propName === 'subtitle') {
-            const subtitleText = staticQuasisTextOf(propAttr.value);
-            const hashMatch = subtitleText === null ? null : HEX_HASH_OR_UUID_RE.exec(subtitleText);
-
-            if (hashMatch !== null) {
-              errors.push({
-                file: rel,
-                line: lineOf(source, propOffset),
-                rule: 'mechane/concise-ui-labels',
-                message: `SidebarBrand subtitle contains raw hash or UUID "${hashMatch[0]}". Fix: Replace the subtitle with a short human-readable environment/scope name and move build/commit identifiers into <Details> or Settings.`,
-              });
-              continue;
-            }
-          }
-
-          const propVal = staticStringOf(propAttr.value);
-
-          if (propVal !== null && propVal.trim().length > MAX_NAV_LABEL_CHARS) {
-            errors.push({
-              file: rel,
-              line: lineOf(source, propOffset),
-              rule: 'mechane/concise-ui-labels',
-              message: `${canonical} ${propName} "${propVal.trim()}" is ${propVal.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten ${canonical} ${propName} to <= ${MAX_NAV_LABEL_CHARS} chars.`,
-            });
-          }
-        }
-      }
+      const isNarratingTextHost = rawTag === 'p' || (fromElements && NARRATING_COPY_TEXT_COMPONENTS.has(canonical));
 
       if (
-        NARRATING_COPY_TEXT_COMPONENTS.has(canonical) &&
+        isNarratingTextHost &&
         !context.ancestors.some((ancestor) => NARRATING_COPY_TEXT_COMPONENTS.has(ancestor) || ancestor === 'EmptyState')
       ) {
         const bodyText = jsxStaticText(children);
 
         if (bodyText.length > 0) {
           checkNarratingCopy(bodyText, startOffset);
-        }
-      }
-
-      if (canonical === 'PageTabBar' || canonical === 'PageNavigation') {
-        const itemsAttr = getJsxAttr(opening, 'items');
-        const itemsVal = toNode(itemsAttr?.value);
-
-        if (itemsVal?.type === 'JSXExpressionContainer') {
-          checkTabLabels(itemsVal.expression);
         }
       }
 
@@ -2319,13 +2742,14 @@ function checkFile(filePath, cwd) {
         }
       }
 
+      const ancestorEntry = fromElements ? canonical : rawTag === 'p' ? 'p' : '';
       const nextContext = {
         ...context,
-        ancestors: [...context.ancestors, canonical],
-        inHeaderSlot: context.inHeaderSlot || canonical === 'PageToolbar',
+        ancestors: [...context.ancestors, ancestorEntry],
+        inHeaderSlot: context.inHeaderSlot || (fromElements && canonical === 'PageToolbar'),
       };
 
-      walk(opening, { ...context, ancestors: [...context.ancestors, canonical] });
+      walk(opening, { ...context, ancestors: [...context.ancestors, ancestorEntry] });
 
       for (const child of children) {
         walk(child, nextContext);
@@ -2343,7 +2767,13 @@ function checkFile(filePath, cwd) {
 
   const rootScope = createBlockScope();
 
-  walk(parsed.program, { ancestors: [], inActionProp: false, inHeaderSlot: false, blockScope: rootScope });
+  walk(parsed.program, {
+    ancestors: [],
+    inActionProp: false,
+    inHeaderSlot: false,
+    blockScope: rootScope,
+    shadowedLocals: new Set(),
+  });
   flushBlockScope(rootScope);
 
   return { errors, unsafeRefs };

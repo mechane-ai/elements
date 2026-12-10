@@ -14,6 +14,8 @@ import type { ChartInspectionRow } from '../chart-inspection.tsx';
 import { chartStyles } from '../chart-theme.ts';
 import type { ChartLegendItem } from '../chart-theme.ts';
 import { Chart, plotLabel } from '../chart.tsx';
+import { ChartReadHost } from '../figure/chart-read-host.tsx';
+import type { ChartReadProps } from '../figure/chart-read-host.tsx';
 import { formatValue } from '../figure/figure-format.ts';
 import type { ValueFormat } from '../figure/figure-format.ts';
 import { FigureEmpty, FigureFrame, FigureInvalid } from '../figure/figure-frame.tsx';
@@ -56,10 +58,13 @@ export type BarCategory = {
   readonly axisLabel?: string | undefined;
 };
 
-export type BarChartProps = SeriesFigureProps &
+export type BarChartData = {
+  readonly categories: ReadonlyArray<BarCategory>;
+  readonly series: ReadonlyArray<BarSeries>;
+};
+
+type BarChartBaseProps = SeriesFigureProps &
   FigureSelectionProps & {
-    readonly categories: ReadonlyArray<BarCategory>;
-    readonly series: ReadonlyArray<BarSeries>;
     /** The value axis. Leave it out to fit zero and every drawn value on round bounds. */
     readonly domain?: NumericDomain | undefined;
     readonly mode?: 'grouped' | 'stacked' | undefined;
@@ -88,6 +93,14 @@ export type BarChartProps = SeriesFigureProps &
      */
     readonly emphasizedCategoryIds?: ReadonlyArray<string> | undefined;
   };
+
+type BarChartDirectProps = BarChartBaseProps & BarChartData;
+
+export type BarChartProps = BarChartBaseProps &
+  (
+    | (BarChartData & { readonly read?: never })
+    | (ChartReadProps<BarChartData> & { readonly categories?: never; readonly series?: never })
+  );
 
 export type BarChartPlaceholderProps = Omit<FigureFrameInput, 'title' | 'status'> & {
   readonly title?: string | undefined;
@@ -206,7 +219,9 @@ function validateBars({
   series,
   domain,
   mode,
-}: Pick<BarChartProps, 'categories' | 'series' | 'mode'> & { readonly domain: NumericDomain }): string | undefined {
+}: Pick<BarChartDirectProps, 'categories' | 'series' | 'mode'> & { readonly domain: NumericDomain }):
+  | string
+  | undefined {
   if (categories.length > categoricalLimits.items || series.length > categoricalLimits.series) {
     return `Choose a window with at most ${categoricalLimits.items} categories and ${categoricalLimits.series} series.`;
   }
@@ -248,7 +263,7 @@ function drawnValues({
   composition,
   referenceLines,
   markers,
-}: Pick<BarChartProps, 'categories' | 'series' | 'mode' | 'composition'> & {
+}: Pick<BarChartDirectProps, 'categories' | 'series' | 'mode' | 'composition'> & {
   readonly referenceLines: ReadonlyArray<ChartReferenceLine>;
   readonly markers: ReadonlyArray<BarMarker>;
 }): ReadonlyArray<number | null> {
@@ -277,7 +292,31 @@ function drawnValues({
  * Bars that compare an amount across named categories, grouped or stacked by series from a zero baseline. It also draws
  * prepared composition buckets, reference lines, markers and short notes the application supplies.
  */
-export function BarChart({
+export function BarChart(props: BarChartProps): ReactNode {
+  if (props.read !== undefined) {
+    const { read, resourceKey, errorTitle, retryLabel, ...rest } = props;
+
+    return (
+      <ChartReadHost
+        title={rest.title}
+        locale={rest.locale}
+        description={rest.description}
+        hideTitle={rest.hideTitle}
+        height={rest.height ?? 'compact'}
+        hasLegend
+        read={read}
+        resourceKey={resourceKey}
+        errorTitle={errorTitle}
+        retryLabel={retryLabel}
+        render={(data) => <BarChartContent {...rest} categories={data.categories} series={data.series} />}
+      />
+    );
+  }
+
+  return <BarChartContent {...props} />;
+}
+
+function BarChartContent({
   categories,
   series,
   domain,
@@ -295,7 +334,7 @@ export function BarChart({
   annotations = [],
   emphasizedCategoryIds = [],
   ...figure
-}: BarChartProps): ReactNode {
+}: BarChartDirectProps): ReactNode {
   const { emptyLabel = 'No categories', ...frame } = figure;
   const { locale, title } = frame;
   const focusSeries = composition?.focusedSeries;

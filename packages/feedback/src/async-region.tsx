@@ -102,12 +102,17 @@ export function ContentReveal(props: ContentRevealProps): ReactNode {
 }
 
 export type AsyncRegionState = 'pending' | 'ready' | 'failed';
+export type AsyncRegionReadState = 'cold' | 'retained' | 'ready' | 'failed';
 
 export type AsyncRegionProps = {
   readonly placeholderDelayMs?: number;
   readonly label: string;
   readonly placeholder: ReactNode;
   readonly presentation?: 'content' | 'image';
+  /** Explicit read-state marker emitted on `data-mechane-read-state` for navigation no-flash checks. */
+  readonly readState?: AsyncRegionReadState | undefined;
+  /** Optional route/entity identity emitted on `data-mechane-resource-key`. */
+  readonly resourceKey?: string | undefined;
 } & (
   | { readonly state: 'pending'; readonly children?: never }
   | {
@@ -205,8 +210,22 @@ export function AsyncRegion(props: AsyncRegionProps): ReactNode {
     setPresentation(current);
   }
 
+  const resolvedReadState: AsyncRegionReadState =
+    props.readState ??
+    (props.state === 'pending'
+      ? 'cold'
+      : props.state === 'failed'
+        ? 'failed'
+        : props.isRefreshing
+          ? 'retained'
+          : 'ready');
+
   return (
-    <div {...stylex.props(styles.region)}>
+    <div
+      data-mechane-read-state={resolvedReadState}
+      {...(props.resourceKey !== undefined && { 'data-mechane-resource-key': props.resourceKey })}
+      {...stylex.props(styles.region)}
+    >
       {props.state === 'pending' ? (
         <PendingContent
           placeholderDelayMs={props.placeholderDelayMs ?? PLACEHOLDER_DELAY_MS}

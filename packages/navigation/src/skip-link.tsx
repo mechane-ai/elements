@@ -34,7 +34,12 @@ const styles = stylex.create({
   },
 });
 
-type SkipLinkProps = Omit<ComponentProps<'a'>, 'href'> & { readonly href: string };
+export type SkipLinkProps = Omit<ComponentProps<'a'>, 'href' | 'className' | 'style'> & {
+  readonly href: string;
+  readonly style?: never;
+  readonly className?: never;
+  readonly render?: never;
+};
 
 export function SkipLink(props: SkipLinkProps): ReactNode {
   return <a data-mechane-skip-link="" {...mergeProps(stylex.props(styles.link), props)} />;

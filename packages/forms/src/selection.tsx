@@ -228,16 +228,22 @@ type CheckboxChange = NonNullable<ComponentProps<typeof SdkCheckbox>['onCheckedC
 type RadioChange<Value extends string> = NonNullable<ComponentProps<typeof SdkRadioGroup<Value>>['onValueChange']>;
 type RadioSelection<Value extends string> = (value: Value, details: Parameters<RadioChange<Value>>[1]) => void;
 
-type CheckboxRootProps = Omit<
+type ForbiddenControlOverrides = { readonly style?: never; readonly className?: never; readonly render?: never };
+
+export type CheckboxRootProps = Omit<
   ComponentProps<typeof SdkCheckbox>,
-  'checked' | 'defaultChecked' | 'onCheckedChange' | 'readOnly'
+  'checked' | 'defaultChecked' | 'onCheckedChange' | 'readOnly' | 'style' | 'className' | 'render'
 > &
   CheckedStateProperties<(isChecked: boolean, details: Parameters<CheckboxChange>[1]) => void> & {
     readonly indeterminate?: boolean;
     readonly xstyle?: PlacementStyle;
-  };
+  } & ForbiddenControlOverrides;
 
-type CheckboxIndicatorProps = ComponentProps<typeof SdkCheckboxIndicator>;
+export type CheckboxIndicatorProps = Omit<
+  ComponentProps<typeof SdkCheckboxIndicator>,
+  'style' | 'className' | 'render'
+> &
+  ForbiddenControlOverrides;
 
 type RadioGroupRootProps<Value extends string> = Omit<
   ComponentProps<typeof SdkRadioGroup<Value>>,
@@ -250,15 +256,16 @@ type RadioGroupRootProps<Value extends string> = Omit<
 type RadioItemProps = ComponentProps<typeof SdkRadio> & { readonly xstyle?: PlacementStyle };
 type RadioIndicatorProps = ComponentProps<typeof SdkRadioIndicator>;
 
-type SwitchRootProps = Omit<
+export type SwitchRootProps = Omit<
   ComponentProps<typeof SdkSwitch>,
-  'checked' | 'defaultChecked' | 'onCheckedChange' | 'readOnly'
+  'checked' | 'defaultChecked' | 'onCheckedChange' | 'readOnly' | 'style' | 'className' | 'render'
 > &
   CheckedStateProperties<NonNullable<ComponentProps<typeof SdkSwitch>['onCheckedChange']>> & {
     readonly xstyle?: PlacementStyle;
-  };
+  } & ForbiddenControlOverrides;
 
-type SwitchThumbProps = ComponentProps<typeof SdkSwitchThumb>;
+export type SwitchThumbProps = Omit<ComponentProps<typeof SdkSwitchThumb>, 'style' | 'className' | 'render'> &
+  ForbiddenControlOverrides;
 
 type ToggleGroupRootProps<Value extends string> = Omit<
   ComponentProps<typeof SdkToggleGroup<Value>>,
@@ -290,8 +297,6 @@ type SegmentedControlRootProps<Value extends string> = Omit<
 type SegmentedControlItemProps = ComponentProps<typeof SdkSegmentedControlItem>;
 
 function CheckboxRoot({
-  className,
-  style,
   xstyle,
   indeterminate = false,
   checked,
@@ -307,20 +312,16 @@ function CheckboxRoot({
       {...(checkedState !== undefined && { checked: checkedState })}
       {...(checkedState === undefined && defaultChecked !== undefined && { defaultChecked })}
       onCheckedChange={(value, details) => onCheckedChange?.(value === true, details)}
-      {...mergeStyles({ className, style, styles: stylex.props(styles.choice, xstyle) })}
+      {...mergeStyles({ styles: stylex.props(styles.choice, xstyle) })}
     />
   );
 }
 
-function CheckboxIndicator({ children, className, style, ...props }: CheckboxIndicatorProps): ReactNode {
+function CheckboxIndicator({ children, ...props }: CheckboxIndicatorProps): ReactNode {
   return (
     <SdkCheckboxIndicator
       {...props}
-      {...mergeStyles({
-        className,
-        style,
-        styles: stylex.props(styles.indicator, children === undefined && styles.checkGlyph),
-      })}
+      {...mergeStyles({ styles: stylex.props(styles.indicator, children === undefined && styles.checkGlyph) })}
     >
       {children}
     </SdkCheckboxIndicator>
@@ -365,12 +366,12 @@ function RadioIndicator({ className, style, ...props }: RadioIndicatorProps): Re
   );
 }
 
-function SwitchRoot({ className, style, xstyle, ...props }: SwitchRootProps): ReactNode {
-  return <SdkSwitch {...props} {...mergeStyles({ className, style, styles: stylex.props(styles.switch, xstyle) })} />;
+function SwitchRoot({ xstyle, ...props }: SwitchRootProps): ReactNode {
+  return <SdkSwitch {...props} {...mergeStyles({ styles: stylex.props(styles.switch, xstyle) })} />;
 }
 
-function SwitchThumb({ className, style, ...props }: SwitchThumbProps): ReactNode {
-  return <SdkSwitchThumb {...props} {...mergeStyles({ className, style, styles: stylex.props(styles.thumb) })} />;
+function SwitchThumb(props: SwitchThumbProps): ReactNode {
+  return <SdkSwitchThumb {...props} {...mergeStyles({ styles: stylex.props(styles.thumb) })} />;
 }
 
 function ToggleGroupRoot<Value extends string>({

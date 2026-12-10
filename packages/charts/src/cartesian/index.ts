@@ -2,6 +2,7 @@ export type {
   BarSeries,
   BarBucket,
   BarCategory,
+  BarChartData,
   BarComposition,
   BarChartProps,
   BarChartPlaceholderProps,
@@ -31,6 +32,7 @@ export { timeSeriesBandLimits } from './time-series-bands.ts';
 export type {
   TimeSeriesChartProps,
   TimeSeriesChartPlaceholderProps,
+  TimeSeriesRangeProps,
   AreaChartProps,
   SmallMultiplesProps,
   SmallMultiplesPlaceholderProps,

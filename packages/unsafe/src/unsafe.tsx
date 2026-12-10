@@ -25,6 +25,7 @@ import {
   CollectionScroll as InternalCollectionScroll,
 } from '../../collections/src/collection-scroll.tsx';
 import type { CollectionEndProps, CollectionScrollProps } from '../../collections/src/collection-scroll.tsx';
+import { tableColumns } from '../../collections/src/columns.tsx';
 import { DataTableTextPlaceholder as InternalDataTableTextPlaceholder } from '../../collections/src/data-table-text.tsx';
 import type { DataTableTextPlaceholderProps } from '../../collections/src/data-table-text.tsx';
 import { QueriedDataTable } from '../../collections/src/data-table.tsx';
@@ -480,6 +481,16 @@ function UnsafeDrawerRoot({ reason, ...props }: UnsafeDrawerRootProps): ReactNod
 /** Escape hatch over compound `Drawer`. Prefer `AppShell` navigation or `RecordPage.View`. */
 export const UnsafeDrawer = { ...InternalDrawer, Root: UnsafeDrawerRoot };
 
+/**
+ * Escape hatch for custom table cells that cannot be expressed with typed `tableColumns.*` factories. Requires a
+ * non-empty `reason` explaining why standard factories do not fit.
+ */
+export const unsafeCell: typeof tableColumns.unsafeCell = tableColumns.unsafeCell;
+
+export { Combobox } from '../../forms/src/combobox.tsx';
+export { Field } from '../../forms/src/forms.tsx';
+export { AlertDialog } from '../../overlays/src/alert-dialog.tsx';
+export { Dialog } from '../../overlays/src/dialog.tsx';
 export { useLocalTableQuery as useUnsafeLocalTableQuery } from '../../collections/src/table-query.tsx';
 export { useCollectionControls as useUnsafeCollectionControls } from '../../collections/src/use-collection-controls.tsx';
 export type { RecordPageAsideProps, RecordPageBodyProps, RecordPageInsetProps } from '../../layout/src/record-page.tsx';

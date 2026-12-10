@@ -156,8 +156,15 @@ export type JsonData<Value> = Value extends JsonPrimitive
           ? JsonShape<{ readonly [Key in keyof Value as JsonKey<Key, Value[Key]>]: JsonData<Value[Key]> }>
           : never;
 
+/** Drops live `read` and interactive `onRangeChange` union branches that a static JSON figure spec cannot carry. */
+type DirectJsonProps<Props> = Props extends { readonly read: unknown }
+  ? never
+  : Props extends { readonly onRangeChange: (...input: never) => unknown }
+    ? never
+    : Props;
+
 /** A chart's props as JSON can carry them: what an agent or a server writes in a figure spec. */
-export type JsonProps<Props> = JsonData<Props>;
+export type JsonProps<Props> = JsonData<DirectJsonProps<Props>>;
 
 /** The spec of one named chart. */
 export type FigureSpecOf<Chart extends FigureChart> = {

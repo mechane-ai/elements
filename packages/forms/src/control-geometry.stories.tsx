@@ -145,9 +145,7 @@ function ControlGeometry({ density = 'standard' }: ControlGeometryProps): ReactN
         <Button density={density} variant="ghost">
           Preview
         </Button>
-        <Button density={density} render={<a href="#control-settings" />}>
-          Open settings
-        </Button>
+        <Button density={density}>Open settings</Button>
         <ButtonPlaceholder density={density} />
         <IconButton density={density} aria-label="Settings">
           <Settings size={16} aria-hidden />

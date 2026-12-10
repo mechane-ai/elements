@@ -2,7 +2,7 @@ import { Text } from '@mechane-ai/elements';
 import { RecordPage } from '@mechane-ai/elements/layout';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
-import { SearchableCollection } from '../../../recipes/searchable-collection.tsx';
+import { SearchableCollection, workerQueryCodec } from '../../../recipes/searchable-collection.tsx';
 import type { Worker, WorkerQuery, WorkerRead } from '../../../recipes/searchable-collection.tsx';
 import { useStoryLocation } from './use-story-location.ts';
 
@@ -17,7 +17,7 @@ export default meta;
 
 const names = ['Atlas', 'Birch', 'Cedar', 'Delta', 'Elm', 'Finch', 'Granite', 'Haven', 'Iris'];
 
-const workers = names.map((name, index) => ({
+const workers: ReadonlyArray<Worker> = names.map((name, index) => ({
   id: name.toLowerCase(),
   name,
   status: index % 2 === 0 ? 'Available' : 'Busy',
@@ -27,9 +27,9 @@ const pageSize = 3;
 
 function loadPage(query: WorkerQuery) {
   const matching = workers.filter((worker) => {
-    const matchesName = worker.name.toLowerCase().includes(query.text.trim().toLowerCase());
+    const matchesName = worker.name.toLowerCase().includes(query.search.trim().toLowerCase());
 
-    return matchesName && (query.status === '' || worker.status === query.status);
+    return matchesName && (query.filters.status === '' || worker.status === query.filters.status);
   });
 
   const direction = query.sort?.direction === 'descending' ? -1 : 1;
@@ -39,7 +39,7 @@ function loadPage(query: WorkerQuery) {
       ? matching
       : matching.toSorted((first, second) => direction * first.name.localeCompare(second.name));
 
-  const start = (query.page - 1) * pageSize;
+  const start = query.offset;
 
   return {
     rows: ordered.slice(start, start + pageSize),
@@ -53,7 +53,7 @@ function workerHref(worker: Worker) {
 }
 
 function WorkersExample() {
-  const [query, setQuery] = useState<WorkerQuery>({ text: '', status: '', page: 1, sort: undefined });
+  const [query, setQuery] = useState<WorkerQuery>(workerQueryCodec.defaults);
   const [result, setResult] = useState<WorkerRead>({ status: 'pending' });
   const route = useStoryLocation();
   const worker = workers.find((record) => workerHref(record) === route);

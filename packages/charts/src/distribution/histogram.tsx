@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import type { ChartTone } from '../../../foundations/src/chart-tones.ts';
 import { ChartCursor } from '../chart-cursor.tsx';
 import { Chart } from '../chart.tsx';
+import { ChartReadHost } from '../figure/chart-read-host.tsx';
+import type { ChartReadProps } from '../figure/chart-read-host.tsx';
 import { formatValue } from '../figure/figure-format.ts';
 import { FigureInvalid, FigureLoading } from '../figure/figure-frame.tsx';
 import type { FigureProps, FigureSelectionProps } from '../figure/figure-props.ts';
@@ -23,10 +25,8 @@ export type HistogramBin = {
   readonly count: number | null;
 };
 
-export type HistogramProps = FigureProps &
+type HistogramBaseProps = FigureProps &
   FigureSelectionProps & {
-    /** Bins in increasing order that do not overlap. The application computes them. */
-    readonly bins: ReadonlyArray<HistogramBin>;
     /** The measured variable the bins divide, with its unit. */
     readonly value: PlotAxis;
     /** The count axis. It starts at zero; leave its domain out to fit the largest count. */
@@ -34,6 +34,21 @@ export type HistogramProps = FigureProps &
     readonly tone?: ChartTone | undefined;
     readonly height?: PlotHeight | undefined;
   };
+
+type HistogramDirectProps = HistogramBaseProps & {
+  /** Bins in increasing order that do not overlap. The application computes them. */
+  readonly bins: ReadonlyArray<HistogramBin>;
+};
+
+export type HistogramProps = HistogramBaseProps &
+  (
+    | {
+        /** Bins in increasing order that do not overlap. The application computes them. */
+        readonly bins: ReadonlyArray<HistogramBin>;
+        readonly read?: never;
+      }
+    | (ChartReadProps<ReadonlyArray<HistogramBin>> & { readonly bins?: never })
+  );
 
 const BIN_GAP = 2;
 const BIN_GAP_SHARE = 0.2;
@@ -45,7 +60,7 @@ function histogramInputError({
   count,
   valueDomain,
   countDomain,
-}: Pick<HistogramProps, 'bins' | 'value' | 'count'> & {
+}: Pick<HistogramDirectProps, 'bins' | 'value' | 'count'> & {
   readonly valueDomain: NumericDomain;
   readonly countDomain: NumericDomain;
 }): string | undefined {
@@ -89,6 +104,29 @@ function histogramInputError({
  * at zero; a bin with no recorded count is drawn hollow, never as zero. Use `ECDF` to read cumulative shares instead.
  */
 export function Histogram(props: HistogramProps): ReactNode {
+  if (props.read !== undefined) {
+    const { read, resourceKey, errorTitle, retryLabel, ...rest } = props;
+
+    return (
+      <ChartReadHost
+        title={rest.title}
+        locale={rest.locale}
+        description={rest.description}
+        hideTitle={rest.hideTitle}
+        height={rest.height ?? 'regular'}
+        read={read}
+        resourceKey={resourceKey}
+        errorTitle={errorTitle}
+        retryLabel={retryLabel}
+        render={(bins) => <HistogramContent {...rest} bins={bins} />}
+      />
+    );
+  }
+
+  return <HistogramContent {...props} />;
+}
+
+function HistogramContent(props: HistogramDirectProps): ReactNode {
   const { bins, value, count, tone = 'series1', height = 'regular', selected, onSelectedChange, ...figure } = props;
   const { emptyLabel = 'No histogram bins are available.', ...frame } = figure;
   const { locale } = frame;

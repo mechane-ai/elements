@@ -29,6 +29,7 @@ import type { DataTableColumn, RowSizing } from './data-table-layout.tsx';
 import { selectionColumnWidth, tableStyles as styles } from './data-table-styles.ts';
 import { RowTrigger } from './data-table-trigger.tsx';
 import type { DataTableRowAction } from './data-table-trigger.tsx';
+import type { SelectionScope } from './selection.ts';
 import { tableCellAlign } from './table-cell-align.ts';
 import { useTableResults } from './table-results.tsx';
 import type {
@@ -76,11 +77,22 @@ type SelectionProperties<Row> = {
   readonly selectedIds: ReadonlySet<string>;
   readonly onSelectionChange: (selectedIds: ReadonlySet<string>, details: DataTableSelectionDetails) => void;
   readonly selectionLabel: (row: Row) => string;
+  /** Active selection scope: `'page'` (default) or `'all-matching'`. */
+  readonly selectionScope?: SelectionScope | undefined;
+  readonly onSelectionScopeChange?: ((scope: SelectionScope) => void) | undefined;
+  readonly totalMatchingCount?: number | undefined;
 };
 
 export type OptionalSelection<Row> =
   | SelectionProperties<Row>
-  | { readonly selectedIds?: never; readonly onSelectionChange?: never; readonly selectionLabel?: never };
+  | {
+      readonly selectedIds?: never;
+      readonly onSelectionChange?: never;
+      readonly selectionLabel?: never;
+      readonly selectionScope?: never;
+      readonly onSelectionScopeChange?: never;
+      readonly totalMatchingCount?: never;
+    };
 
 type ReportedRowHighlight = { readonly id: string | undefined };
 
@@ -156,6 +168,7 @@ export function TableRows<Row extends object>({
   selectedIds,
   onSelectionChange,
   selectionLabel,
+  selectionScope = 'page',
   rowAction,
   activeRowId,
   focusRowId,
@@ -373,7 +386,8 @@ export function TableRows<Row extends object>({
               <th scope="col" aria-label="Select" {...stylex.props(styles.header, styles.selection, styles.rowControl)}>
                 {!isPlaceholder && (
                   <Checkbox.Root
-                    aria-label={`Select every row of ${caption}`}
+                    aria-label={selectionScope === 'all-matching' ? 'Select all matching' : 'Select this page'}
+                    title={selectionScope === 'all-matching' ? 'Select all matching' : 'Select this page'}
                     checked={isEverySelected}
                     indeterminate={isPartlySelected}
                     disabled={rowIds.length === 0}

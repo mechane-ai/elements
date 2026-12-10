@@ -4,8 +4,9 @@ import { createParts, usePart, usePrimitive } from '@ui-sdk/react/primitive';
 import type { PartProps } from '@ui-sdk/react/primitive';
 import type { ComponentType, ReactNode } from 'react';
 import type { CollectionPaginationProps } from './collection-controls.tsx';
+import type { DataTableSort } from './table-sort.ts';
 
-export type DataTableSort = { readonly columnId: string; readonly direction: 'ascending' | 'descending' };
+export type { DataTableSort };
 
 /** Why the sort wants to change: a press on a header, or a call such as an agent's step. */
 export type DataTableSortDetails = ChangeDetails<'trigger-press' | 'imperative'>;

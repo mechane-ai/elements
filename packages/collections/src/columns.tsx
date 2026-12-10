@@ -7,11 +7,13 @@ import {
   formatDurationValue,
   formatPercentValue,
   formatRatioValue,
+  formatTimestampParts,
   microUsdToUsd,
 } from './column-formatters.ts';
 import { DEFAULT_METRIC_MIN_WIDTH } from './data-table-geometry.ts';
 import type { DataTableColumn, DataTableColumnRole } from './data-table-layout.tsx';
 import { DataTableText } from './data-table-text.tsx';
+import type { TableSortValue } from './table-sort.ts';
 import { Timestamp } from './timestamp.tsx';
 
 const styles = stylex.create({
@@ -22,11 +24,6 @@ const styles = stylex.create({
 type StatusTone = 'neutral' | 'positive' | 'warning' | 'negative';
 type BadgeTone = StatusTone;
 
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-const MINUTES_PER_HOUR = 60;
-const HOURS_PER_DAY = 24;
-const DAYS_PER_MONTH = 30;
 const PERCENT_SCALE = 100;
 
 type BaseColumnSpec<CanSort extends boolean = false> = {
@@ -87,7 +84,7 @@ type NumberColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<Can
 type MetricColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
   /** Pre-formatted quantitative value (e.g. `"18 / 18"`, `"62.5% (±11%)"`, `"42ms"`). */
   readonly value: (row: Row) => string | null | undefined;
-  readonly sortValue?: ((row: Row) => number | null | undefined) | undefined;
+  readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
   readonly secondary?: ((row: Row) => string | null | undefined) | undefined;
   readonly fallback?: string | undefined;
   /** Minimum width hint in CSS pixels for fixed/virtualized tables (defaults to 128px). */
@@ -156,13 +153,17 @@ type UnsafeCellColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec
   readonly role?: DataTableColumnRole | undefined;
   /** Required explanation for why a standard `tableColumns.*` factory does not fit. */
   readonly reason: string;
+  readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
   readonly cell: (row: Row) => ReactNode;
 };
 
 function baseColumnProps<CanSort extends boolean = false>(
   spec: BaseColumnSpec<CanSort>,
-): Pick<DataTableColumn<never>, 'width' | 'isSecondary' | 'shouldTruncate'> & { readonly canSort?: CanSort } {
+): { readonly __mechaneColumn: true } & Pick<DataTableColumn<never>, 'width' | 'isSecondary' | 'shouldTruncate'> & {
+    readonly canSort?: CanSort;
+  } {
   return {
+    __mechaneColumn: true as const,
     ...(spec.width !== undefined && { width: spec.width }),
     ...(spec.isSecondary !== undefined && { isSecondary: spec.isSecondary }),
     ...(spec.shouldTruncate !== undefined && { shouldTruncate: spec.shouldTruncate }),
@@ -190,80 +191,6 @@ function formatNumberCell<Row>(params: {
   return new Intl.NumberFormat(locale, format).format(value);
 }
 
-function formatRelativeTime(ms: number, nowMs: number, locale: string): string {
-  const deltaSeconds = Math.round((ms - nowMs) / MS_PER_SECOND);
-  const absSeconds = Math.abs(deltaSeconds);
-
-  if (absSeconds < SECONDS_PER_MINUTE) {
-    return 'just now';
-  }
-
-  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'narrow' });
-  const minutes = Math.round(deltaSeconds / SECONDS_PER_MINUTE);
-
-  if (Math.abs(minutes) < MINUTES_PER_HOUR) {
-    return formatter.format(minutes, 'minute');
-  }
-
-  const hours = Math.round(minutes / MINUTES_PER_HOUR);
-
-  if (Math.abs(hours) < HOURS_PER_DAY) {
-    return formatter.format(hours, 'hour');
-  }
-
-  const days = Math.round(hours / HOURS_PER_DAY);
-
-  if (Math.abs(days) < DAYS_PER_MONTH) {
-    return formatter.format(days, 'day');
-  }
-
-  return new Date(ms).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function formatTimestampCell(params: {
-  readonly ms: number | null | undefined;
-  readonly locale: string;
-  readonly format: TimestampColumnSpec<never>['format'];
-  readonly tooltip: TimestampColumnSpec<never>['tooltip'];
-  readonly nowMs: number | undefined;
-}): { readonly iso: string; readonly label: string; readonly title: string | undefined } | null {
-  const { ms, locale, format, tooltip, nowMs } = params;
-
-  if (ms === null || ms === undefined || !Number.isFinite(ms)) {
-    return null;
-  }
-
-  const date = new Date(ms);
-  const iso = date.toISOString();
-
-  const full = date.toLocaleString(locale, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-
-  const label =
-    typeof format === 'function'
-      ? format(ms)
-      : format === 'relative'
-        ? formatRelativeTime(ms, nowMs ?? Date.now(), locale)
-        : date.toLocaleString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-  const title =
-    typeof tooltip === 'function'
-      ? tooltip(ms)
-      : tooltip === false
-        ? undefined
-        : tooltip === true || format === 'relative'
-          ? full
-          : undefined;
-
-  return { iso, label, title };
-}
-
 /**
  * Declarative column factories for `CollectionPage`, `CollectionSection`, and `DataTable`. Guarantees single-line
  * truncation, tabular numerals, right-aligned numbers/timestamps, relative time with tooltips, and non-wrapping
@@ -272,12 +199,13 @@ function formatTimestampCell(params: {
 export const tableColumns = {
   primary<Row, CanSort extends boolean = false>(
     spec: PrimaryColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     return {
       id: spec.id,
       label: spec.label,
       role: 'primary',
       ...baseColumnProps(spec),
+      sortValue: (row) => spec.text(row),
       cell: (row): ReactNode => {
         const secondary = spec.secondary?.(row) ?? undefined;
 
@@ -288,12 +216,13 @@ export const tableColumns = {
 
   text<Row, CanSort extends boolean = false>(
     spec: TextColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     return {
       id: spec.id,
       label: spec.label,
       role: 'text',
       ...baseColumnProps(spec),
+      sortValue: (row) => spec.text(row),
       cell: (row): ReactNode => {
         const value = spec.text(row);
         const secondary = spec.secondary?.(row) ?? undefined;
@@ -305,7 +234,7 @@ export const tableColumns = {
 
   status<Row, CanSort extends boolean = false>(
     spec: StatusColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     const variant = spec.variant ?? 'status';
 
     return {
@@ -313,6 +242,7 @@ export const tableColumns = {
       label: spec.label,
       role: 'status',
       ...baseColumnProps(spec),
+      sortValue: (row) => spec.value(row),
       cell: (row): ReactNode => {
         const text = spec.value(row);
 
@@ -329,12 +259,13 @@ export const tableColumns = {
 
   badge<Row, CanSort extends boolean = false>(
     spec: BadgeColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     return {
       id: spec.id,
       label: spec.label,
       role: 'status',
       ...baseColumnProps(spec),
+      sortValue: (row) => spec.value(row),
       cell: (row): ReactNode => {
         const text = spec.value(row);
 
@@ -351,12 +282,13 @@ export const tableColumns = {
 
   identifier<Row, CanSort extends boolean = false>(
     spec: IdentifierColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     return {
       id: spec.id,
       label: spec.label,
       role: 'text',
       ...baseColumnProps(spec),
+      sortValue: (row) => spec.value(row),
       cell: (row): ReactNode => {
         const raw = spec.value(row);
 
@@ -373,12 +305,13 @@ export const tableColumns = {
 
   copyId<Row, CanSort extends boolean = false>(
     spec: CopyIdColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     return {
       id: spec.id,
       label: spec.label,
       role: 'text',
       ...baseColumnProps(spec),
+      sortValue: (row) => spec.value(row),
       cell: (row): ReactNode => {
         const raw = spec.value(row);
 
@@ -403,7 +336,7 @@ export const tableColumns = {
 
   number<Row, CanSort extends boolean = false>(
     spec: NumberColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     const locale = spec.locale ?? 'en-US';
     const fallback = spec.fallback ?? '—';
 
@@ -412,6 +345,11 @@ export const tableColumns = {
       label: spec.label,
       role: 'number',
       ...baseColumnProps(spec),
+      sortValue: (row) => {
+        const value = spec.value(row);
+
+        return value === null || value === undefined || !Number.isFinite(value) ? null : value;
+      },
       cell: (row): ReactNode => {
         const secondary = spec.secondary?.(row) ?? undefined;
 
@@ -426,7 +364,7 @@ export const tableColumns = {
 
   metric<Row, CanSort extends boolean = false>(
     spec: MetricColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     const fallback = spec.fallback ?? '—';
 
     return {
@@ -448,7 +386,7 @@ export const tableColumns = {
 
   percent<Row, CanSort extends boolean = false>(
     spec: PercentColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     const scale = spec.scale ?? '0-1';
     const fallback = spec.fallback ?? '—';
 
@@ -487,7 +425,7 @@ export const tableColumns = {
 
   ratio<Row, CanSort extends boolean = false>(
     spec: RatioColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     const fallback = spec.fallback ?? '—';
 
     return {
@@ -527,7 +465,7 @@ export const tableColumns = {
 
   duration<Row, CanSort extends boolean = false>(
     spec: DurationColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     const fallback = spec.fallback ?? '—';
 
     return {
@@ -551,7 +489,7 @@ export const tableColumns = {
 
   currency<Row, CanSort extends boolean = false>(
     spec: CurrencyColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     const fallback = spec.fallback ?? '—';
 
     function resolveUsd(row: Row): number | null {
@@ -587,7 +525,7 @@ export const tableColumns = {
 
   timestamp<Row, CanSort extends boolean = false>(
     spec: TimestampColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     const locale = spec.locale ?? 'en-US';
 
     return {
@@ -595,8 +533,13 @@ export const tableColumns = {
       label: spec.label,
       role: 'timestamp',
       ...baseColumnProps(spec),
+      sortValue: (row) => {
+        const ms = spec.ms(row);
+
+        return ms === null || ms === undefined || !Number.isFinite(ms) ? null : ms;
+      },
       cell: (row): ReactNode => {
-        const formatted = formatTimestampCell({
+        const formatted = formatTimestampParts({
           ms: spec.ms(row),
           locale,
           format: spec.format,
@@ -621,12 +564,13 @@ export const tableColumns = {
 
   link<Row, CanSort extends boolean = false>(
     spec: LinkColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     return {
       id: spec.id,
       label: spec.label,
       role: 'text',
       ...baseColumnProps(spec),
+      sortValue: (row) => spec.text(row),
       cell: (row): ReactNode => {
         const href = spec.href(row);
         const text = spec.text(row);
@@ -649,11 +593,18 @@ export const tableColumns = {
 
   unsafeCell<Row, CanSort extends boolean = false>(
     spec: UnsafeCellColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
     if (spec.reason.trim().length === 0) {
       throw new Error('tableColumns.unsafeCell requires a non-empty reason.');
     }
 
-    return { id: spec.id, label: spec.label, role: spec.role ?? 'text', ...baseColumnProps(spec), cell: spec.cell };
+    return {
+      id: spec.id,
+      label: spec.label,
+      role: spec.role ?? 'text',
+      ...baseColumnProps(spec),
+      ...(spec.sortValue !== undefined && { sortValue: spec.sortValue }),
+      cell: spec.cell,
+    };
   },
 } as const;

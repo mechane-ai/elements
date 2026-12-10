@@ -1,7 +1,10 @@
 export type {
+  ActionConfirmation,
+  ActionConsequence,
   MutationActionState,
   MutationButtonConfirm,
   MutationButtonProps,
+  MutationConsequenceProps,
   UseMutationActionOptions,
 } from '../../core/src/mutation.tsx';
 export { MutationButton, useMutationAction } from '../../core/src/mutation.tsx';
@@ -18,7 +21,7 @@ export type { ToastId, ToastAction, ToastOptions, LoadingToastOptions, DismissTo
 export { toast } from './notifications.ts';
 export type { ToasterProps } from './toast.tsx';
 export { Toaster } from './toast.tsx';
-export type { LoadingScopeProps } from './async-region.tsx';
+export type { AsyncRegionReadState, LoadingScopeProps } from './async-region.tsx';
 export { LoadingScope } from './async-region.tsx';
-export type { ReadState, ReadViewProps } from './read-view.tsx';
+export type { ReadFailureKind, ReadState, ReadViewProps } from './read-view.tsx';
 export { ReadView, combineReadStates, mapReadState } from './read-view.tsx';

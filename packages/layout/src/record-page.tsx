@@ -2,12 +2,14 @@ import * as stylex from '@stylexjs/stylex';
 import { ArrowLeft } from 'lucide-react';
 import { Children, useId, useState } from 'react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
-import { Heading, Muted, RouteLink } from '../../core/src/index.ts';
+import { Heading, Muted } from '../../core/src/index.ts';
+import { StyledRouteLink } from '../../core/src/route-link.tsx';
 import { ReadView } from '../../feedback/src/index.ts';
 import type { FreshnessState, ReadState } from '../../feedback/src/index.ts';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import type { NonLoadingNode } from '../../foundations/src/labels.ts';
+import { TabSoleSurfaceContext } from '../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, controls, pageGeometry, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { isCurrentPageClick } from '../../navigation/src/index.ts';
 import type { PageNavigationItem } from '../../navigation/src/index.ts';
@@ -16,8 +18,14 @@ import { PageTitle } from './page-context.tsx';
 import { PageInset } from './page-inset.tsx';
 import { PageLayout } from './page-layout.tsx';
 import { ReadingColumn } from './reading-column.tsx';
-import { renderPageActions, wrapSurface } from './workspace-page.tsx';
-import type { ExclusivePageActions, SurfaceBleed, WorkspaceRouteTab } from './workspace-page.tsx';
+import { renderPageActions, resolvePageSurface, wrapSurface } from './workspace-page.tsx';
+import type {
+  ExclusivePageActions,
+  PageSurface,
+  SurfaceBleed,
+  TabSelectionProps,
+  WorkspaceRouteTab,
+} from './workspace-page.tsx';
 
 const styles = stylex.create({
   pageBody: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0, minHeight: 0 },
@@ -153,7 +161,7 @@ function RecordBackLink({
   isBreadcrumb = false,
 }: RecordBackProps & { readonly isBreadcrumb?: boolean }): ReactNode {
   return (
-    <RouteLink
+    <StyledRouteLink
       href={backHref}
       {...stylex.props(styles.back, isBreadcrumb && styles.breadcrumbBack)}
       onClick={(event) => {
@@ -167,7 +175,7 @@ function RecordBackLink({
     >
       <ArrowLeft size={isBreadcrumb ? 14 : 16} aria-hidden {...stylex.props(styles.backIcon)} />
       <span {...stylex.props(styles.backLabel)}>{backLabel}</span>
-    </RouteLink>
+    </StyledRouteLink>
   );
 }
 
@@ -366,21 +374,18 @@ export type RecordPageViewAside = { readonly label?: string | undefined; readonl
 export type RecordPageTab<TabId extends string = string> = {
   readonly id: TabId;
   readonly label: string;
-  readonly content: ReactNode;
+  readonly content: PageSurface;
   readonly bleed?: SurfaceBleed | undefined;
   readonly aside?: RecordPageViewAside | undefined;
 };
 
 export type RecordPageViewBody<TabId extends string = string> =
-  | { readonly kind: 'single'; readonly content: ReactNode; readonly bleed?: SurfaceBleed | undefined }
-  | {
+  | { readonly kind: 'single'; readonly content: PageSurface; readonly bleed?: SurfaceBleed | undefined }
+  | ({
       readonly kind: 'tabs';
       readonly label: string;
       readonly items: readonly [RecordPageTab<TabId>, RecordPageTab<TabId>, ...ReadonlyArray<RecordPageTab<TabId>>];
-      readonly selectedId?: TabId | undefined;
-      readonly defaultSelectedId?: TabId | undefined;
-      readonly onSelectTab?: ((tabId: TabId) => void) | undefined;
-    }
+    } & TabSelectionProps<TabId>)
   | {
       readonly kind: 'route-tabs';
       readonly label: string;
@@ -391,7 +396,7 @@ export type RecordPageViewBody<TabId extends string = string> =
       ];
       readonly selectedId: TabId;
       readonly onNavigate?: ((tabId: TabId) => void) | undefined;
-      readonly outlet: ReactNode;
+      readonly outlet: PageSurface;
       readonly bleed?: SurfaceBleed | undefined;
     };
 
@@ -478,7 +483,9 @@ function renderSingleBody(
   },
   wrapRead: (node: ReactNode) => ReactNode,
 ): ReactNode {
-  const bleed = loaded.body.bleed ?? 'inset';
+  const resolved = resolvePageSurface(loaded.body.content, loaded.body.bleed, 'inset');
+  const bleed = resolved.bleed;
+  const bodyNode = resolved.node;
   const hasDescription = loaded.description !== undefined && loaded.description !== null;
   const hasMetrics = loaded.metrics !== undefined && loaded.metrics !== null;
   const hasHero = loaded.hero !== undefined && loaded.hero !== null;
@@ -511,7 +518,7 @@ function renderSingleBody(
       <div {...stylex.props(styles.pageBody)}>
         {topInsetNode}
         <div data-mechane-block="surface" data-mechane-bleed="full" {...stylex.props(styles.pageBody)}>
-          {wrapRead(loaded.body.content)}
+          <TabSoleSurfaceContext value={false}>{wrapRead(bodyNode)}</TabSoleSurfaceContext>
         </div>
       </div>
     );
@@ -528,12 +535,14 @@ function renderSingleBody(
                 {loaded.metrics}
               </div>
             )}
-            {wrapRead(
-              <>
-                {loaded.hero}
-                {loaded.body.content}
-              </>,
-            )}
+            <TabSoleSurfaceContext value={false}>
+              {wrapRead(
+                <>
+                  {loaded.hero}
+                  {bodyNode}
+                </>,
+              )}
+            </TabSoleSurfaceContext>
           </div>
         </ReadingColumn>
       </div>
@@ -550,12 +559,14 @@ function renderSingleBody(
           </div>
         )}
         <div data-mechane-block="surface" data-mechane-bleed="inset">
-          {wrapRead(
-            <>
-              {loaded.hero}
-              {loaded.body.content}
-            </>,
-          )}
+          <TabSoleSurfaceContext value={false}>
+            {wrapRead(
+              <>
+                {loaded.hero}
+                {bodyNode}
+              </>,
+            )}
+          </TabSoleSurfaceContext>
         </div>
       </RecordPageInset>
       {loaded.aside !== undefined && (
@@ -658,7 +669,8 @@ function RecordPageView<
 
   if (loaded.body.kind === 'route-tabs') {
     const routeBody = loaded.body;
-    const tabBleed = routeBody.bleed ?? 'inset';
+    const resolvedOutlet = resolvePageSurface(routeBody.outlet, routeBody.bleed, 'inset');
+    const tabBleed = resolvedOutlet.bleed;
 
     const navigation = {
       label: routeBody.label,
@@ -682,7 +694,9 @@ function RecordPageView<
         hasTabActionsSlot={tabBleed === 'full'}
         {...(scrollRestorationId !== undefined && { scrollRestorationId })}
       >
-        {renderTabbedSurface(wrapRead(routeBody.outlet), tabBleed, loaded.aside)}
+        <TabSoleSurfaceContext value={true}>
+          {renderTabbedSurface(wrapRead(resolvedOutlet.node), tabBleed, loaded.aside)}
+        </TabSoleSurfaceContext>
       </RecordLayout>
     );
   }
@@ -692,8 +706,10 @@ function RecordPageView<
     const requestedId = tabsBody.selectedId ?? localTabId;
     const activeId = requestedId ?? tabsBody.defaultSelectedId ?? tabsBody.items[0].id;
     const activeTab = tabsBody.items.find((tab) => tab.id === activeId) ?? tabsBody.items[0];
-    const tabBleed = activeTab.bleed ?? 'inset';
+    const resolvedTab = resolvePageSurface(activeTab.content, activeTab.bleed, 'inset');
+    const tabBleed = resolvedTab.bleed;
     const tabAside = activeTab.aside ?? loaded.aside;
+    const onSelectCallback = tabsBody.onSelect ?? tabsBody.onSelectTab;
 
     return (
       <RecordLayout
@@ -715,7 +731,7 @@ function RecordPageView<
               setLocalTabId(next);
             }
 
-            tabsBody.onSelectTab?.(next);
+            onSelectCallback?.(next);
           },
         }}
         {...(scrollRestorationId !== undefined && { scrollRestorationId })}
@@ -726,7 +742,9 @@ function RecordPageView<
           aria-labelledby={`${tabsId}-tab-${activeTab.id}`}
           {...stylex.props(styles.tabPanel)}
         >
-          {renderTabbedSurface(wrapRead(activeTab.content), tabBleed, tabAside)}
+          <TabSoleSurfaceContext value={true}>
+            {renderTabbedSurface(wrapRead(resolvedTab.node), tabBleed, tabAside)}
+          </TabSoleSurfaceContext>
         </div>
       </RecordLayout>
     );

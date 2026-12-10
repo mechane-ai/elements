@@ -1,7 +1,9 @@
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Toaster } from '../../feedback/src/toast.tsx';
 import { headerStyles } from '../../foundations/src/header-styles.ts';
+import { ToasterMountedContext, useIsToasterMounted } from '../../foundations/src/toaster-context.tsx';
 import { colors, pageGeometry, typography } from '../../foundations/src/tokens.stylex.ts';
 import { SkipLink } from '../../navigation/src/index.ts';
 import { Drawer } from '../../overlays/src/drawer.tsx';
@@ -156,6 +158,8 @@ export type AppShellProps = {
   readonly hideSkipLink?: boolean | undefined;
   /** Label for the built-in skip link. Defaults to `"Skip to content"`. */
   readonly skipLinkLabel?: string | undefined;
+  /** Suppress the built-in `<Toaster />` mount (e.g. when a host mounts a customized default toaster). Defaults to `false`. */
+  readonly hideToaster?: boolean | undefined;
   readonly shouldFocus?: boolean;
 };
 
@@ -171,8 +175,11 @@ export function AppShell({
   mainId = 'app-content',
   hideSkipLink = false,
   skipLinkLabel = 'Skip to content',
+  hideToaster = false,
   shouldFocus = false,
 }: AppShellProps): ReactNode {
+  const isToasterMountedInAncestor = useIsToasterMounted();
+  const hasMountedToaster = isToasterMountedInAncestor || !hideToaster;
   const hasBottomBar = bottomBar !== undefined && bottomBar !== null && typeof bottomBar !== 'boolean';
   const hasRail = rail !== undefined && rail !== null;
   const [isExpanded, setIsExpanded] = useState(true);
@@ -217,99 +224,102 @@ export function AppShell({
       }}
     >
       {!hideSkipLink && <SkipLink href={`#${mainId}`}>{skipLinkLabel}</SkipLink>}
-      <div {...stylex.props(styles.shell)}>
-        <div {...stylex.props(styles.workspace, hasBottomBar && styles.aboveBar)}>
-          {hasRail && (
-            <div
-              hidden={shouldFocus}
-              {...stylex.props(styles.sidebar, headerStyles.inlineEnd, styles.rail, shouldFocus && styles.hidden)}
-            >
-              <div {...stylex.props(styles.railBody)}>{rail}</div>
-              {railFooter !== undefined && <ShellRailFooter footer={railFooter} />}
-            </div>
-          )}
-          <aside
-            id={sidebarId}
-            aria-label="Navigation"
-            hidden={shouldHideSidebar}
-            {...stylex.props(
-              styles.sidebar,
-              headerStyles.inlineEnd,
-              hasRail && styles.secondary,
-              !hasRail && !isExpanded && styles.collapsed,
-              shouldHideSidebar && styles.hidden,
+      <ToasterMountedContext value={hasMountedToaster}>
+        <div {...stylex.props(styles.shell)}>
+          <div {...stylex.props(styles.workspace, hasBottomBar && styles.aboveBar)}>
+            {hasRail && (
+              <div
+                hidden={shouldFocus}
+                {...stylex.props(styles.sidebar, headerStyles.inlineEnd, styles.rail, shouldFocus && styles.hidden)}
+              >
+                <div {...stylex.props(styles.railBody)}>{rail}</div>
+                {railFooter !== undefined && <ShellRailFooter footer={railFooter} />}
+              </div>
             )}
+            <aside
+              id={sidebarId}
+              aria-label="Navigation"
+              hidden={shouldHideSidebar}
+              {...stylex.props(
+                styles.sidebar,
+                headerStyles.inlineEnd,
+                hasRail && styles.secondary,
+                !hasRail && !isExpanded && styles.collapsed,
+                shouldHideSidebar && styles.hidden,
+              )}
+            >
+              <Sidebar
+                header={sidebarHeader}
+                footer={renderRailFreeFooter(sidebarFooter, footer, hasRail ? undefined : railFooter)}
+              >
+                {sidebar}
+              </Sidebar>
+            </aside>
+            <main id={mainId} tabIndex={-1} {...stylex.props(styles.main)}>
+              {children}
+            </main>
+          </div>
+          {hasBottomBar && <ShellBottomBar>{bottomBar}</ShellBottomBar>}
+        </div>
+        {/* Screen dialogs must not inherit the navigation drawer's modal context. */}
+        <Drawer.Root controller={drawerController} open={isOpen && !shouldFocus} onOpenChange={setIsOpen}>
+          <Drawer.Backdrop />
+          <Drawer.Popup
+            ref={drawerPopupRef}
+            xstyle={styles.drawer}
+            finalFocus={() => {
+              if (didNavigate.current) {
+                didNavigate.current = false;
+
+                const main = document.querySelector<HTMLElement>(`#${CSS.escape(mainId)}`);
+                const focused = document.activeElement;
+
+                if (focused instanceof HTMLElement) {
+                  const dialog = focused.closest('[role="dialog"], [role="alertdialog"]');
+
+                  if (dialog !== null && dialog !== drawerPopupRef.current) {
+                    return focused;
+                  }
+                }
+
+                if (focused instanceof HTMLElement && main?.contains(focused) === true) {
+                  return focused;
+                }
+
+                return main;
+              }
+
+              if (globalThis.matchMedia(frameConditions.sidebarDesktopQuery).matches) {
+                return navigationToggleRef.current;
+              }
+
+              return mobileNavigationToggleRef.current;
+            }}
           >
+            <Drawer.Title isVisuallyHidden>Navigation</Drawer.Title>
             <Sidebar
               header={sidebarHeader}
-              footer={renderRailFreeFooter(sidebarFooter, footer, hasRail ? undefined : railFooter)}
+              navigationHeader={
+                hasRail && <NavigationRailContext.Provider value="drawer">{rail}</NavigationRailContext.Provider>
+              }
+              footer={
+                <>
+                  {renderRailFreeFooter(sidebarFooter, footer, hasRail ? undefined : railFooter)}
+                  {hasRail && railFooter !== undefined && (
+                    <NavigationRailContext.Provider value="drawer">
+                      <ShellRailFooter footer={railFooter} />
+                    </NavigationRailContext.Provider>
+                  )}
+                </>
+              }
+              close={<SidebarClose />}
             >
               {sidebar}
             </Sidebar>
-          </aside>
-          <main id={mainId} tabIndex={-1} {...stylex.props(styles.main)}>
-            {children}
-          </main>
-        </div>
-        {hasBottomBar && <ShellBottomBar>{bottomBar}</ShellBottomBar>}
-      </div>
-      {/* Screen dialogs must not inherit the navigation drawer's modal context. */}
-      <Drawer.Root controller={drawerController} open={isOpen && !shouldFocus} onOpenChange={setIsOpen}>
-        <Drawer.Backdrop />
-        <Drawer.Popup
-          ref={drawerPopupRef}
-          xstyle={styles.drawer}
-          finalFocus={() => {
-            if (didNavigate.current) {
-              didNavigate.current = false;
-
-              const main = document.querySelector<HTMLElement>(`#${CSS.escape(mainId)}`);
-              const focused = document.activeElement;
-
-              if (focused instanceof HTMLElement) {
-                const dialog = focused.closest('[role="dialog"], [role="alertdialog"]');
-
-                if (dialog !== null && dialog !== drawerPopupRef.current) {
-                  return focused;
-                }
-              }
-
-              if (focused instanceof HTMLElement && main?.contains(focused) === true) {
-                return focused;
-              }
-
-              return main;
-            }
-
-            if (globalThis.matchMedia(frameConditions.sidebarDesktopQuery).matches) {
-              return navigationToggleRef.current;
-            }
-
-            return mobileNavigationToggleRef.current;
-          }}
-        >
-          <Drawer.Title isVisuallyHidden>Navigation</Drawer.Title>
-          <Sidebar
-            header={sidebarHeader}
-            navigationHeader={
-              hasRail && <NavigationRailContext.Provider value="drawer">{rail}</NavigationRailContext.Provider>
-            }
-            footer={
-              <>
-                {renderRailFreeFooter(sidebarFooter, footer, hasRail ? undefined : railFooter)}
-                {hasRail && railFooter !== undefined && (
-                  <NavigationRailContext.Provider value="drawer">
-                    <ShellRailFooter footer={railFooter} />
-                  </NavigationRailContext.Provider>
-                )}
-              </>
-            }
-            close={<SidebarClose />}
-          >
-            {sidebar}
-          </Sidebar>
-        </Drawer.Popup>
-      </Drawer.Root>
+          </Drawer.Popup>
+        </Drawer.Root>
+      </ToasterMountedContext>
+      {!hideToaster && <Toaster />}
     </SidebarContext.Provider>
   );
 }

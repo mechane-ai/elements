@@ -1,4 +1,4 @@
-import { ActionCallout, Button, RouteLink, Stack, Status } from '@mechane-ai/elements';
+import { ActionCallout, Stack, Status, TextLink } from '@mechane-ai/elements';
 import { SmallMultiples } from '@mechane-ai/elements/charts/cartesian';
 import { CollectionSection, Details, Metric, MetricGrid, tableColumns } from '@mechane-ai/elements/collections';
 import type { FreshnessState } from '@mechane-ai/elements/feedback';
@@ -76,11 +76,7 @@ export function WorkspaceReport({ days, selectedDay, dayHref, reportHref, freshn
                   tone="warning"
                   title="Timing samples missing"
                   description="Queue or execution timings were not recorded for this day."
-                  action={
-                    <Button variant="outline" density="compact" render={<RouteLink href={reportHref} />}>
-                      All days
-                    </Button>
-                  }
+                  action={<TextLink href={reportHref}>All days</TextLink>}
                 />
               )}
               <Details

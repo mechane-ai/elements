@@ -4,7 +4,8 @@ import type { ButtonState } from '@ui-sdk/react/button';
 import { ChevronsUpDown, PanelLeft, X } from 'lucide-react';
 import { createContext, useContext, useId } from 'react';
 import type { ComponentProps, ReactNode, RefObject } from 'react';
-import { IconButton, RouteLink } from '../../core/src/index.ts';
+import { IconButton } from '../../core/src/index.ts';
+import { StyledRouteLink } from '../../core/src/route-link.tsx';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import { headerStyles } from '../../foundations/src/header-styles.ts';
@@ -276,7 +277,7 @@ type NavigationItemProps = Omit<ComponentProps<typeof SdkButton>, 'children'> & 
   readonly shouldCloseOnActivate?: boolean;
 };
 
-export type NavigationLinkProps = ComponentProps<'a'> & {
+export type NavigationLinkProps = Omit<ComponentProps<'a'>, 'className' | 'style'> & {
   readonly icon?: ReactNode;
   readonly isSelected?: boolean;
   readonly isLoading?: boolean | undefined;
@@ -285,6 +286,9 @@ export type NavigationLinkProps = ComponentProps<'a'> & {
    * and invokes `onNavigate()`.
    */
   readonly onNavigate?: (() => void) | undefined;
+  readonly style?: never;
+  readonly className?: never;
+  readonly render?: never;
 };
 
 type SidebarLabelProps = { readonly children: ReactNode; readonly shouldGrow?: boolean };
@@ -436,8 +440,6 @@ export function NavigationLink({
   isLoading = false,
   onNavigate,
   onClick,
-  className,
-  style,
   ...props
 }: NavigationLinkProps): ReactNode {
   const sidebar = useContext(SidebarContext);
@@ -452,7 +454,7 @@ export function NavigationLink({
   );
 
   return (
-    <RouteLink
+    <StyledRouteLink
       {...props}
       {...(onNavigate !== undefined && { onNavigate })}
       aria-current={isSelected ? 'page' : undefined}
@@ -470,8 +472,7 @@ export function NavigationLink({
 
         sidebar.onNavigate();
       }}
-      className={[linkStyles.className, className].filter(Boolean).join(' ')}
-      style={{ ...linkStyles.style, ...style }}
+      {...linkStyles}
     >
       {icon !== undefined && icon !== null && (
         <span aria-hidden {...stylex.props(styles.icon)}>
@@ -481,7 +482,7 @@ export function NavigationLink({
       <span id={labelId} {...stylex.props(styles.label, isCollapsed && styles.collapsedLabel)}>
         {isLoading ? <SkeletonText width="12ch" /> : children}
       </span>
-    </RouteLink>
+    </StyledRouteLink>
   );
 }
 

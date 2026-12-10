@@ -339,13 +339,22 @@ import { CurveChart } from '@mechane-ai/elements/charts/trend';
   `DumbbellPlot`, `BulletBar`, `IntervalPlot`, `RankedBars`, `BoxPlot`, `ViolinPlot`, `StripPlot`, `Ridgeline`,
   `ScatterMatrix`, `ParallelCoordinates`, `EmbeddingMap`, `EventStrip`, `Icicle`, `AttributionGraph` and `TreeDiagram`.
 
-## States
+## States & native `read` prop
 
-Every figure handles the same states:
+Every figure handles the same states, and named charts (`LineChart`, `AreaChart`, `BarChart`, `ScatterPlot`, `Sparkline`,
+`Histogram`, `Matrix`, `CurveChart`, etc.) accept a native `read: ReadState<Data>` prop directly (handled by
+`ChartReadHost`):
 
-- `status="loading"` shows the final geometry before the first read. Wrap async chart reads in `ReadView` from
-  `/feedback` (or pass `read` to `RecordPage.View`).
-- `status="refreshing"` keeps the drawn data while a newer read is under way.
+- **`read: ReadState<Data>`:** Pass `read` directly to render the geometry-matching `ChartPlaceholder` on cold pending,
+  keep existing plotted data mounted during background refreshes (`status: 'pending'` with `data`), and surface inline
+  error/retry UI when `status: 'failed'`. Pass `resourceKey` when switching entities so stale plots flush immediately.
+- **Automatic duplicate-title suppression inside named tabs:** When a chart is rendered as the sole surface inside a
+  named tab of `WorkspacePage` or `RecordPage.View`, `TabSoleSurfaceContext` automatically hides the redundant visible
+  chart title while preserving its accessible label (`ChartGrid` resets the context so multi-chart panel titles remain
+  visible).
+- **Selectable time ranges (`rangeStep`):** On `LineChart` and `AreaChart`, enabling `onRangeChange` requires a finite,
+  positive `rangeStep` at compile time (`rangeStep <= span`) so keyboard and pointer range selection stay deterministic.
+- `status="loading"` / `status="refreshing"` remain supported for callers managing figure state manually.
 - Empty input shows `emptyLabel`. Invalid input shows why it cannot be drawn.
 - A figure that draws part of its data states how much beside its title. Set `coverage`.
 
@@ -366,8 +375,10 @@ Pass `report` when the chart is a self-contained analytical report with a captio
 
 ## Build a chart the library lacks
 
-When no chart answers the question, build one from the kernel in `@mechane-ai/elements/charts/plot` so it shares the
-axes, marks, readout, keyboard cursor, states and tones of the others. Do not draw your own scale, axis or SVG mark.
+When no built-in chart answers the question, build one from the escape-hatch plot kernel in
+`@mechane-ai/elements/unsafe/plot` (with `@mechane-ai/elements/charts/plot` kept as a deprecated alias) so it shares
+the axes, marks, readout, keyboard cursor, states and tones of the others. Do not draw your own scale, axis or SVG mark.
+Importing `@mechane-ai/elements/unsafe/plot` counts toward the `--max-unsafe` budget in `mechane-elements-check`.
 
 - Lay out with `numericPlot`, `categoryPlot` or `timePlot`, and draw with `PlotSurface`, `PlotAxes`, `PlotClip` and the
   marks: `LineMark`, `AreaMark`, `BandMark`, `DotMark`, `BarMark`, `RuleMark`, `IntervalMark`, `LabelMark`,
@@ -398,5 +409,5 @@ axes, marks, readout, keyboard cursor, states and tones of the others. Do not dr
 - Do not pass a pixel `height`. Use `'compact'`, `'regular'` or `'tall'`. `RelationGraph` `width` and `height` stay
   numbers: they are the extent of your node positions.
 - Do not omit `locale`. A server and a browser must render the same text.
-- Do not draw SVG marks yourself in a page. Build the chart from the kernel in `@mechane-ai/elements/charts/plot`, or
-  add one to the library through the `extend-elements` skill.
+- Do not draw SVG marks yourself in a page. Build the chart from the escape-hatch kernel in
+  `@mechane-ai/elements/unsafe/plot`, or add one to the library through the `extend-elements` skill.

@@ -1,19 +1,33 @@
 import { verifyMechaneDocument, verifyNavigationNoFlash } from './verify-page.ts';
-import type { VerifyOptions, VerifyReport } from './verify-page.ts';
+import type { VerifyOptions, VerifyReport, VerifyViolation } from './verify-page.ts';
 
 export type VerifyRouteDescriptor = { readonly path: string; readonly label?: string | undefined };
 
 export type RenderedRouteHandle = { readonly container: HTMLElement; readonly unmount: () => void | Promise<void> };
 
-export type VerifyMechaneRoutesOptions = {
+export type VerifyRouteSession = {
+  readonly navigate: (path: string) => HTMLElement | Promise<HTMLElement>;
+  readonly back?: (() => HTMLElement | Promise<HTMLElement>) | undefined;
+  readonly flush?: (() => void | Promise<void>) | undefined;
+};
+
+type VerifyMechaneRoutesBaseOptions = {
   readonly routes: ReadonlyArray<VerifyRouteDescriptor>;
-  readonly renderRoute: (path: string) => RenderedRouteHandle | Promise<RenderedRouteHandle>;
   readonly verifyOptions?: VerifyOptions | undefined;
   /** When `true`, revisits each route after initial render pass and verifies zero loading/skeleton flash. */
   readonly checkNavigationNoFlash?: boolean | undefined;
-  /** Optional flush callback invoked after clicking a tab (for example `() => Promise.resolve()`). */
+  /** Optional flush callback invoked after clicking a tab or navigating (for example `() => Promise.resolve()`). */
   readonly flush?: (() => void | Promise<void>) | undefined;
 };
+
+export type VerifyMechaneRoutesOptions = VerifyMechaneRoutesBaseOptions &
+  (
+    | {
+        readonly renderRoute: (path: string) => RenderedRouteHandle | Promise<RenderedRouteHandle>;
+        readonly session?: undefined;
+      }
+    | { readonly session: VerifyRouteSession; readonly renderRoute?: undefined }
+  );
 
 export type VerifyRouteTabResult = { readonly label: string; readonly report: VerifyReport };
 
@@ -27,29 +41,200 @@ export type VerifyRouteResult = {
   readonly violationCount: number;
 };
 
+export type VerifyRoutesCoverage = {
+  readonly routesChecked: number;
+  readonly tabsChecked: number;
+  readonly revisitsChecked: number;
+  readonly warnings: ReadonlyArray<string>;
+};
+
 export type VerifyRoutesReport = {
   readonly isPassed: boolean;
   readonly routesChecked: number;
   readonly tabsChecked: number;
   readonly totalViolations: number;
+  readonly coverage: VerifyRoutesCoverage;
   readonly results: ReadonlyArray<VerifyRouteResult>;
 };
 
-function isVisibleTab(tab: Element): boolean {
-  if (tab.closest('[hidden], [aria-hidden="true"]') !== null) {
-    return false;
-  }
+function isVisibleElement(element: Element): boolean {
+  return element.closest('[hidden], [aria-hidden="true"]') === null;
+}
 
-  return tab.getAttribute('disabled') === null && tab.getAttribute('aria-disabled') !== 'true';
+function isDisabledTab(tab: Element): boolean {
+  return tab.getAttribute('disabled') !== null || tab.getAttribute('aria-disabled') === 'true';
+}
+
+function isEnabledVisibleTab(tab: Element): boolean {
+  return isVisibleElement(tab) && !isDisabledTab(tab);
 }
 
 function isClickableElement(element: Element): element is HTMLElement {
   return 'click' in element && typeof element.click === 'function';
 }
 
+function checkRouteRenderedContent(container: HTMLElement, path: string): ReadonlyArray<VerifyViolation> {
+  const hasPageMarker =
+    (typeof container.matches === 'function' && container.matches('[data-mechane-page]')) ||
+    container.querySelector('[data-mechane-page]') !== null;
+  const hasVisibleText = (container.textContent ?? '').trim().length > 0;
+
+  if (hasPageMarker || hasVisibleText) {
+    return [];
+  }
+
+  return [
+    {
+      code: 'empty-route-render',
+      message: `Route "${path}" rendered an empty container with no [data-mechane-page] or visible text. Ensure the route mounted real page content before verification.`,
+      selector: '[data-mechane-page]',
+    },
+  ];
+}
+
+function resolvePostClickTab(
+  container: HTMLElement,
+  originalTab: Element,
+  metadata: {
+    readonly id: string | null;
+    readonly controlsId: string | null;
+    readonly label: string;
+    readonly index: number;
+  },
+): Element | null {
+  if (container.contains(originalTab)) {
+    return originalTab;
+  }
+
+  const visibleTabs = Array.from(container.querySelectorAll('[role="tab"]')).filter(isEnabledVisibleTab);
+
+  if (metadata.id !== null && metadata.id.length > 0) {
+    const byId = visibleTabs.find((candidate) => candidate.getAttribute('id') === metadata.id);
+
+    if (byId !== undefined) {
+      return byId;
+    }
+  }
+
+  if (metadata.controlsId !== null && metadata.controlsId.length > 0) {
+    const byControls = visibleTabs.find((candidate) => candidate.getAttribute('aria-controls') === metadata.controlsId);
+
+    if (byControls !== undefined) {
+      return byControls;
+    }
+  }
+
+  const byLabel = visibleTabs.find((candidate) => (candidate.textContent ?? '').trim() === metadata.label);
+
+  if (byLabel !== undefined) {
+    return byLabel;
+  }
+
+  return visibleTabs[metadata.index] ?? null;
+}
+
+function checkTabTransition(
+  container: HTMLElement,
+  activeTab: Element | null,
+  tabLabel: string,
+  controlsId: string | null,
+): ReadonlyArray<VerifyViolation> {
+  const violations: VerifyViolation[] = [];
+
+  if (activeTab === null || activeTab.getAttribute('aria-selected') !== 'true') {
+    violations.push({
+      code: 'inert-tab',
+      message: `Clicking tab "${tabLabel}" did not change aria-selected to "true". Ensure the tab click handler updates active tab state.`,
+      selector: '[role="tab"]',
+    });
+  }
+
+  if (controlsId !== null && controlsId.length > 0) {
+    const targetPanel =
+      Array.from(container.querySelectorAll('[id]')).find((node) => node.getAttribute('id') === controlsId) ?? null;
+
+    if (targetPanel === null || !isVisibleElement(targetPanel)) {
+      violations.push({
+        code: 'inert-tab',
+        message: `Clicking tab "${tabLabel}" did not expose its associated panel #${controlsId}. Ensure selecting the tab renders and unhides its controlled tabpanel.`,
+        selector: '[role="tabpanel"]',
+      });
+    }
+  } else {
+    const panels = Array.from(container.querySelectorAll('[role="tabpanel"]'));
+
+    if (panels.length > 0 && !panels.some(isVisibleElement)) {
+      violations.push({
+        code: 'inert-tab',
+        message: `Clicking tab "${tabLabel}" left all [role="tabpanel"] elements hidden. Ensure selecting the tab exposes a visible tabpanel.`,
+        selector: '[role="tabpanel"]',
+      });
+    }
+  }
+
+  return violations;
+}
+
+async function verifyRenderedRoute(
+  container: HTMLElement,
+  route: VerifyRouteDescriptor,
+  verifyOptions: VerifyOptions | undefined,
+  flush: (() => void | Promise<void>) | undefined,
+  warnings: string[],
+): Promise<{
+  readonly report: VerifyReport;
+  readonly tabs: ReadonlyArray<VerifyRouteTabResult>;
+  readonly tabsChecked: number;
+}> {
+  const baseReport = verifyMechaneDocument(container, verifyOptions);
+  const contentViolations = checkRouteRenderedContent(container, route.path);
+  const combinedRouteViolations = [...baseReport.violations, ...contentViolations];
+  const report: VerifyReport = { isPassed: combinedRouteViolations.length === 0, violations: combinedRouteViolations };
+
+  const allVisibleTabs = Array.from(container.querySelectorAll('[role="tab"]')).filter(isVisibleElement);
+  const disabledTabCount = allVisibleTabs.filter(isDisabledTab).length;
+
+  if (disabledTabCount > 0) {
+    warnings.push(`Route "${route.path}" has ${disabledTabCount} disabled tab(s) that were not exercised.`);
+  }
+
+  const tabElements = allVisibleTabs.filter(isEnabledVisibleTab);
+  const tabResults: VerifyRouteTabResult[] = [];
+  const tabsChecked = tabElements.length;
+
+  for (const [index, tab] of tabElements.entries()) {
+    if (tab.getAttribute('aria-selected') === 'true') {
+      continue;
+    }
+
+    const tabLabel = (tab.textContent ?? '').trim() || `Tab ${index + 1}`;
+    const tabId = tab.getAttribute('id');
+    const controlsId = tab.getAttribute('aria-controls');
+
+    if (isClickableElement(tab)) {
+      tab.click();
+    }
+
+    await flush?.();
+    await Promise.resolve();
+
+    const postClickTab = resolvePostClickTab(container, tab, { id: tabId, controlsId, label: tabLabel, index });
+    const transitionViolations = checkTabTransition(container, postClickTab, tabLabel, controlsId);
+    const docReport = verifyMechaneDocument(container, verifyOptions);
+    const tabContentViolations = checkRouteRenderedContent(container, `${route.path}#${tabLabel}`);
+    const tabViolations = [...transitionViolations, ...docReport.violations, ...tabContentViolations];
+
+    tabResults.push({ label: tabLabel, report: { isPassed: tabViolations.length === 0, violations: tabViolations } });
+  }
+
+  return { report, tabs: tabResults, tabsChecked };
+}
+
 /**
- * Iterates every route in `routes`, runs `verifyMechaneDocument` on the rendered container, clicks every `[role="tab"]`
- * and verifies each tab panel, and optionally performs a round-trip revisit pass checking `verifyNavigationNoFlash`.
+ * Iterates every route in `routes`, asserts non-empty rendered content, runs `verifyMechaneDocument` on the rendered
+ * container, clicks every enabled `[role="tab"]` asserting that `aria-selected="true"` and its associated panel update,
+ * and optionally performs a round-trip revisit pass checking `verifyNavigationNoFlash` via either stateless
+ * `renderRoute` or a stateful `session` adapter.
  */
 export async function verifyMechaneRoutes(options: VerifyMechaneRoutesOptions): Promise<VerifyRoutesReport> {
   const draftResults: Array<{
@@ -60,55 +245,103 @@ export async function verifyMechaneRoutes(options: VerifyMechaneRoutesOptions): 
     revisitReport?: VerifyReport | undefined;
   }> = [];
 
+  const warnings: string[] = [];
+  const flush = options.flush ?? options.session?.flush;
+
   let tabsChecked = 0;
+  let revisitsChecked = 0;
+
+  if (options.routes.length === 0) {
+    warnings.push('No routes were provided to verifyMechaneRoutes.');
+  }
 
   for (const route of options.routes) {
     const label = route.label ?? route.path;
-    const handle = await options.renderRoute(route.path);
 
-    try {
-      const report = verifyMechaneDocument(handle.container, options.verifyOptions);
-      const tabElements = Array.from(handle.container.querySelectorAll('[role="tab"]')).filter(isVisibleTab);
-      const tabResults: VerifyRouteTabResult[] = [];
+    if (options.session !== undefined) {
+      const container = await options.session.navigate(route.path);
 
-      if (tabElements.length > 0) {
-        tabsChecked += tabElements.length;
-      }
+      await flush?.();
+      await Promise.resolve();
 
-      for (const [index, tab] of tabElements.entries()) {
-        if (tab.getAttribute('aria-selected') === 'true') {
-          continue;
-        }
+      const checked = await verifyRenderedRoute(container, route, options.verifyOptions, flush, warnings);
 
-        if (isClickableElement(tab)) {
-          tab.click();
-        }
-
-        await options.flush?.();
-        await Promise.resolve();
-
-        const tabLabel = tab.textContent.trim() || `Tab ${index + 1}`;
-        const tabReport = verifyMechaneDocument(handle.container, options.verifyOptions);
-
-        tabResults.push({ label: tabLabel, report: tabReport });
-      }
-
-      draftResults.push({ path: route.path, label, report, tabs: tabResults });
-    } finally {
-      await handle.unmount();
-    }
-  }
-
-  if (options.checkNavigationNoFlash === true) {
-    for (const result of draftResults) {
-      const handle = await options.renderRoute(result.path);
+      tabsChecked += checked.tabsChecked;
+      draftResults.push({ path: route.path, label, report: checked.report, tabs: checked.tabs });
+    } else {
+      const handle = await options.renderRoute(route.path);
 
       try {
-        result.revisitReport = verifyNavigationNoFlash(handle.container);
+        const checked = await verifyRenderedRoute(handle.container, route, options.verifyOptions, flush, warnings);
+
+        tabsChecked += checked.tabsChecked;
+        draftResults.push({ path: route.path, label, report: checked.report, tabs: checked.tabs });
       } finally {
         await handle.unmount();
       }
     }
+  }
+
+  if (options.checkNavigationNoFlash === true) {
+    if (options.session !== undefined) {
+      if (options.session.back !== undefined && draftResults.length >= 2) {
+        for (let index = draftResults.length - 2; index >= 0; index -= 1) {
+          const target = draftResults[index];
+
+          if (target === undefined) {
+            continue;
+          }
+
+          const container = await options.session.back();
+
+          await flush?.();
+          await Promise.resolve();
+          target.revisitReport = verifyNavigationNoFlash(container);
+          revisitsChecked += 1;
+        }
+
+        const last = draftResults.at(-1);
+
+        if (last !== undefined) {
+          const container = await options.session.navigate(last.path);
+
+          await flush?.();
+          await Promise.resolve();
+          last.revisitReport = verifyNavigationNoFlash(container);
+          revisitsChecked += 1;
+        }
+      } else {
+        if (options.session.back === undefined && draftResults.length >= 2) {
+          warnings.push(
+            'Stateful session did not provide a back() handler; Back navigation transitions were not exercised.',
+          );
+        }
+
+        for (const result of draftResults) {
+          const container = await options.session.navigate(result.path);
+
+          await flush?.();
+          await Promise.resolve();
+          result.revisitReport = verifyNavigationNoFlash(container);
+          revisitsChecked += 1;
+        }
+      }
+    } else {
+      warnings.push('Revisits used stateless renderRoute() remounts rather than a stateful session adapter.');
+
+      for (const result of draftResults) {
+        const handle = await options.renderRoute(result.path);
+
+        try {
+          result.revisitReport = verifyNavigationNoFlash(handle.container);
+          revisitsChecked += 1;
+        } finally {
+          await handle.unmount();
+        }
+      }
+    }
+  } else if (draftResults.length > 0) {
+    warnings.push('Navigation revisit no-flash checks were not enabled (pass checkNavigationNoFlash: true).');
   }
 
   const results: ReadonlyArray<VerifyRouteResult> = draftResults.map((item) => {
@@ -128,8 +361,16 @@ export async function verifyMechaneRoutes(options: VerifyMechaneRoutesOptions): 
   });
 
   const totalViolations = results.reduce((sum, item) => sum + item.violationCount, 0);
+  const coverage: VerifyRoutesCoverage = { routesChecked: results.length, tabsChecked, revisitsChecked, warnings };
 
-  return { isPassed: totalViolations === 0, routesChecked: results.length, tabsChecked, totalViolations, results };
+  return {
+    isPassed: totalViolations === 0,
+    routesChecked: results.length,
+    tabsChecked,
+    totalViolations,
+    coverage,
+    results,
+  };
 }
 
 /** Formats a multi-route verification report into a readable summary (empty when passed). */

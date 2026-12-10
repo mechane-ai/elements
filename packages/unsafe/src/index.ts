@@ -1,4 +1,8 @@
 export {
+  AlertDialog,
+  Combobox,
+  Dialog,
+  Field,
   UnsafeAsyncRegion,
   UnsafeButtonPlaceholder,
   UnsafeCollectionEnd,
@@ -38,6 +42,7 @@ export {
   UnsafeTabs,
   UnsafeToolbarAction,
   UnsafeViewStack,
+  unsafeCell,
   useUnsafeCollectionControls,
   useUnsafeLocalTableQuery,
 } from './unsafe.tsx';

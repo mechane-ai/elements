@@ -51,6 +51,8 @@ export type CollectionControlsProps = {
     readonly label: string;
     readonly onRemove: (details: FilterRemoveDetails) => void;
   }>;
+  /** Single atomic clear-all callback; prevents stale-closure overwrite between filter and search setters. */
+  readonly onClearAll?: (() => void) | undefined;
   readonly viewActions?: ReactNode;
   readonly display?: ReactNode;
 };
@@ -61,6 +63,7 @@ export function useCollectionControls({
   filters = [],
   filterContent,
   chips = [],
+  onClearAll,
   viewActions,
   display,
   isPlaceholder = false,
@@ -193,6 +196,18 @@ export function useCollectionControls({
   const shouldShowClearAll = activeChips.length >= 2 || (activeChips.length >= 1 && hasActiveSearch);
 
   function clearAll(): void {
+    if (onClearAll !== undefined) {
+      onClearAll();
+
+      if (search !== undefined && search.value.length > 0) {
+        setFinding(false);
+      }
+
+      focusControl();
+
+      return;
+    }
+
     for (const group of normalizedFilters) {
       if (group.value !== group.defaultValue) {
         dispatch({ options: () => group }, 'onChange', group.defaultValue, { reason: 'remove-press' });

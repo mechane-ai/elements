@@ -1,12 +1,13 @@
 import * as stylex from '@stylexjs/stylex';
 import { ArrowLeft } from 'lucide-react';
-import { useId } from 'react';
+import { isValidElement, useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { RouteLink } from '../../core/src/index.ts';
+import { Button } from '../../core/src/index.ts';
+import { StyledRouteLink } from '../../core/src/route-link.tsx';
 import type { FreshnessState } from '../../feedback/src/index.ts';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import type { NonLoadingNode } from '../../foundations/src/labels.ts';
-import { colors, controls, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
+import { colors, controls, pageGeometry, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
 import { isCurrentPageClick } from '../../navigation/src/index.ts';
 import { frameConditions } from './frame.stylex.ts';
@@ -72,7 +73,30 @@ const styles = stylex.create({
   fullPane: { position: 'absolute', inset: 0 },
   compactInspector: { position: { default: 'relative', [frameConditions.workbenchCompact]: 'absolute' }, inset: 0 },
   desktopOnly: { display: { default: 'flex', [frameConditions.workbenchCompact]: 'none' } },
-  inspector: { minHeight: 0, minWidth: 0, flex: 1, overflow: 'auto', backgroundColor: colors.surface },
+  inspector: {
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0,
+    minWidth: 0,
+    flex: 1,
+    overflow: 'hidden',
+    backgroundColor: colors.surface,
+  },
+  inspectorHeader: {
+    display: { default: 'none', [frameConditions.workbenchCompact]: 'flex' },
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexShrink: 0,
+    minHeight: pageGeometry.toolbarHeight,
+    paddingInline: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  inspectorBackContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
+  inspectorBody: { flex: 1, minHeight: 0, minWidth: 0, overflow: 'auto' },
+  mainPaneContent: { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 },
   breadcrumb: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, minWidth: 0, maxWidth: '100%' },
   breadcrumbSeparator: { color: colors.faint, flexShrink: 0, userSelect: 'none' },
   breadcrumbCurrent: {
@@ -117,15 +141,75 @@ export type WorkbenchBack = {
   readonly onBack?: (() => void) | undefined;
 };
 
+export type WorkbenchInspector = {
+  readonly label?: string | undefined;
+  readonly selectedId?: string | undefined;
+  readonly onClose?: (() => void) | undefined;
+  readonly backLabel?: string | undefined;
+  readonly content: ReactNode;
+};
+
 export type WorkbenchProps = {
   readonly header?: ReactNode;
   readonly children: ReactNode;
-  readonly inspector?: { readonly label: string; readonly content: ReactNode } | undefined;
+  readonly inspector?: WorkbenchInspector | ReactNode;
 };
+
+function isWorkbenchInspectorConfig(value: WorkbenchInspector | ReactNode): value is WorkbenchInspector {
+  return typeof value === 'object' && value !== null && !isValidElement(value) && 'content' in value;
+}
+
+function normalizeWorkbenchInspector(inspector: WorkbenchInspector | ReactNode): WorkbenchInspector | undefined {
+  if (inspector === undefined || inspector === null || typeof inspector === 'boolean') {
+    return undefined;
+  }
+
+  if (isWorkbenchInspectorConfig(inspector)) {
+    return inspector;
+  }
+
+  return { label: 'Inspector', content: inspector };
+}
 
 export function Workbench({ header, children, inspector }: WorkbenchProps): ReactNode {
   const id = useId();
-  const hasInspector = inspector !== undefined;
+  const normalizedInspector = normalizeWorkbenchInspector(inspector);
+  const hasInspector = normalizedInspector !== undefined;
+  const inspectorLabel = normalizedInspector?.label ?? 'Inspector';
+  const inspectorBackLabel = normalizedInspector?.backLabel ?? 'Back';
+  const mainPaneRef = useRef<HTMLDivElement>(null);
+  const inspectorAsideRef = useRef<HTMLElement>(null);
+  const lastMainFocusRef = useRef<HTMLElement | null>(null);
+  const invokerRef = useRef<HTMLElement | null>(null);
+  const prevHasInspectorRef = useRef(false);
+
+  useEffect(() => {
+    const wasOpen = prevHasInspectorRef.current;
+    prevHasInspectorRef.current = hasInspector;
+
+    if (!wasOpen && hasInspector) {
+      const active = document.activeElement;
+
+      if (active instanceof HTMLElement && mainPaneRef.current?.contains(active)) {
+        invokerRef.current = active;
+      } else if (lastMainFocusRef.current !== null && lastMainFocusRef.current.isConnected) {
+        invokerRef.current = lastMainFocusRef.current;
+      } else if (
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        !inspectorAsideRef.current?.contains(active)
+      ) {
+        invokerRef.current = active;
+      }
+    } else if (wasOpen && !hasInspector) {
+      const invoker = invokerRef.current;
+      invokerRef.current = null;
+
+      if (invoker !== null && invoker.isConnected) {
+        invoker.focus();
+      }
+    }
+  }, [hasInspector]);
 
   return (
     <div {...stylex.props(styles.root)}>
@@ -138,11 +222,21 @@ export function Workbench({ header, children, inspector }: WorkbenchProps): Reac
             minimumSizePercent={30}
             {...stylex.props(styles.pane, hasInspector ? styles.desktopOnly : styles.fullPane)}
           >
-            {children}
+            <div
+              ref={mainPaneRef}
+              onFocusCapture={(event) => {
+                if (event.target instanceof HTMLElement) {
+                  lastMainFocusRef.current = event.target;
+                }
+              }}
+              {...stylex.props(styles.mainPaneContent)}
+            >
+              {children}
+            </div>
           </Resizable.Pane>
-          {inspector !== undefined && (
+          {normalizedInspector !== undefined && (
             <>
-              <Resizable.Handle aria-label={`Resize ${inspector.label}`} {...stylex.props(styles.desktopOnly)} />
+              <Resizable.Handle aria-label={`Resize ${inspectorLabel}`} {...stylex.props(styles.desktopOnly)} />
               <Resizable.Pane
                 id={`${id}-inspector`}
                 initialSizePercent={36}
@@ -150,8 +244,31 @@ export function Workbench({ header, children, inspector }: WorkbenchProps): Reac
                 maximumSizePercent={70}
                 {...stylex.props(styles.pane, styles.compactInspector)}
               >
-                <aside aria-label={inspector.label} {...stylex.props(styles.inspector)}>
-                  {inspector.content}
+                <aside
+                  ref={inspectorAsideRef}
+                  aria-label={inspectorLabel}
+                  {...(normalizedInspector.selectedId !== undefined && {
+                    'data-mechane-inspector-selected': normalizedInspector.selectedId,
+                  })}
+                  {...stylex.props(styles.inspector)}
+                >
+                  {normalizedInspector.onClose !== undefined && (
+                    <div data-mechane-inspector-header="" {...stylex.props(styles.inspectorHeader)}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        density="compact"
+                        data-mechane-inspector-back=""
+                        onClick={() => normalizedInspector.onClose?.()}
+                      >
+                        <span {...stylex.props(styles.inspectorBackContent)}>
+                          <ArrowLeft size={14} aria-hidden />
+                          <span>{inspectorBackLabel}</span>
+                        </span>
+                      </Button>
+                    </div>
+                  )}
+                  <div {...stylex.props(styles.inspectorBody)}>{normalizedInspector.content}</div>
                 </aside>
               </Resizable.Pane>
             </>
@@ -194,7 +311,7 @@ export function WorkbenchPage<Label extends string = string, Title extends React
       title
     ) : (
       <span {...stylex.props(styles.breadcrumb)}>
-        <RouteLink
+        <StyledRouteLink
           href={back.href}
           {...stylex.props(styles.back)}
           onClick={(event) => {
@@ -208,7 +325,7 @@ export function WorkbenchPage<Label extends string = string, Title extends React
         >
           <ArrowLeft size={14} aria-hidden {...stylex.props(styles.backIcon)} />
           <span {...stylex.props(styles.backLabel)}>{back.label}</span>
-        </RouteLink>
+        </StyledRouteLink>
         {hasTitle && (
           <>
             <span aria-hidden {...stylex.props(styles.breadcrumbSeparator)}>

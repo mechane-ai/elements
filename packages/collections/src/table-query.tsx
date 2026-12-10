@@ -2,8 +2,15 @@ import { useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { QueryFrameContext } from '../../foundations/src/query-frame-context.ts';
 import type { CollectionFilter } from './collection-filters.tsx';
+import { buildAtomicTableControls } from './query-codec.ts';
+import type { AtomicTableControlsResult, AtomicTableQuery, CollectionQueryFilters } from './query-codec.ts';
 import type { CollectionSearch } from './query-controls.tsx';
+import type { DataTableSortDetails } from './table-results.tsx';
+import { sortTableRows } from './table-sort.ts';
+import type { DataTableSort, SortableColumn } from './table-sort.ts';
 import type { CollectionControlsProps } from './use-collection-controls.tsx';
+
+export type { AtomicTableControlsResult, AtomicTableQuery };
 
 export type TableQueryException = { readonly reason: string };
 type TableFilterDimensions<Dimension> = readonly [Dimension, ...Array<Dimension>] | TableQueryException;
@@ -27,11 +34,14 @@ export type ControlledTableQuery = {
   readonly chips?: CollectionControlsProps['chips'];
   readonly search: CollectionSearch | TableQueryException;
   readonly filters: TableFilterDimensions<CollectionFilter>;
+  /** Single atomic callback invoked on Clear All instead of firing per-filter and search callbacks sequentially. */
+  readonly onClearAll?: (() => void) | undefined;
 };
 
-export type TableQuery<Row> =
+export type TableQuery<Row, Filters extends CollectionQueryFilters = CollectionQueryFilters> =
   | LocalTableQuery<Row>
   | ControlledTableQuery
+  | AtomicTableQuery<Filters>
   | { readonly mode: 'frame' }
   | ({ readonly mode: 'static' } & TableQueryException);
 
@@ -87,27 +97,41 @@ type LocalFilter = Omit<CollectionFilter, 'icon' | 'options'> & {
   readonly options: ReadonlyArray<{ readonly label: string; readonly value: string }>;
 };
 
+export type LocalTableQueryOptions<Row> = {
+  readonly columns?: ReadonlyArray<SortableColumn<Row>> | undefined;
+  readonly sort?: DataTableSort | undefined;
+  readonly defaultSort?: DataTableSort | undefined;
+  readonly onSortChange?: ((sort: DataTableSort | undefined, details: DataTableSortDetails) => void) | undefined;
+};
+
 type LocalResult<Row, Search> = {
   readonly rows: ReadonlyArray<Row>;
   readonly search: Search;
   readonly filters: ReadonlyArray<LocalFilter>;
   readonly isFiltered: boolean;
+  readonly sort: DataTableSort | undefined;
+  readonly onSortChange: (sort: DataTableSort | undefined, details: DataTableSortDetails) => void;
+  readonly onClearAll: () => void;
 };
 
 export function useLocalTableQuery<Row>(
   rows: ReadonlyArray<Row>,
   query: LocalTableQuery<Row> & { readonly search: (row: Row) => string },
+  options?: LocalTableQueryOptions<Row>,
 ): LocalResult<Row, CollectionSearch>;
 export function useLocalTableQuery<Row>(
   rows: ReadonlyArray<Row>,
   query: LocalTableQuery<Row>,
+  options?: LocalTableQueryOptions<Row>,
 ): LocalResult<Row, CollectionSearch | undefined>;
 export function useLocalTableQuery<Row>(
   rows: ReadonlyArray<Row>,
   query: LocalTableQuery<Row>,
+  options?: LocalTableQueryOptions<Row>,
 ): LocalResult<Row, CollectionSearch | undefined> {
   const [text, setText] = useState('');
   const [choices, setChoices] = useState<ReadonlyMap<string, string>>(new Map());
+  const [localSort, setLocalSort] = useState<DataTableSort | undefined>(options?.defaultSort);
   const searchText = typeof query.search === 'function' ? query.search : undefined;
 
   if (typeof query.search !== 'function') {
@@ -119,6 +143,23 @@ export function useLocalTableQuery<Row>(
   const dimensions = 'reason' in query.filters ? noDimensions : query.filters;
   const search = searchText === undefined ? undefined : { value: text, onChange: setText };
   const needle = text.trim().toLowerCase();
+  const effectiveSort = options?.onSortChange !== undefined ? options.sort : (options?.sort ?? localSort);
+  const columns = options?.columns;
+
+  const onSortChange = (nextSort: DataTableSort | undefined, details: DataTableSortDetails): void => {
+    if (options?.onSortChange !== undefined) {
+      options.onSortChange(nextSort, details);
+
+      return;
+    }
+
+    setLocalSort(nextSort);
+  };
+
+  const onClearAll = (): void => {
+    setText('');
+    setChoices(new Map());
+  };
 
   const filters = useMemo(
     () =>
@@ -130,7 +171,7 @@ export function useLocalTableQuery<Row>(
           values.add(selected);
         }
 
-        const options = Array.from(values, (value) => ({
+        const filterOptions = Array.from(values, (value) => ({
           value: `value:${value}`,
           label: dimension.formatLabel?.(value) ?? (value === '' ? 'Unspecified' : value),
         }));
@@ -138,7 +179,7 @@ export function useLocalTableQuery<Row>(
         return {
           id: dimension.id,
           label: dimension.label,
-          options: [{ value: '', label: 'All' }, ...options],
+          options: [{ value: '', label: 'All' }, ...filterOptions],
           defaultValue: '',
           value: selected === undefined ? '' : `value:${selected}`,
           onChange(next) {
@@ -162,7 +203,7 @@ export function useLocalTableQuery<Row>(
   const hasSearch = needle !== '' && searchText !== undefined;
   const hasFilters = filters.some((filter) => filter.value !== filter.defaultValue);
 
-  const visibleRows =
+  const filteredRows =
     hasSearch || hasFilters
       ? rows.filter((row) => {
           if (hasSearch && !searchText(row).toLowerCase().includes(needle)) {
@@ -175,7 +216,20 @@ export function useLocalTableQuery<Row>(
         })
       : rows;
 
-  return { rows: visibleRows, search, filters, isFiltered: hasSearch || hasFilters };
+  const visibleRows = useMemo(
+    () => (columns === undefined ? filteredRows : sortTableRows(filteredRows, columns, effectiveSort)),
+    [filteredRows, columns, effectiveSort],
+  );
+
+  return {
+    rows: visibleRows,
+    search,
+    filters,
+    isFiltered: hasSearch || hasFilters,
+    sort: effectiveSort,
+    onSortChange,
+    onClearAll,
+  };
 }
 
 export function useFrameTableQuery(): boolean {
@@ -203,9 +257,16 @@ export function controlledTableControls(query: ControlledTableQuery) {
     search,
     filters,
     ...(query.chips !== undefined && { chips: query.chips }),
+    ...(query.onClearAll !== undefined && { onClearAll: query.onClearAll }),
     isFiltered:
       Boolean(search?.value.trim()) ||
       filters.some((filter) => filter.value !== filter.defaultValue) ||
       hasExternalFilters,
   };
+}
+
+export function atomicTableControls<Filters extends CollectionQueryFilters>(
+  query: AtomicTableQuery<Filters>,
+): AtomicTableControlsResult {
+  return buildAtomicTableControls(query);
 }

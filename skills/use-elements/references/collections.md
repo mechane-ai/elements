@@ -51,14 +51,40 @@ const columns = [
 
 Choose the query mode on `CollectionPage` or `CollectionSection`:
 
-| Query mode   | Use it when                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------ |
-| `local`      | The app holds every authorized row. Supply a search accessor and filter dimensions; the view filters.  |
-| `controlled` | A server pages the rows. Supply search and filter values with callbacks, and reset the page on change. |
+| Query mode   | Use it when                                                                                                                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `atomic`     | A server pages the rows or the URL owns query state. Pair with `createQueryCodec`; every search, filter, sort, page, and `"Clear all"` change fires one atomic `onQueryChange(next, details)`. |
+| `local`      | The app holds every authorized row. Supply a search accessor and filter dimensions; `CollectionPage` filters and sorts locally via `sortTableRows`.                                            |
+| `controlled` | Legacy compatibility only for separate controlled setters; prefer `atomic` so `"Clear all"` cannot drop updates through stale closures.                                                        |
+
+Use `createQueryCodec` from `@mechane-ai/elements/collections` with `mode: 'atomic'` to parse and serialize
+`URLSearchParams`, sanitize unknown URL filter/sort values back to safe defaults, and route `details.history`
+(`'replace'` for continuous search typing, `'push'` for deliberate filter/sort/page/clear gestures):
+
+```tsx
+import { CollectionPage, createQueryCodec, tableColumns } from '@mechane-ai/elements/collections';
+
+const statusOptions = [
+  { value: '', label: 'All statuses' },
+  { value: 'active', label: 'Active' },
+  { value: 'paused', label: 'Paused' },
+] as const;
+
+const columns = [
+  tableColumns.primary({ id: 'name', label: 'Project', canSort: true, text: (p: Project) => p.name }),
+  tableColumns.status({ id: 'status', label: 'Status', value: (p: Project) => p.status, tone: (p: Project) => p.tone }),
+];
+
+export const projectsQueryCodec = createQueryCodec({
+  filters: [{ id: 'status', defaultValue: '', options: statusOptions }],
+  columns,
+  pageSize: 25,
+});
+```
 
 To leave out only search or only filters on a collection, replace that capability with `{ reason: '…' }`. For a paged
 source, apply search, filters and sort to the whole result before the server takes a page, with a unique key as the last
-sort field.
+sort field. Pass `resourceKey` when the collection switches parent scopes so stale rows from a previous scope flush immediately.
 
 ## Static breakdowns: `DataTable`
 
@@ -93,17 +119,10 @@ Non-virtualized tables use intrinsic `tableLayout: 'auto'` with shrink-to-fit co
 primary visible columns at `<= 7` (`mechane/max-table-columns`, `table-too-many-columns`) and mark overflow columns
 `isSecondary: true`.
 
-For custom sortable columns, define `DataTableColumn<Row>` entries with a semantic `role` (`primary`, `text`, `status`,
-`number`, `timestamp`, or `actions`) and check the array with `satisfies`:
-
-```tsx
-const columns = [
-  { id: 'name', label: 'Name', role: 'primary', canSort: true, cell: (item: Item) => item.name },
-] satisfies ReadonlyArray<DataTableColumn<Item>>;
-```
-
-An explicit type annotation widens the columns and requires controlled sort props. A column with `canSort: true` needs
-`sort` and `onSortChange`, and the app sorts the rows.
+For `mode: 'local'`, any `tableColumns.*` column with `canSort: true` sorts automatically through `sortTableRows`
+(numeric order for numbers/percentages/ratios/durations/currencies/timestamps, `localeCompare` for strings, and
+`null`/`undefined`/`NaN` always sorted last in both ascending and descending directions). For `mode: 'atomic'`, pass
+`sortableColumns: codec.sortableColumns` and sort on the server using `query.sort`.
 
 - Rows are 48px and text truncates. Set `rowSizing="content"` for records that need several lines.
 - Use `DataTableText` for a primary string with an optional second line.
@@ -119,9 +138,12 @@ An explicit type annotation widens the columns and requires controlled sort prop
   Genuinely static reference or breakdown tables must opt out explicitly with `rowAction={{ mode: 'static', reason }}`.
   Do not open a right-edge slide-out drawer or pop-out inspector panel over a `CollectionPage`. Other cell controls keep
   their own actions. `activeRowId` marks the active record without changing selection.
-- Selection needs `selectedIds`, `onSelectionChange` and a label for each row's checkbox. Pass `selectionActions` to
-  swap header actions automatically when one or more rows are selected. Shift and a click select a range, and the header
-  checkbox selects every supplied row.
+- **Scoped bulk selection with immutable snapshots.** Selection needs `selectedIds`, `onSelectionChange` and a label for
+  each row's checkbox. Pass `selectionActions` (`CollectionBulkAction` items with `consequence: 'destructive'` requiring
+  `confirm`) to render the scoped bulk selection bar (`"Select this page"`, `"Clear selection"`, and `MutationButton`
+  actions). When a bulk mutation stages or opens its confirmation dialog, `CollectionPage` captures an immutable
+  `SelectionSnapshot` via `createSelectionSnapshot` so live row or selection mutations cannot alter the IDs passed to
+  `onRun`. Shift and a click select a range, and the header checkbox selects every supplied row.
 - Pass `pagination` on `CollectionPage`, `CollectionSection`, or `DataTable` with the position text and explicit
   previous and next availability. Never infer another page from the row count.
 - `window` limits the mounted rows of a long page. It does not fetch. Use `endContent` (or `onEndReached`) for loading
@@ -193,8 +215,9 @@ Full-page `RecordPage.View` drill-down is the default destination for every coll
 right-edge slide-out drawers or pop-out side panels to a `CollectionPage`, and keep full collection lists on their own
 route separate from KPI/chart dashboards. Reserve `WorkbenchPage` / `Workbench` (with its `inspector` slot) strictly for
 specialized simultaneous-context tasks (such as inspecting a span while scrubbing a trace timeline); legacy
-`UnsafeInspector` lives only in `@mechane-ai/elements/unsafe`. `Details` renders labeled fields (with
-`DetailsPlaceholder` while pending and optional collapsed `rawPayload` JSON disclosure via `rawPayload={record}`).
-`Metric` and `MetricGrid` summarize a record or a period; always pass `isLoading` while pending to reserve their height
-without flashing `0` or `"None"`. `Timestamp` takes an ISO datetime and a label the app formatted with an explicit
-locale and time zone.
+`UnsafeInspector` lives only in `@mechane-ai/elements/unsafe`. `Details` renders labeled fields built with typed `detailItems.*` builders (`text`, `status`, `identifier`, `copyId`,
+`percent`, `ratio`, `duration`, `currency`, `timestamp`, `link`—sharing the exact same formatters and unit-scale
+guards as `tableColumns.*`), with `DetailsPlaceholder` while pending and optional collapsed `rawPayload` JSON disclosure
+via `rawPayload={record}`. `Metric` and `MetricGrid` summarize a record or a period; always pass `isLoading` while
+pending to reserve their height without flashing `0` or `"None"`. `Timestamp` takes an ISO datetime and a label the app
+formatted with an explicit locale and time zone.

@@ -6,12 +6,18 @@ import { isCurrentPageClick } from '../../foundations/src/current-page-click.ts'
 
 type LinkOptions = { readonly destination: string | undefined; readonly current: ComponentProps<'a'>['aria-current'] };
 
-export type RouteLinkProps = ComponentProps<'a'> & {
+export type StyledRouteLinkProps = ComponentProps<'a'> & {
   /**
    * Client-side navigation handler. Automatically ignores modified/non-primary clicks (meta, ctrl, shift, alt, non-left
    * button, `download`, external `target`), calls `event.preventDefault()`, and invokes `onNavigate()`.
    */
   readonly onNavigate?: (() => void) | undefined;
+};
+
+export type RouteLinkProps = Omit<StyledRouteLinkProps, 'style' | 'className'> & {
+  readonly style?: never;
+  readonly className?: never;
+  readonly render?: never;
 };
 
 function linkState({ destination, current }: LinkOptions) {
@@ -35,8 +41,8 @@ const link = definePrimitive({
 /** The anchor behind every elements link. An agent reads its destination and whether it is current, and follows it. */
 export const Link: ComponentType<Omit<PartProps<'a'>, 'id'> & LinkOptions> = createParts(link, { root: 'a' }).Root;
 
-/** A native anchor for an application's routes. Without a destination it stays a plain anchor. */
-export function RouteLink({ onNavigate, onClick, ...props }: RouteLinkProps): ReactNode {
+/** Internal styled anchor used by elements packages that compose StyleX props on top of `RouteLink`. */
+export function StyledRouteLink({ onNavigate, onClick, ...props }: StyledRouteLinkProps): ReactNode {
   const handleClick =
     onNavigate === undefined
       ? onClick
@@ -62,4 +68,9 @@ export function RouteLink({ onNavigate, onClick, ...props }: RouteLinkProps): Re
       render={<a {...props} {...(handleClick !== undefined && { onClick: handleClick })} />}
     />
   );
+}
+
+/** A native anchor for an application's routes. Without a destination it stays a plain anchor. */
+export function RouteLink(props: RouteLinkProps): ReactNode {
+  return <StyledRouteLink {...props} />;
 }

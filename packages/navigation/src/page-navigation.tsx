@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { Children, useRef } from 'react';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
-import { RouteLink } from '../../core/src/index.ts';
+import { StyledRouteLink } from '../../core/src/route-link.tsx';
 import { headerStyles } from '../../foundations/src/header-styles.ts';
 import { colors, spacing } from '../../foundations/src/tokens.stylex.ts';
 import { isCurrentPageClick } from './current-page-click.ts';
@@ -194,7 +194,7 @@ export function PageNavigation<ItemId extends string>({
     <div data-mechane-tab-bar="top" {...stylex.props(styles.row)}>
       <nav aria-label={label} {...stylex.props(tabStyles.list, styles.navigation)}>
         {items.map((item) => (
-          <RouteLink
+          <StyledRouteLink
             key={item.id}
             href={item.href}
             aria-current={item.id === selectedId ? 'page' : undefined}
@@ -209,7 +209,7 @@ export function PageNavigation<ItemId extends string>({
             }}
           >
             {item.label}
-          </RouteLink>
+          </StyledRouteLink>
         ))}
       </nav>
       {hasActions ? (

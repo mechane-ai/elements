@@ -15,7 +15,7 @@ import {
 import { mergeStyles } from '../../foundations/src/style-composition.ts';
 import type { PlacementStyle } from '../../foundations/src/style-composition.ts';
 import { colors, controls, typography } from '../../foundations/src/tokens.stylex.ts';
-import { Link, RouteLink } from './route-link.tsx';
+import { Link, StyledRouteLink } from './route-link.tsx';
 import type { RouteLinkProps } from './route-link.tsx';
 
 const styles = stylex.create({
@@ -146,6 +146,8 @@ type ButtonVariant = 'solid' | 'outline' | 'ghost';
 type ButtonTone = 'neutral' | 'danger';
 type PendingProps = { readonly isPending?: boolean; readonly pendingLabel?: string | undefined };
 
+type ForbiddenControlOverrides = { readonly style?: never; readonly className?: never; readonly render?: never };
+
 type SdkButtonProps = ComponentProps<typeof SdkButton>;
 
 type SharedButtonProps = Omit<SdkButtonProps, 'children' | 'onClick'> &
@@ -158,11 +160,13 @@ type SharedButtonProps = Omit<SdkButtonProps, 'children' | 'onClick'> &
     readonly 'xstyle'?: PlacementStyle;
   };
 
-type ButtonProps = SharedButtonProps & { readonly variant?: ButtonVariant };
+type InternalButtonProps = SharedButtonProps & { readonly variant?: ButtonVariant };
 
-type ActionButtonProps = ButtonProps & { readonly isIconOnly?: boolean };
+export type ButtonProps = Omit<InternalButtonProps, 'style' | 'className' | 'render'> & ForbiddenControlOverrides;
 
-type IconButtonProps = Omit<ButtonProps, 'aria-label' | 'pendingLabel'> & { readonly 'aria-label': string };
+type ActionButtonProps = InternalButtonProps & { readonly isIconOnly?: boolean };
+
+export type IconButtonProps = Omit<ButtonProps, 'aria-label' | 'pendingLabel'> & { readonly 'aria-label': string };
 
 type IconLinkProps = Omit<PartProps<'a'>, 'aria-label' | 'children'> & {
   readonly 'aria-label': string;
@@ -231,7 +235,7 @@ function ButtonLabels({ id, density, children, isPending = false, pendingLabel }
   );
 }
 
-function ActionButton({
+export function ActionButton({
   variant = 'outline',
   tone = 'neutral',
   density = 'standard',
@@ -281,12 +285,12 @@ function ActionButton({
 }
 
 export function Button(props: ButtonProps): ReactNode {
-  return <ActionButton {...props} />;
+  return <ActionButton {...(props as InternalButtonProps)} />;
 }
 
 export function IconButton({ children, ...props }: IconButtonProps): ReactNode {
   return (
-    <ActionButton {...props} isIconOnly>
+    <ActionButton {...(props as InternalButtonProps)} isIconOnly>
       <span aria-hidden {...stylex.props(styles.icon)}>
         {children}
       </span>
@@ -332,7 +336,7 @@ export function TextButton({
 }
 
 export function TextLink({ xstyle, ...props }: TextLinkProps): ReactNode {
-  return <RouteLink {...mergeProps(stylex.props(styles.link, xstyle), props)} />;
+  return <StyledRouteLink {...mergeProps(stylex.props(styles.link, xstyle), props)} />;
 }
 
 export function IconLink({ children, density = 'standard', xstyle, render, ref, ...props }: IconLinkProps): ReactNode {

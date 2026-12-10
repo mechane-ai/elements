@@ -2,7 +2,8 @@ import * as stylex from '@stylexjs/stylex';
 import { mergeProps } from '@ui-sdk/react/primitive';
 import { ChevronRight } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
-import { RouteLink } from '../../core/src/index.ts';
+import { StyledRouteLink } from '../../core/src/route-link.tsx';
+import type { RouteLinkProps } from '../../core/src/route-link.tsx';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import { colors, controls, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 
@@ -69,7 +70,7 @@ const styles = stylex.create({
 type BreadcrumbRootProps = Omit<ComponentProps<'nav'>, 'aria-label'> & { readonly 'aria-label': string };
 type BreadcrumbListProps = ComponentProps<'ol'>;
 type BreadcrumbItemProps = ComponentProps<'li'>;
-type BreadcrumbLinkProps = ComponentProps<typeof RouteLink>;
+export type BreadcrumbLinkProps = RouteLinkProps;
 type BreadcrumbCurrentProps = ComponentProps<'span'>;
 type KbdProps = Omit<ComponentProps<'kbd'>, 'children'> & { readonly children: string };
 
@@ -86,7 +87,7 @@ function BreadcrumbItem(props: BreadcrumbItemProps): ReactNode {
 }
 
 function BreadcrumbLink(props: BreadcrumbLinkProps): ReactNode {
-  return <RouteLink {...mergeProps(stylex.props(styles.link), props)} />;
+  return <StyledRouteLink {...mergeProps(stylex.props(styles.link), props)} />;
 }
 
 function BreadcrumbCurrent(props: BreadcrumbCurrentProps): ReactNode {

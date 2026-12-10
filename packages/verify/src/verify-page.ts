@@ -31,7 +31,9 @@ export type VerifyViolationCode =
   | 'nested-page-archetype'
   | 'panel-wrapping-data-surface'
   | 'too-many-toolbar-actions'
-  | 'navigation-flash';
+  | 'navigation-flash'
+  | 'empty-route-render'
+  | 'inert-tab';
 
 export type VerifyViolation = {
   readonly code: VerifyViolationCode;
@@ -107,7 +109,11 @@ const REFRESH_MODIFIER_WORDS: ReadonlyArray<string> = ['force', 'manual', 'hard'
 const FORBIDDEN_TABLE_BLEEDS: ReadonlyArray<string> = ['inset', 'reading'];
 
 const NAVIGATION_FLASH_SELECTOR =
-  '[aria-busy="true"], [data-mechane-placeholder], [data-mechane-skeleton], [data-skeleton]';
+  '[data-mechane-read-state="cold"], [aria-busy="true"], [data-mechane-placeholder], [data-mechane-skeleton], [data-skeleton]';
+const REAL_CONTENT_SURFACE_SELECTOR =
+  'table, [data-mechane-table], [data-mechane-details], [data-mechane-surface], [data-mechane-chart], [data-mechane-block], svg, canvas, img';
+const PLACEHOLDER_INDICATOR_SELECTOR = '[data-mechane-placeholder], [data-mechane-skeleton], [data-skeleton]';
+const HIDDEN_OR_SR_SELECTOR = '[hidden], [aria-hidden="true"], [data-mechane-sr-only]';
 
 function buildBrowserCheckArgs(
   options: VerifyOptions | undefined,
@@ -928,31 +934,115 @@ export async function verifyMechanePage(page: VerifyPageLike, options?: VerifyOp
   return { isPassed: violations.length === 0, violations };
 }
 
+function hasRenderedRealContent(node: Element): boolean {
+  const hasVisiblePlaceholder = Array.from(node.querySelectorAll(PLACEHOLDER_INDICATOR_SELECTOR)).some(
+    (child) => child.closest('[hidden], [aria-hidden="true"]') === null,
+  );
+
+  if (hasVisiblePlaceholder) {
+    return false;
+  }
+
+  const hasVisibleSurface = Array.from(node.querySelectorAll(REAL_CONTENT_SURFACE_SELECTOR)).some(
+    (child) => child.closest('[hidden], [aria-hidden="true"]') === null,
+  );
+
+  if (hasVisibleSurface) {
+    return true;
+  }
+
+  const rawText = (node.textContent ?? '').trim();
+
+  if (rawText.length === 0) {
+    return false;
+  }
+
+  const outermostHiddenNodes = Array.from(node.querySelectorAll(HIDDEN_OR_SR_SELECTOR)).filter((el) => {
+    let parent = el.parentElement;
+
+    while (parent !== null && parent !== node) {
+      if (parent.matches(HIDDEN_OR_SR_SELECTOR)) {
+        return false;
+      }
+
+      parent = parent.parentElement;
+    }
+
+    return true;
+  });
+
+  const hiddenChars = outermostHiddenNodes.reduce((sum, el) => sum + (el.textContent ?? '').trim().length, 0);
+
+  return rawText.length > hiddenChars;
+}
+
 /**
- * Inspects a rendered container after navigating back to a previously loaded route to verify zero loading flash
- * (`[aria-busy="true"]`, `[data-mechane-placeholder]`, or skeleton placeholders).
+ * Inspects a rendered container after navigating back to a previously loaded route to verify zero cold loading flash
+ * (`[data-mechane-read-state="cold"]`, `[data-mechane-placeholder]`, skeleton placeholders, or empty `[aria-busy="true"]`
+ * regions without retained/ready content).
  */
 export function verifyNavigationNoFlash(root?: ParentNode): VerifyReport {
   const container: ParentNode = root ?? globalThis.document;
 
-  const flashNodes = Array.from(container.querySelectorAll<HTMLElement>(NAVIGATION_FLASH_SELECTOR)).filter(
+  const flashCandidates = Array.from(container.querySelectorAll<HTMLElement>(NAVIGATION_FLASH_SELECTOR)).filter(
     (node) => node.closest('[hidden], [aria-hidden="true"]') === null,
   );
 
-  const violations: ReadonlyArray<VerifyViolation> = flashNodes.map((node) => {
-    const indicator =
-      node.getAttribute('aria-busy') === 'true'
-        ? '[aria-busy="true"]'
-        : Object.hasOwn(node.dataset, 'mechanePlaceholder')
-          ? '[data-mechane-placeholder]'
-          : 'skeleton';
+  const violations: VerifyViolation[] = [];
 
-    return {
-      code: 'navigation-flash',
-      message: `Navigation revisit flashed loading indicator ${indicator}. Keep cached route data warm in TanStack DB / Query so revisits render immediately.`,
-      selector: NAVIGATION_FLASH_SELECTOR,
-    };
-  });
+  for (const node of flashCandidates) {
+    const ownReadState = node.getAttribute('data-mechane-read-state');
+
+    if (ownReadState === 'cold') {
+      violations.push({
+        code: 'navigation-flash',
+        message:
+          'Navigation revisit flashed cold read state [data-mechane-read-state="cold"]. Keep cached route data warm in TanStack DB / Query so revisits render retained or ready content immediately.',
+        selector: '[data-mechane-read-state="cold"]',
+      });
+      continue;
+    }
+
+    const isPlaceholder =
+      Object.hasOwn(node.dataset, 'mechanePlaceholder') ||
+      Object.hasOwn(node.dataset, 'mechaneSkeleton') ||
+      Object.hasOwn(node.dataset, 'skeleton');
+
+    if (isPlaceholder) {
+      const indicator = Object.hasOwn(node.dataset, 'mechanePlaceholder') ? '[data-mechane-placeholder]' : 'skeleton';
+
+      violations.push({
+        code: 'navigation-flash',
+        message: `Navigation revisit flashed loading indicator ${indicator}. Keep cached route data warm in TanStack DB / Query so revisits render immediately.`,
+        selector: NAVIGATION_FLASH_SELECTOR,
+      });
+      continue;
+    }
+
+    if (node.getAttribute('aria-busy') === 'true') {
+      const readStateHost = node.closest('[data-mechane-read-state]');
+      const hostReadState = readStateHost?.getAttribute('data-mechane-read-state');
+
+      if (hostReadState === 'retained' || hostReadState === 'ready') {
+        continue;
+      }
+
+      if (hostReadState === 'cold' && readStateHost !== node) {
+        continue;
+      }
+
+      if (hasRenderedRealContent(node)) {
+        continue;
+      }
+
+      violations.push({
+        code: 'navigation-flash',
+        message:
+          'Navigation revisit flashed loading indicator [aria-busy="true"] without retained/ready content. Keep cached route data warm in TanStack DB / Query so revisits render immediately.',
+        selector: NAVIGATION_FLASH_SELECTOR,
+      });
+    }
+  }
 
   return { isPassed: violations.length === 0, violations };
 }

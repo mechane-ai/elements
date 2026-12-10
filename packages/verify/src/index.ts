@@ -1,3 +1,12 @@
+export { verifyDraftRetention, verifyMutationLock } from './verify-interactions.ts';
+export type {
+  DeferredMutationLike,
+  DraftInputLike,
+  MutationTriggerLike,
+  VerifyDraftRetentionOptions,
+  VerifyDraftRetentionResult,
+  VerifyMutationLockResult,
+} from './verify-interactions.ts';
 export {
   assertNoNavigationFlash,
   formatVerifyReport,
@@ -19,6 +28,8 @@ export type {
   VerifyMechaneRoutesOptions,
   VerifyRouteDescriptor,
   VerifyRouteResult,
+  VerifyRouteSession,
+  VerifyRoutesCoverage,
   VerifyRoutesReport,
   VerifyRouteTabResult,
 } from './verify-routes.ts';

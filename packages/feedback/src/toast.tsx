@@ -11,6 +11,7 @@ import { CircleCheck, CircleX, Info, LoaderCircle, TriangleAlert, X } from 'luci
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { conditions, layers } from '../../foundations/src/constants.stylex.ts';
+import { useDefaultToasterOwnership, useIsToasterMounted } from '../../foundations/src/toaster-context.tsx';
 import { colors, controls, motion, radii, shadows, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { notificationQueues } from './notifications.ts';
 
@@ -200,9 +201,23 @@ export function Toaster({
   closeButtonAriaLabel = 'Dismiss notification',
   containerAriaLabel = 'Notifications',
 }: ToasterProps): ReactNode {
+  const isDefaultToaster = id === undefined;
+  const isMountedInAncestor = useIsToasterMounted();
+  const ownsDefaultSlot = useDefaultToasterOwnership(isDefaultToaster && !isMountedInAncestor);
+  const shouldRender = !isDefaultToaster || (!isMountedInAncestor && ownsDefaultSlot);
   const queue = notificationQueues.queueFor(id);
 
-  useEffect(() => notificationQueues.bind(id, queue), [id, queue]);
+  useEffect(() => {
+    if (!shouldRender) {
+      return undefined;
+    }
+
+    return notificationQueues.bind(id, queue);
+  }, [id, queue, shouldRender]);
+
+  if (!shouldRender) {
+    return null;
+  }
 
   return (
     <ToastRegion

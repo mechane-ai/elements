@@ -34,7 +34,17 @@ const MODULES = [
   },
   {
     name: 'unsafe',
-    dependencies: ['foundations', 'core', 'forms', 'overlays', 'feedback', 'navigation', 'layout', 'collections'],
+    dependencies: [
+      'foundations',
+      'core',
+      'forms',
+      'overlays',
+      'feedback',
+      'navigation',
+      'layout',
+      'collections',
+      'charts',
+    ],
   },
   { name: 'verify', dependencies: [] },
 ];

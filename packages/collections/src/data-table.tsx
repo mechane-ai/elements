@@ -1,15 +1,17 @@
 import * as stylex from '@stylexjs/stylex';
+import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
 import { CollectionToolbar } from './collection-controls.tsx';
 import type { CollectionFilter } from './collection-filters.tsx';
 import { frameStyles } from './data-table-layout.tsx';
-import type { DataTableColumnLayout } from './data-table-layout.tsx';
+import type { DataTableColumn, DataTableColumnLayout } from './data-table-layout.tsx';
 import { TableRows } from './data-table-rows.tsx';
-import type { RowInteraction, TableRowsProps } from './data-table-rows.tsx';
+import type { OptionalSelection, RowInteraction, TableRowsProps } from './data-table-rows.tsx';
 import { tableStyles as styles } from './data-table-styles.ts';
 import type { CollectionSearch } from './query-controls.tsx';
 import {
+  atomicTableControls,
   checkTableQueryException,
   controlledTableControls,
   TableQueryFrame,
@@ -17,6 +19,9 @@ import {
   useLocalTableQuery,
 } from './table-query.tsx';
 import type { LocalTableQuery, TableQuery, TableQueryException } from './table-query.tsx';
+import type { DataTableSortDetails } from './table-results.tsx';
+import { sortTableRows } from './table-sort.ts';
+import type { DataTableSort } from './table-sort.ts';
 import { useCollectionControls } from './use-collection-controls.tsx';
 import type { CollectionControlsProps } from './use-collection-controls.tsx';
 
@@ -64,12 +69,35 @@ export function DataTablePlaceholder({
  * Props for a static breakdown `DataTable` (no search or filter controls). For searchable or filterable collections,
  * use `CollectionPage` or `CollectionSection` so query controls attach to the title header.
  */
-export type DataTableProps<Row> = TableRowsProps<Row> & {
-  readonly query: StaticTableQuery;
-  readonly rowAction: RowInteraction<Row>;
-  /** Opt-in to render a visible caption bar above headers (default: false; caption stays screen-reader accessible). */
-  readonly showCaption?: boolean | undefined;
-};
+export type DataTableProps<Row> = OptionalSelection<Row> &
+  Pick<
+    TableRowsProps<Row>,
+    | 'rows'
+    | 'getRowId'
+    | 'caption'
+    | 'empty'
+    | 'filteredEmpty'
+    | 'activeRowId'
+    | 'focusRowId'
+    | 'onRowHighlightChange'
+    | 'hideCaption'
+    | 'hideHeaders'
+    | 'rowSizing'
+    | 'window'
+    | 'endContent'
+    | 'onEndReached'
+    | 'footer'
+    | 'pagination'
+    | 'resultStatus'
+  > & {
+    readonly columns: ReadonlyArray<DataTableColumn<Row>>;
+    readonly sort?: DataTableSort | undefined;
+    readonly onSortChange?: ((sort: DataTableSort | undefined, details: DataTableSortDetails) => void) | undefined;
+    readonly query: StaticTableQuery;
+    readonly rowAction: RowInteraction<Row>;
+    /** Opt-in to render a visible caption bar above headers (default: false; caption stays screen-reader accessible). */
+    readonly showCaption?: boolean | undefined;
+  };
 
 /**
  * Full-width static breakdown table for small finite lists without search or filters. Searchable/filterable lists must
@@ -79,17 +107,42 @@ export function DataTable<Row extends object>({
   query,
   showCaption = false,
   hideCaption,
+  columns,
+  rows,
+  sort,
+  onSortChange,
   ...table
 }: DataTableProps<Row>): ReactNode {
   checkTableQueryException(query);
 
+  const [localSort, setLocalSort] = useState<DataTableSort | undefined>(sort);
+  const hasSortableColumn = columns.some((column) => column.canSort === true);
+  const isLocalSort = onSortChange === undefined && hasSortableColumn;
+  const activeSort = isLocalSort ? localSort : sort;
+  const resolvedRows = useMemo(
+    () => (isLocalSort ? sortTableRows(rows, columns, activeSort) : rows),
+    [isLocalSort, rows, columns, activeSort],
+  );
+
   const sizing = typeof table.window?.height === 'string' ? table.window.height : 'content';
   const resolvedHideCaption = showCaption ? false : (hideCaption ?? true);
+  const sortBinding =
+    onSortChange !== undefined
+      ? { columns, sort, onSortChange }
+      : isLocalSort
+        ? {
+            columns,
+            sort: localSort,
+            onSortChange: (nextSort: DataTableSort | undefined) => {
+              setLocalSort(nextSort);
+            },
+          }
+        : { columns: columns as ReadonlyArray<DataTableColumn<Row> & { readonly canSort?: false }> };
 
   return (
     <div data-mechane-surface="table" {...stylex.props(frameStyles[sizing])}>
       <TableQueryFrame>
-        <TableRows {...table} hideCaption={resolvedHideCaption} />
+        <TableRows {...table} {...sortBinding} rows={resolvedRows} hideCaption={resolvedHideCaption} />
       </TableQueryFrame>
     </div>
   );
@@ -118,6 +171,25 @@ export function QueriedDataTable<Row extends object>({ query, ...table }: Querie
           {...controlledTableControls(query)}
         />
       );
+    case 'atomic': {
+      const controls = atomicTableControls(query);
+
+      return (
+        <QueriedTable
+          table={{
+            ...table,
+            sort: table.sort ?? controls.sort,
+            onSortChange: table.onSortChange ?? controls.onSortChange,
+            filteredEmpty: table.filteredEmpty ?? table.empty,
+          }}
+          search={controls.search}
+          filters={controls.filters}
+          {...(controls.chips !== undefined && { chips: controls.chips })}
+          onClearAll={controls.onClearAll}
+          isFiltered={controls.isFiltered}
+        />
+      );
+    }
     case 'frame':
       return <FrameTable table={table} />;
     case 'static':
@@ -148,9 +220,21 @@ function LocalTable<Row extends object>({
   query: LocalTableQuery<Row>;
   table: TableRowsProps<Row>;
 }): ReactNode {
-  const { rows, search, filters, isFiltered } = useLocalTableQuery(table.rows, query);
+  const { rows, search, filters, isFiltered, sort, onSortChange, onClearAll } = useLocalTableQuery(table.rows, query, {
+    columns: table.columns,
+    sort: table.sort,
+    onSortChange: table.onSortChange,
+  });
 
-  return <QueriedTable table={{ ...table, rows }} search={search} filters={filters} isFiltered={isFiltered} />;
+  return (
+    <QueriedTable
+      table={{ ...table, rows, sort, onSortChange }}
+      search={search}
+      filters={filters}
+      onClearAll={onClearAll}
+      isFiltered={isFiltered}
+    />
+  );
 }
 
 function QueriedTable<Row extends object>({
@@ -158,18 +242,21 @@ function QueriedTable<Row extends object>({
   search,
   filters,
   chips,
+  onClearAll,
   isFiltered,
 }: {
   table: TableRowsProps<Row>;
   search: CollectionSearch | undefined;
   filters: ReadonlyArray<CollectionFilter>;
   chips?: CollectionControlsProps['chips'];
+  onClearAll?: (() => void) | undefined;
   isFiltered: boolean;
 }): ReactNode {
   const queryControls = useCollectionControls({
     ...(search !== undefined && { search }),
     filters,
     ...(chips !== undefined && { chips }),
+    ...(onClearAll !== undefined && { onClearAll }),
     isReady: true,
     label: table.caption,
   });

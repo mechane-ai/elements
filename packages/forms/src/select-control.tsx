@@ -42,6 +42,9 @@ export type SelectControlProps<Value extends string> = SelectControlValueProps<V
     readonly items: ReadonlyArray<SelectOption<Value>>;
     readonly placeholder?: string;
     readonly align?: 'start' | 'end';
+    readonly style?: never;
+    readonly className?: never;
+    readonly render?: never;
   };
 
 export function SelectControl<Value extends string>({

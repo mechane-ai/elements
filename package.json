@@ -1,6 +1,6 @@
 {
   "name": "@mechane-ai/elements",
-  "version": "0.120.0",
+  "version": "0.130.0",
   "description": "mechane elements — React components for applications, AI interfaces, and analytical graphics",
   "license": "Apache-2.0",
   "repository": {
@@ -81,6 +81,7 @@
     "./styles.css": "./packages/foundations/src/styles.css",
     "./catalog.json": "./dist/catalog.json",
     "./unsafe": "./packages/unsafe/src/index.ts",
+    "./unsafe/plot": "./packages/unsafe/src/plot.ts",
     "./verify": "./packages/verify/src/index.ts"
   },
   "publishConfig": {
@@ -105,8 +106,8 @@
     "@pierre/highlights": "0.4.0",
     "@stylexjs/stylex": "0.19.1",
     "@tanstack/react-table": "9.3.1",
-    "@ui-sdk/core": "0.1.0-beta.13",
-    "@ui-sdk/react": "0.1.0-beta.13",
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.24",
     "lucide-react": "1.66.0",
     "oxc-parser": "0.156.0",
     "streamdown": "2.7.1",

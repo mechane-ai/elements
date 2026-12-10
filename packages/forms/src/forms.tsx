@@ -35,19 +35,30 @@ type FieldErrorProps = ComponentProps<typeof SdkFieldError>;
 /** The new text, then the SDK's change details: the reason, the event and who caused it. */
 type TextValueChange = NonNullable<ComponentProps<typeof SdkInput>['onValueChange']>;
 
+type ForbiddenControlOverrides = { readonly style?: never; readonly className?: never; readonly render?: never };
+
 type TextControlProps<Tag extends 'input' | 'textarea'> = Omit<
   ComponentProps<Tag>,
-  'value' | 'defaultValue' | 'onChange' | 'readOnly' | 'size' | 'onSelect' | 'onSubmit'
+  | 'value'
+  | 'defaultValue'
+  | 'onChange'
+  | 'readOnly'
+  | 'size'
+  | 'onSelect'
+  | 'onSubmit'
+  | 'style'
+  | 'className'
+  | 'render'
 > &
   TextValueProperties<string | number, NonNullable<ComponentProps<Tag>['onChange']>, TextValueChange> & {
     /** Keep credentials and other private text out of the UI SDK runtime. Password inputs always use this mode. */
     readonly isSensitive?: boolean;
     readonly xstyle?: PlacementStyle;
-  };
+  } & ForbiddenControlOverrides;
 
 export type InputProps = TextControlProps<'input'> & { readonly density?: ControlDensity };
 
-type TextareaProps = TextControlProps<'textarea'> & {
+export type TextareaProps = TextControlProps<'textarea'> & {
   readonly isCompact?: boolean;
   readonly shouldGrow?: boolean;
   readonly appearance?: TextareaAppearance;
@@ -109,8 +120,6 @@ export function TextInput({
   density = 'standard',
   isEmbedded = false,
   isSensitive = false,
-  className,
-  style,
   xstyle,
   value,
   defaultValue,
@@ -119,8 +128,6 @@ export function TextInput({
   ...props
 }: InputProps & { readonly isEmbedded?: boolean }): ReactNode {
   const styled = mergeStyles({
-    className,
-    style,
     styles: stylex.props(
       controlStyles.base,
       controlStyles.field,
@@ -166,8 +173,6 @@ export function Textarea({
   shouldGrow = false,
   appearance = 'field',
   isSensitive = false,
-  className,
-  style,
   xstyle,
   value,
   defaultValue,
@@ -176,8 +181,6 @@ export function Textarea({
   ...props
 }: TextareaProps): ReactNode {
   const styled = mergeStyles({
-    className,
-    style,
     styles: stylex.props(
       controlStyles.base,
       controlStyles.field,

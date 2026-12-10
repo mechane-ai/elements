@@ -3,7 +3,7 @@ import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import { colors, controls, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
-import { RouteLink } from './route-link.tsx';
+import { StyledRouteLink } from './route-link.tsx';
 
 const styles = stylex.create({
   card: {
@@ -64,7 +64,7 @@ export type LinkCardProps = {
  */
 export function LinkCard({ title, description, href, icon, isExternal = false, onNavigate }: LinkCardProps): ReactNode {
   return (
-    <RouteLink
+    <StyledRouteLink
       href={href}
       {...(isExternal && { target: '_blank', rel: 'noreferrer' })}
       onClick={(event) => {
@@ -99,6 +99,6 @@ export function LinkCard({ title, description, href, icon, isExternal = false, o
         </span>
       </span>
       {isExternal && <ArrowUpRight size={15} aria-hidden {...stylex.props(styles.externalIcon)} />}
-    </RouteLink>
+    </StyledRouteLink>
   );
 }

@@ -186,8 +186,11 @@ export function ConfirmDialog({
   return (
     <AlertDialog.Root
       open={isOpen}
-      onOpenChange={(nextOpen) => {
+      dismissible={!isBusy}
+      onOpenChange={(nextOpen, details) => {
         if (!nextOpen && isBusy) {
+          details.cancel();
+
           return;
         }
 

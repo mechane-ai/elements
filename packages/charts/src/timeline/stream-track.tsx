@@ -3,7 +3,8 @@ import { bindHold } from '@ui-sdk/core';
 import type { HoldInput } from '@ui-sdk/core';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import { Button, RouteLink } from '../../../core/src/index.ts';
+import { Button } from '../../../core/src/index.ts';
+import { StyledRouteLink } from '../../../core/src/route-link.tsx';
 import { chartToneColors, chartToneOutlines } from '../../../foundations/src/chart-tones.ts';
 import { Popover, Tooltip } from '../../../overlays/src/index.ts';
 import type { NumericDomain } from '../plot/scale.ts';
@@ -77,7 +78,7 @@ function StreamSource({ mark, children, label, index, isFirst, left, width, foll
     <Tooltip.Root open={isOpen} onOpenChange={setOpen}>
       <Tooltip.Trigger
         render={
-          <RouteLink
+          <StyledRouteLink
             {...stylex.props(styles.hit(left, width), styles.focus)}
             ref={hold}
             data-hit={index}
@@ -87,7 +88,7 @@ function StreamSource({ mark, children, label, index, isFirst, left, width, foll
             onClick={(event) => follow(event, mark, index)}
           >
             {children}
-          </RouteLink>
+          </StyledRouteLink>
         }
       />
       <Tooltip.Popup>{label}</Tooltip.Popup>
@@ -278,7 +279,7 @@ export function StreamTrack({
             <span aria-hidden="true">{nearest.timestamp > domain[1] ? '→' : '←'}</span>
           </button>
         ) : (
-          <RouteLink
+          <StyledRouteLink
             id={rowId}
             data-row-source=""
             href={rowHref}
@@ -286,7 +287,7 @@ export function StreamTrack({
             onClick={(event) => follow(event, { id: rowId, href: rowHref })}
           >
             {rowTitle}
-          </RouteLink>
+          </StyledRouteLink>
         ))}
       {groups.map(({ left: hitStartPx, right: hitEndPx, sources: members, caption, center }, index) => {
         const first = members[0];
@@ -355,7 +356,7 @@ export function StreamTrack({
               <ul {...stylex.props(styles.choices)}>
                 {members.map((mark) => (
                   <li key={mark.id}>
-                    <RouteLink
+                    <StyledRouteLink
                       {...stylex.props(styles.choice, styles.focus)}
                       ref={restoreIndex === index && restore?.id === mark.id ? focusRestoredChoice : undefined}
                       data-source={mark.id}
@@ -371,7 +372,7 @@ export function StreamTrack({
                     >
                       <span>{mark.label}</span>
                       <span {...stylex.props(styles.when)}>{when(mark)}</span>
-                    </RouteLink>
+                    </StyledRouteLink>
                   </li>
                 ))}
               </ul>

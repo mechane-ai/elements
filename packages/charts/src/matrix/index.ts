@@ -20,7 +20,7 @@ export type {
   MatrixCoordinate,
 } from './matrix-types.ts';
 export { matrixCellId } from './matrix-types.ts';
-export type { MatrixProps } from './matrix.tsx';
+export type { MatrixData, MatrixProps } from './matrix.tsx';
 export { Matrix } from './matrix.tsx';
 export type { HeatmapToken, TokenHeatmapProps } from './token-heatmap.tsx';
 export { TokenHeatmap, tokenHeatmapLimits } from './token-heatmap.tsx';
