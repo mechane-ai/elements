@@ -7,5 +7,14 @@ export type { HeatCellProps } from './heat-cell.tsx';
 export { HeatCell } from './heat-cell.tsx';
 export type { IntervalCellProps } from './interval-cell.tsx';
 export { IntervalCell } from './interval-cell.tsx';
+export type {
+  OutcomeStripCategoricalProps,
+  OutcomeStripCellProps,
+  OutcomeStripCounts,
+  OutcomeStripDistributionProps,
+  OutcomeStripItem,
+  OutcomeStripState,
+} from './outcome-strip-cell.tsx';
+export { OutcomeStripCell, outcomeStripLimits } from './outcome-strip-cell.tsx';
 export type { SparkCellProps } from './spark-cell.tsx';
 export { SparkCell, sparkCellLimits } from './spark-cell.tsx';

@@ -27,3 +27,12 @@ export type { ReadFailureKind, ReadState, ReadViewProps } from './read-view.tsx'
 export { ReadView, combineReadStates, mapReadState } from './read-view.tsx';
 export type { StagePipelineProps, StagePipelineStage, StagePipelineState } from './stage-pipeline.tsx';
 export { StagePipeline } from './stage-pipeline.tsx';
+export type {
+  RunProgressCohort,
+  RunProgressItem,
+  RunProgressItemState,
+  RunProgressMapProps,
+  RunProgressRegime,
+  RunProgressSummary,
+} from './run-progress-map.tsx';
+export { RunProgressMap, resolveRunProgressRegime, runProgressRegimeThresholds } from './run-progress-map.tsx';

@@ -10,6 +10,7 @@ import { BarCell } from './bar-cell.tsx';
 import { ChangeCell } from './change-cell.tsx';
 import { HeatCell } from './heat-cell.tsx';
 import { IntervalCell } from './interval-cell.tsx';
+import { OutcomeStripCell } from './outcome-strip-cell.tsx';
 import { SparkCell } from './spark-cell.tsx';
 
 const meta = {
@@ -179,6 +180,44 @@ export const Change: Story = {
       <ChangeCell value={0.031} positiveIs="neutral" locale="en-US" format={points} />
       <ChangeCell value={0} positiveIs="good" locale="en-US" format={points} />
       <ChangeCell value={null} positiveIs="good" locale="en-US" format={points} />
+    </Stack>
+  ),
+};
+
+export const OutcomeStrip: Story = {
+  render: () => (
+    <Stack title="Categorical pips, categorical summary, and multi-seed numeric distributions">
+      <OutcomeStripCell
+        kind="categorical"
+        items={[
+          { id: '1', state: 'positive', shortLabel: 'W', label: 'Seed 1 Win' },
+          { id: '2', state: 'negative', shortLabel: 'L', label: 'Seed 2 Loss' },
+          { id: '3', state: 'neutral', shortLabel: 'D', label: 'Seed 3 Draw' },
+          { id: '4', state: 'running', shortLabel: '●', label: 'Seed 4 Running' },
+          { id: '5', state: 'queued', shortLabel: '○', label: 'Seed 5 Queued' },
+        ]}
+      />
+      <OutcomeStripCell kind="categorical" counts={{ positive: 24, neutral: 4, negative: 12, errors: 1 }} />
+      <OutcomeStripCell
+        kind="distribution"
+        min={0.42}
+        median={0.71}
+        max={0.88}
+        count={6}
+        domain={[0, 1]}
+        locale="en-US"
+        format={percent}
+      />
+      <OutcomeStripCell
+        kind="distribution"
+        min={null}
+        median={null}
+        max={null}
+        count={0}
+        domain={[0, 1]}
+        locale="en-US"
+        format={percent}
+      />
     </Stack>
   ),
 };

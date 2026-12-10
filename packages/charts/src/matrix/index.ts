@@ -22,5 +22,20 @@ export type {
 export { matrixCellId } from './matrix-types.ts';
 export type { MatrixData, MatrixProps } from './matrix.tsx';
 export { Matrix } from './matrix.tsx';
+export type {
+  StatusMatrixCell,
+  StatusMatrixColumn,
+  StatusMatrixColumnGroup,
+  StatusMatrixCoordinate,
+  StatusMatrixHealth,
+  StatusMatrixLifecycle,
+  StatusMatrixOutcome,
+  StatusMatrixOutcomeTone,
+  StatusMatrixProps,
+  StatusMatrixResult,
+  StatusMatrixRow,
+  StatusMatrixSection,
+} from './status-matrix.tsx';
+export { StatusMatrix, resolveStatusMatrixNavigation } from './status-matrix.tsx';
 export type { HeatmapToken, TokenHeatmapProps } from './token-heatmap.tsx';
 export { TokenHeatmap, tokenHeatmapLimits } from './token-heatmap.tsx';
