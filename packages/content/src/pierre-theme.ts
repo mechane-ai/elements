@@ -2,7 +2,7 @@ import type { Theme } from '@pierre/highlights';
 import { colors, controls, spacing, syntaxColors, typography } from '../../foundations/src/tokens.stylex.ts';
 
 export const highlightTheme = {
-  name: 'Elements',
+  name: 'elements',
   appearance: 'light',
   cssVariables: {
     prefix: '--elements-syntax-',

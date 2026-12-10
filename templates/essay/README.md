@@ -43,7 +43,7 @@ over to `src/lesson.ts` unchanged.
 pnpm skills
 ```
 
-copies the Elements skills into `.claude/skills`. `explainerGuide` from `@mechane-ai/elements/lesson/spec` lists every
+copies the elements skills into `.claude/skills`. `explainerGuide` from `@mechane-ai/elements/lesson/spec` lists every
 teaching part with the question it answers. `AGENTS.md` tells an agent how to work on this essay.
 
 ## Math

@@ -1,11 +1,11 @@
 ---
 name: review-elements
-description: Review a page built with Mechane Elements before it ships. Use after building or changing UI with
+description: Review a page built with mechane elements before it ships. Use after building or changing UI with
   `@mechane-ai/elements`, or when asked to check keyboard access, loading states, narrow layouts, themes or agent
   access.
 ---
 
-# Review an Elements page
+# Review an elements page
 
 Run the page in a browser and use it. A passing type check says nothing about focus, loading or layout. Report what you
 checked, what failed and what you could not check. For an explorable essay built with the teaching layers, also follow
@@ -99,11 +99,11 @@ When the app enables the bridge from `/agent`, print `agent.snapshot()` on the p
 Run this pass on every page with a chart, a kit component or a figure spec. Look at the figure, then read its footnote
 and its readout.
 
-- **After a chart change, look at the wall first.** When you changed a chart in the Elements source, open `Charts/Wall`
-  in the Elements Storybook before the page. It is one page that draws every registered chart from its `chartGuide`
+- **After a chart change, look at the wall first.** When you changed a chart in the elements source, open `Charts/Wall`
+  in the elements Storybook before the page. It is one page that draws every registered chart from its `chartGuide`
   example through `Figure`, with one story per family and an `All` story. Compare the changed chart's frame, axes,
   ticks, legend, readout, footnote and states with its neighbors, in the light and dark themes and at phone width. A
-  chart that looks different from the others there is wrong before any page uses it. The wall is part of the Elements
+  chart that looks different from the others there is wrong before any page uses it. The wall is part of the elements
   Storybook, so an app with only the installed package has no wall. There, compare the figure with its `example` in
   `chartGuide`.
 - **One hue per thing.** The same model, run or series has the same hue in every figure, table and sentence on the page.

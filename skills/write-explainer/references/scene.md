@@ -185,6 +185,6 @@ in a labelled part.
 
 ## Writing a new part
 
-A part an essay needs and the scene lacks belongs in Elements, under contract 142 and the `extend-elements` skill:
+A part an essay needs and the scene lacks belongs in elements, under contract 142 and the `extend-elements` skill:
 `useSceneObject` registers an id with its target geometry and returns the eased values, and `useSceneContext` gives the
 scales, box, registry and pace.

@@ -1,7 +1,7 @@
 ---
 name: review-explainer
 description:
-  Review an explorable essay built with the Elements teaching layers before it ships. Use after writing or changing an
+  Review an explorable essay built with the elements teaching layers before it ships. Use after writing or changing an
   essay with `@mechane-ai/elements/lesson`, `/scene`, `/article` or `/mdx`, or when asked whether an explainer teaches.
 ---
 

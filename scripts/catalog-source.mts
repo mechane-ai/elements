@@ -15,7 +15,7 @@ export function readSource(path: string): string {
 export function parseSource(path: string) {
   const source = readSource(path);
   const parsed = parseSync(path, source);
-  assert.deepEqual(parsed.errors, [], `Parse ${path} for the Elements catalog`);
+  assert.deepEqual(parsed.errors, [], `Parse ${path} for the elements catalog`);
   return { source, parsed };
 }
 

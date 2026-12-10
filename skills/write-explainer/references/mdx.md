@@ -3,7 +3,7 @@
 Import from `@mechane-ai/elements/mdx`. One `.mdx` file is the essay: Markdown prose with the teaching parts written as
 tags. `Essay` renders the compiled file as an `Article`, and `essayComponents` lets the file use every part without
 imports: `Beat`, `Figure`, `Param`, `Value`, `Predict`, `Challenge`, `Scrolly`, `Term`, `TeX`, `Scene` and the scene
-parts. Markdown headings, lists, code and tables map to Elements typography. The essay starter is set up this way.
+parts. Markdown headings, lists, code and tables map to elements typography. The essay starter is set up this way.
 
 ## Set up
 
@@ -75,4 +75,4 @@ The rules of the `write-explainer` skill hold unchanged: figures are components 
 
 To write `$…$` and `$$…$$`, add `remark-math` to the MDX plugins (`mdx({ remarkPlugins: [remarkMath] })`) and pass a
 typesetter as `math={(tex, { isDisplay }) => …}` to `Essay`, for example KaTeX's MathML output. Without a typesetter,
-`TeX` shows the TeX source. Elements adds no typesetting dependency.
+`TeX` shows the TeX source. elements adds no typesetting dependency.

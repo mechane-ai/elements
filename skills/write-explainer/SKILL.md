@@ -1,7 +1,7 @@
 ---
 name: write-explainer
 description:
-  Write an explorable explanation with the Elements teaching layers from a validated lesson plan. Use when building or
+  Write an explorable explanation with the elements teaching layers from a validated lesson plan. Use when building or
   changing an interactive essay, a lesson, a scene diagram or an MDX essay with `@mechane-ai/elements`.
 ---
 

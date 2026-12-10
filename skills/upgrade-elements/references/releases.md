@@ -4,7 +4,7 @@ Newest first. Each section lists what an application must change, then what it m
 
 ## 0.100.0
 
-Elements unifies top full-width sticky tabs across `WorkspacePage` and `RecordPage.View`, makes entity table rows
+elements unifies top full-width sticky tabs across `WorkspacePage` and `RecordPage.View`, makes entity table rows
 clickable by default (`rowAction` required), ships `ThemeProvider`, `JsonViewer allowRawToggle`, `DetailsPlaceholder`,
 `ConversationPlaceholder`, `FieldPlaceholder` (in `/feedback`), a canonical Tenet `0.50.1` downstream contract template,
 and expands `mechane-elements-check` (16 rules + `--max-unsafe=<N>`) and `@mechane-ai/elements/verify`
@@ -45,7 +45,7 @@ and expands `mechane-elements-check` (16 rules + `--max-unsafe=<N>`) and `@mecha
 
 ## 0.90.0
 
-Elements consolidates page composition around closed archetypes (`WorkspacePage`, `RecordPage.View`, `WorkbenchPage`,
+elements consolidates page composition around closed archetypes (`WorkspacePage`, `RecordPage.View`, `WorkbenchPage`,
 `CollectionPage`, `CollectionSection`, `FocusPage`), introduces `Freshness`, `ConfirmDialog`, `LinkCard`, and
 `ActionCallout`, expands `ChartGrid` and `tableColumns`, demotes 24 low-level/compound primitives to
 `@mechane-ai/elements/unsafe`, and upgrades `mechane-elements-check` to an `oxc-parser` AST analyzer with 11 semantic
@@ -205,7 +205,7 @@ import { ChartGrid } from '@mechane-ai/elements/charts';
 
 ## 0.80.0
 
-Elements locks page composition to five closed archetypes (`CollectionPage`, `RecordPage`, `WorkspacePage`, `Workbench`,
+elements locks page composition to five closed archetypes (`CollectionPage`, `RecordPage`, `WorkspacePage`, `Workbench`,
 `FocusPage`), makes `DataTable` strictly static, moves legacy low-level layout and query primitives to
 `@mechane-ai/elements/unsafe` (with a required `reason` prop), bans manual Refresh buttons, and ships executable static
 and Playwright verification gates.
@@ -386,7 +386,7 @@ adds dense trace inspection controls.
 ### Breaking changes
 
 - **`Drawer` is locked to left-edge navigation only.** Removed `Drawer.Root` `side` and `Drawer.Popup` `size`.
-  Right-edge slide-out drawers and pop-out inspectors are not a Mechane pattern — navigate collection row clicks to a
+  Right-edge slide-out drawers and pop-out inspectors are not a mechane pattern — navigate collection row clicks to a
   full-page `RecordPage` with a shareable URL instead. `Drawer.Popup` keeps `overflow-x: hidden` and restores its fixed
   right-side hairline border for left-edge navigation sheets.
 - **`CollectionPage` `inspector` removed.** `CollectionPage` is a pure full-width list; link each record to a full-page
@@ -555,7 +555,7 @@ A research kit with the form, text and layout parts it needed. Nothing to change
 
 ## 0.48
 
-Elements has a teaching family: lessons, diagrams with identity, explorable essays and tutor tools. It adds six entries
+elements has a teaching family: lessons, diagrams with identity, explorable essays and tutor tools. It adds six entries
 and removes one. The only breaking change is that the `/kits/explainers` entry is gone. Its exports moved to the new
 entries or were removed, with no aliases: change each import.
 
@@ -620,11 +620,11 @@ entries or were removed, with no aliases: change each import.
 
 ## 0.47
 
-Elements has a data display system. Every chart is built from one plot kernel and takes the same figure props. This
+elements has a data display system. Every chart is built from one plot kernel and takes the same figure props. This
 release breaks the API of every existing chart. There are no aliases: change each call site.
 
-Elements no longer depends on `@visx/hierarchy`, `@visx/scale` or `@visx/shape`, and no chart uses them. If your app
-imports `@visx/*` itself, add it to your own `package.json`: it no longer arrives through Elements. No export moved from
+elements no longer depends on `@visx/hierarchy`, `@visx/scale` or `@visx/shape`, and no chart uses them. If your app
+imports `@visx/*` itself, add it to your own `package.json`: it no longer arrives through elements. No export moved from
 one entry to another in this release. The names that left an entry are listed under "Removed exports".
 
 ### Change
@@ -824,7 +824,7 @@ Every interactive component now runs on a UI SDK primitive. `@base-ui/react`, `@
 - **`Accordion.Root` requires `aria-label` or `aria-labelledby`.**
 - **`CSPProvider` takes `nonce` and `children` only.**
 - **`Waterfall`'s `selectedRef` is `Ref<HTMLDivElement>`** and points at the selected row.
-- **Agent names changed.** `navigation-link` is now `link`, and every Elements link reports `href` and `current` and
+- **Agent names changed.** `navigation-link` is now `link`, and every elements link reports `href` and `current` and
   offers `follow`. `collection-record` is removed; open a row with `open` on `collection-results`. A chart offers
   `inspect`, `select` and `dismiss`. Update any `allow` function that names the old components or actions.
 

@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 
 const ignored = new Set(['a', 'an', 'and', 'are', 'build', 'for', 'in', 'of', 'on', 'page', 'the', 'to', 'with']);
 
-/** The skills for an application that uses Elements. The package also ships a skill for changing the library. */
+/** The skills for an application that uses elements. The package also ships a skill for changing the library. */
 const appSkills = [
   'use-elements',
   'review-elements',
@@ -61,7 +61,7 @@ function packageNameOf(directory) {
 
 /**
  * Copies the essay starter into a new directory and names the package after it. The starter pins this version of
- * Elements, and the directory must not exist or must be empty.
+ * elements, and the directory must not exist or must be empty.
  *
  * @param {Catalog} catalog The catalog built from the public package.
  * @param {string} directory The new project directory.
@@ -156,7 +156,7 @@ const usage = [
   '       mechane-elements-catalog --new-essay <directory>',
   '',
   'With a task, prints the matching recipes, public exports and the best example as JSON.',
-  'With --install-skills, copies the Elements skills into an agent skills directory such as .claude/skills.',
+  'With --install-skills, copies the elements skills into an agent skills directory such as .claude/skills.',
   'With --new-essay, copies the explorable essay starter into a new or empty directory and prints what it wrote.',
 ].join('\n');
 

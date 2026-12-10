@@ -23,7 +23,7 @@ const link = definePrimitive({
   agent: { actions: ['follow'] },
 });
 
-/** The anchor behind every Elements link. An agent reads its destination and whether it is current, and follows it. */
+/** The anchor behind every elements link. An agent reads its destination and whether it is current, and follows it. */
 export const Link: ComponentType<Omit<PartProps<'a'>, 'id'> & LinkOptions> = createParts(link, { root: 'a' }).Root;
 
 /** A native anchor for an application's routes. Without a destination it stays a plain anchor. */

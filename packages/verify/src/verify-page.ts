@@ -1,5 +1,5 @@
 /**
- * Automated DOM geometry and editorial-restraint verifier for Mechane Elements apps. Ships both:
+ * Automated DOM geometry and editorial-restraint verifier for mechane elements apps. Ships both:
  *
  * - `verifyMechaneDocument(root?, options?)` for synchronous Vitest / JSDOM / Testing Library tests
  * - `verifyMechanePage(page, options?)` for Playwright browser geometry verification
@@ -601,7 +601,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
 }
 
 /**
- * Synchronously checks structural Mechane Elements invariants inside a rendered `Document` or container element (e.g.
+ * Synchronously checks structural mechane elements invariants inside a rendered `Document` or container element (e.g.
  * Vitest + JSDOM + Testing Library) without requiring a real browser layout engine.
  */
 export function verifyMechaneDocument(root?: ParentNode, options?: VerifyOptions): VerifyReport {
@@ -610,7 +610,7 @@ export function verifyMechaneDocument(root?: ParentNode, options?: VerifyOptions
   return { isPassed: violations.length === 0, violations };
 }
 
-/** Evaluates live Mechane Elements layout, alignment, density, and toolbar invariants in a rendered browser page. */
+/** Evaluates live mechane elements layout, alignment, density, and toolbar invariants in a rendered browser page. */
 export async function verifyMechanePage(page: VerifyPageLike, options?: VerifyOptions): Promise<VerifyReport> {
   const violations = await page.evaluate(runDomChecks, buildBrowserCheckArgs(options, true));
 
@@ -666,5 +666,5 @@ export function formatVerifyReport(report: VerifyReport): string {
 
   const summary = report.violations.map((violation) => `- [${violation.code}] ${violation.message}`).join('\n');
 
-  return `Mechane page verification failed with ${report.violations.length} violation(s):\n${summary}`;
+  return `mechane page verification failed with ${report.violations.length} violation(s):\n${summary}`;
 }

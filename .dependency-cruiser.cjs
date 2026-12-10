@@ -1,5 +1,5 @@
 /**
- * Slim Elements family layering & cycle rules.
+ * Slim elements family layering & cycle rules.
  * Mirrors the 15-family dependency DAG without a code-generating meta-framework.
  */
 const MODULES = [

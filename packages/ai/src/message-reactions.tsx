@@ -91,7 +91,7 @@ const defaultLabels: MessageReactionsLabels = {
 export type MessageReactionsProps = {
   /** The reactions that exist, in display order. */
   readonly reactions: ReadonlyArray<MessageReaction>;
-  /** The emoji the add control offers. The application supplies the list; Elements ships none. */
+  /** The emoji the add control offers. The application supplies the list; elements ships none. */
   readonly choices: ReadonlyArray<ReactionChoice>;
   /** Formats each count. */
   readonly locale: string;

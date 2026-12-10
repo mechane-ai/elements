@@ -27,7 +27,7 @@ export type CardColumn<Item> = {
   readonly empty?: string | undefined;
 };
 
-/** The request to move a card. Elements changes nothing: the application moves the record and supplies new columns. */
+/** The request to move a card. elements changes nothing: the application moves the record and supplies new columns. */
 export type CardMoveDetails<Item> = { readonly item: Item; readonly fromColumnId: string; readonly toColumnId: string };
 
 /** Whether the supplied columns are current. A pending or failed read never shows a false empty column. */

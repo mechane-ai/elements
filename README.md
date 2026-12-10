@@ -1,18 +1,18 @@
-# Elements by Mechane
+# mechane elements
 
-React components for applications, AI interfaces, and analytical graphics. Elements combines compact typography, square
-surfaces, shared visual tokens, and accessible interactions. Mechane's Console consumes the same package. Components
+React components for applications, AI interfaces, and analytical graphics. elements combines compact typography, square
+surfaces, shared visual tokens, and accessible interactions. mechane's Console consumes the same package. Components
 receive values and callbacks; applications own routing, data, identity, and persistence.
 
-Interactive Elements use the UI SDK React primitives or compose other Elements. StyleX owns their appearance.
-Applications import the Elements family that owns the interaction. When adding a control, start with the matching family
+Interactive components use the UI SDK React primitives or compose other elements components. StyleX owns their appearance.
+Applications import the elements family that owns the interaction. When adding a control, start with the matching family
 and its Storybook example. Keep focus, value changes, and dismissal with one primitive. Native links retain browser
 navigation and modifier-key behavior.
 
 ## Build with an agent
 
 The package ships skills that teach a coding agent this library, matched to the installed version. Copy them into the
-agent's skills directory from a project with Elements installed:
+agent's skills directory from a project with elements installed:
 
 ```sh
 pnpm exec mechane-elements-catalog --install-skills .claude/skills
@@ -43,7 +43,7 @@ pnpm exec mechane-elements-catalog segmentedcontrol
 
 The catalog connects a task to the example's TSX, public imports, and rendered Storybook story, and a component to its
 import path and declaration file. Read the same index programmatically at `@mechane-ai/elements/catalog.json`. When
-running the local Elements Storybook, connect an MCP client to `http://localhost:6006/mcp` to explore the examples while
+running the local elements Storybook, connect an MCP client to `http://localhost:6006/mcp` to explore the examples while
 developing.
 
 ## Enable an agent in an app
@@ -77,7 +77,7 @@ authorizes data reads and mutations on the server.
 
 ## Install
 
-Install [Elements from npm](https://www.npmjs.com/package/@mechane-ai/elements). React and React DOM are peer
+Install [elements from npm](https://www.npmjs.com/package/@mechane-ai/elements). React and React DOM are peer
 dependencies. TypeScript consumers also supply the optional `@types/react` peer so declarations resolve in isolated
 builds without relying on hoisted development dependencies.
 
@@ -105,9 +105,9 @@ export function App({ children }: { readonly children: React.ReactNode }) {
 }
 ```
 
-Elements supplies compiled ESM, TypeScript declarations, and CSS. Ordinary React consumers need no StyleX compiler.
-Applications install their own reset and fonts. Put reset rules in the `reset` CSS layer. Elements and consumer StyleX
-rules share the compiler's ordered `priority` layers. Keep those layers at the top level: wrapping Elements in another
+elements supplies compiled ESM, TypeScript declarations, and CSS. Ordinary React consumers need no StyleX compiler.
+Applications install their own reset and fonts. Put reset rules in the `reset` CSS layer. elements and consumer StyleX
+rules share the compiler's ordered `priority` layers. Keep those layers at the top level: wrapping elements in another
 layer lets consumer base declarations override component hover and focus states. Packaged token defaults and themes use
 `priority1`; ordinary unlayered application rules can override the package. Consumer-generated themes follow their own
 emitted layers and selector specificity.
@@ -181,7 +181,7 @@ initialize when used, without a consumer-managed worker pool or grammar CDN. The
 
 ## The 5 page archetypes & layout grammar
 
-Elements `0.100.0` composes every route inside `AppShell` from **five closed page archetypes** so spacing, bleed, sticky
+elements `0.100.0` composes every route inside `AppShell` from **five closed page archetypes** so spacing, bleed, sticky
 headers, and keyboard focus are owned by the library rather than ad-hoc wrappers. Never nest page archetypes inside each
 other, and never wrap tables, metrics, or charts in bordered cards.
 
@@ -400,7 +400,7 @@ Use `ReadView` with `ReadState<T>` from `@mechane-ai/elements/feedback` (or pass
 
 ## Verification & static guardrails
 
-Elements ships two automated enforcement layers for CI and local development:
+elements ships two automated enforcement layers for CI and local development:
 
 1. **Static AST check (`mechane-elements-check`)** — powered by `oxc-parser`, checking 16 rules including
    `no-refresh-button`, `max-blocks-per-view`, `no-detached-table-query`, `no-panel-card-bloat`,
@@ -898,7 +898,7 @@ pnpm dev
 ```
 
 The command copies the starter into a new or empty directory, names the package after it and pins `^` this version of
-Elements. It writes `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `plan.json` (the lesson as plain
+elements. It writes `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `plan.json` (the lesson as plain
 data), `AGENTS.md`, `README.md` and a `src` folder with `lesson.ts`, `figures.tsx`, `essay.mdx`, `main.tsx` and
 `mdx.d.ts`. `pnpm dev` serves the essay at `/`, and `?view=present`, `?view=static` and `?view=sheet` show the other
 views of the same file. In `main.tsx`, `<Essay lesson={lesson} content={Content} locale="en-US" {...meta} />` renders
@@ -994,7 +994,7 @@ pnpm run build-storybook
 pnpm run test
 ```
 
-The component catalog belongs to Elements. Stories compile the same source components using synthetic inputs and serve
+The component catalog belongs to elements. Stories compile the same source components using synthetic inputs and serve
 as interactive documentation rather than an automatic assertion suite. The
 [extend-elements skill](skills/extend-elements/SKILL.md) explains composition, UI SDK primitives, supported states, and
 how to add charts, kits, or teaching parts.

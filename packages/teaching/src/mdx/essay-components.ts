@@ -67,7 +67,7 @@ import {
 export type EssayComponents = Readonly<Record<string, ElementType>>;
 
 /**
- * The components an MDX essay uses without importing them. Markdown elements map to Elements typography that matches
+ * The components an MDX essay uses without importing them. Markdown elements map to elements typography that matches
  * the article's prose, and every teaching part is available under its own name, such as `Beat`, `Param` or `Scene`.
  * Math written with remark-math reaches `TeX` when the application adds `remark-math` to its MDX plugins.
  */

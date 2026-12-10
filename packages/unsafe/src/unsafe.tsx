@@ -1,6 +1,6 @@
 /**
  * Explicit escape-hatch entry (`@mechane-ai/elements/unsafe`) for layouts or legacy compositions that fall outside the
- * primary Mechane Lego-block archetypes.
+ * primary mechane Lego-block archetypes.
  *
  * Every Unsafe* component requires a non-empty `reason` prop so deviations stay loud, grep-able, and reviewable.
  */
@@ -77,7 +77,7 @@ import { Tabs as InternalTabs } from '../../navigation/src/tabs.tsx';
 import { Drawer as InternalDrawer } from '../../overlays/src/drawer.tsx';
 
 export type UnsafeEscapeProps = {
-  /** Concrete justification for stepping outside standard Mechane archetypes. */
+  /** Concrete justification for stepping outside standard mechane archetypes. */
   readonly reason: string;
 };
 

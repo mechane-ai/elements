@@ -14,7 +14,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'A box, pill or circle in a Scene, named by `text` and described for the readout by `label`. Its size is a named pixel box or an exact one, so text fits without measuring. It can hold any Elements component, keeps it while it moves or grows, and turns, lifts and tilts in 3D for card-like explanations.',
+          'A box, pill or circle in a Scene, named by `text` and described for the readout by `label`. Its size is a named pixel box or an exact one, so text fits without measuring. It can hold any elements component, keeps it while it moves or grows, and turns, lifts and tilts in 3D for card-like explanations.',
       },
     },
   },

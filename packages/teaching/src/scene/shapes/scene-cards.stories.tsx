@@ -335,7 +335,7 @@ export const FaceHoldsAChart: Story = {
     docs: {
       description: {
         story:
-          'A card is a node, so its face can hold any Elements component. Here a trend sits under each card’s text and keeps its state while the card lifts.',
+          'A card is a node, so its face can hold any elements component. Here a trend sits under each card’s text and keeps its state while the card lifts.',
       },
     },
   },

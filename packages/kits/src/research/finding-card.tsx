@@ -63,7 +63,7 @@ const statusTone: Readonly<Record<FindingStatus, 'positive' | 'warning' | 'negat
 
 /**
  * A framed scientific evidence card: headline claim, explicit limitation, declared metric chips, hover-previewable
- * citations, and optional methodology disclosed on demand. Composes Elements families with zero custom SVG.
+ * citations, and optional methodology disclosed on demand. Composes elements families with zero custom SVG.
  */
 export function FindingCard({
   title,

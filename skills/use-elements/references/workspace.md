@@ -93,7 +93,7 @@ Use `SegmentedControl` from `/forms` only to switch between a small fixed set of
 `.map` lists); one item is always checked. Never render unbounded entity lists (worlds, apps, tenants) as
 `SegmentedControl` pills in a page header — use `Combobox`, `SelectControl`, `CollectionPage` filters, `WorkspacePage`
 `scopeControl`, or `AppShell.sidebarControls` instead. Use `ToggleGroup` for independent pressed choices. Both size to
-their content; compare their outer heights beside Elements fields and selects with fine and coarse pointers, and check
+their content; compare their outer heights beside elements fields and selects with fine and coarse pointers, and check
 wrapping at phone width.
 
 Use `EventMonth` from `/forms/dates` for an event grid inside a `WorkspacePage` with `bleed: 'full'`. Supply display

@@ -1,6 +1,6 @@
 # Agent access
 
-Elements components describe themselves to an agent: a name, a label, their state, their items and the actions a person
+elements components describe themselves to an agent: a name, a label, their state, their items and the actions a person
 could take. The bridge is optional. Nothing is exposed until the application creates it.
 
 ## Turn it on

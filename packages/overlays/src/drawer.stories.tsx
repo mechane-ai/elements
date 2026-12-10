@@ -23,7 +23,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Supported. Drawer.Root opens a left-edge navigation sheet through Trigger. Backdrop covers the page while Popup displays the panel and clips horizontal overflow. Title and Description name it, and Close dismisses it. Use Drawer.createController to connect an external Trigger to Root. Keep unrelated screen content outside the modal root. AppShell already composes Drawer for phone navigation; use Dialog for a centered decision. Right-edge slide-out drawers and pop-out inspectors are NOT a Mechane pattern — clicking a record in a collection must navigate deeper to a full-page RecordPage with a shareable URL. Keep Title visually hidden only when the visible context already names the region.',
+          'Supported. Drawer.Root opens a left-edge navigation sheet through Trigger. Backdrop covers the page while Popup displays the panel and clips horizontal overflow. Title and Description name it, and Close dismisses it. Use Drawer.createController to connect an external Trigger to Root. Keep unrelated screen content outside the modal root. AppShell already composes Drawer for phone navigation; use Dialog for a centered decision. Right-edge slide-out drawers and pop-out inspectors are NOT a mechane pattern — clicking a record in a collection must navigate deeper to a full-page RecordPage with a shareable URL. Keep Title visually hidden only when the visible context already names the region.',
       },
     },
   },

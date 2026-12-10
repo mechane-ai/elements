@@ -138,7 +138,7 @@ const TEST_OR_STORY_RE = /(?:^|\/)(?:__tests__|stories)\/|\.(?:test|spec|stories
 const USAGE = [
   'Usage: mechane-elements-check [options] [paths...]',
   '',
-  'Scans TypeScript/JSX files for Mechane Elements grammar and architecture violations.',
+  'Scans TypeScript/JSX files for mechane elements grammar and architecture violations.',
   '',
   'Options:',
   '  --allow-unsafe        Allow unlimited @mechane-ai/elements/unsafe imports during migration',
@@ -251,7 +251,7 @@ function createBlockScope() {
  * Returns true if the path belongs to `@mechane-ai/elements` internal package source.
  *
  * @param {string} filePath Absolute file path.
- * @returns {boolean} Whether the file is internal Elements implementation source.
+ * @returns {boolean} Whether the file is internal elements implementation source.
  */
 function isInternalElementsPath(filePath) {
   const normalized = filePath.replaceAll('\\', '/');
@@ -882,7 +882,7 @@ function findEphemeralEffectFetch(fnNode, fnName) {
 }
 
 /**
- * Scans one TypeScript/JSX file using `oxc-parser` AST traversal for Mechane Elements anti-patterns.
+ * Scans one TypeScript/JSX file using `oxc-parser` AST traversal for mechane elements anti-patterns.
  *
  * @param {string} filePath Absolute path to the file to scan.
  * @param {string} cwd Working directory for relative diagnostic paths.
@@ -1337,7 +1337,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/no-unsafe-without-reason',
-            message: `<${rawTag}> requires a concrete static string literal reason="..." prop (at least ${UNSAFE_REASON_CHARS_MIN} chars) explaining why a standard Mechane archetype does not fit.`,
+            message: `<${rawTag}> requires a concrete static string literal reason="..." prop (at least ${UNSAFE_REASON_CHARS_MIN} chars) explaining why a standard mechane archetype does not fit.`,
           });
         }
       }
@@ -1452,7 +1452,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/no-raw-html-controls',
-            message: `Avoid raw HTML <${rawTag}> in Mechane views. Use the corresponding @mechane-ai/elements control instead.`,
+            message: `Avoid raw HTML <${rawTag}> in mechane views. Use the corresponding @mechane-ai/elements control instead.`,
           });
         }
       }
@@ -1474,7 +1474,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, classStart),
               rule: 'mechane/no-adhoc-layout-classname',
-              message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Let Mechane page archetypes and layout blocks own spacing and sizing.`,
+              message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Let mechane page archetypes and layout blocks own spacing and sizing.`,
             });
           }
         }
@@ -1494,7 +1494,7 @@ function checkFile(filePath, cwd) {
               line: lineOf(source, styleStart),
               rule: 'mechane/no-inline-style',
               message:
-                'Avoid inline style={...} layout overrides in Mechane views. Let page archetypes and blocks own spacing and sizing.',
+                'Avoid inline style={...} layout overrides in mechane views. Let page archetypes and blocks own spacing and sizing.',
             });
           }
         }

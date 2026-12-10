@@ -47,7 +47,7 @@ visible.
 
 - `reactions` holds only emoji with at least one person, in display order. Give each a `name` in words. A button is
   named from it and the count, such as "Thumbs up, 3", and reports whether it is pressed.
-- `choices` is the app's list of emoji for the add control. Elements ships no emoji data or picker. With no choices the
+- `choices` is the app's list of emoji for the add control. elements ships no emoji data or picker. With no choices the
   add control is left out.
 - Both a chip and a menu choice call `onReactionToggle` with the emoji and the state the viewer asks for. Nothing
   changes until the app supplies new `reactions`, so it owns counts, permission and failed writes. `isDisabled` keeps

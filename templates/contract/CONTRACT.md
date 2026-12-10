@@ -1,7 +1,7 @@
 ---
 name: mechane-elements
 description:
-  Build every application route with closed Mechane Elements 0.100.0 page archetypes, clickable tables, persistent
+  Build every application route with closed mechane elements 0.100.0 page archetypes, clickable tables, persistent
   cached reads, and automated verification.
 governs:
   - 'src/**/*.ts'
@@ -10,11 +10,11 @@ governs:
   - '!src/**/*.test.tsx'
 ---
 
-# Mechane Elements
+# mechane elements
 
 ## Compose every route from closed page archetypes with top full-width sticky tabs and zero unsafe imports.
 
-Stated by Mechane Elements 0.100.0 on 2026-12-08.
+Stated by mechane elements 0.100.0 on 2026-12-08.
 
 Mount one `AppShell` around the router outlet and wrap the application root in `ThemeProvider` from
 `@mechane-ai/elements/theme` so portaled overlays inherit light and dark themes. Build every route with exactly one of
@@ -70,7 +70,7 @@ import { RecordPage } from '@mechane-ai/elements/layout';
 
 ## Make entity table rows clickable by default and keep cell subtext short and aligned.
 
-Stated by Mechane Elements 0.100.0 on 2026-12-08.
+Stated by mechane elements 0.100.0 on 2026-12-08.
 
 Use `CollectionPage` or `CollectionSection` for every searchable or filterable list so query controls attach to the
 title header or parent tab bar; reserve standalone `DataTable` strictly for small static breakdowns
@@ -121,7 +121,7 @@ const columns = [
 
 ## Back page reads with a persistent client cache and omit manual Refresh buttons.
 
-Stated by Mechane Elements 0.100.0 on 2026-12-08.
+Stated by mechane elements 0.100.0 on 2026-12-08.
 
 Store page reads in a persistent client cache (`@tanstack/db`, `@tanstack/query-core`, or `@tanstack/react-query`)
 rather than ephemeral component-local `useState` + `useEffect` fetches. Revisiting a previously loaded route or pressing
@@ -140,7 +140,7 @@ when `stale` or `offline`).
 
 ## Verify static grammar, rendered DOM structure, and zero-flash route revisits in CI.
 
-Stated by Mechane Elements 0.100.0 on 2026-12-08.
+Stated by mechane elements 0.100.0 on 2026-12-08.
 
 Default automated CI and local UI verification uses the static AST checker plus synchronous JSDOM checks (keeping
 inner-loop checks under 5 seconds without launching Chromium):

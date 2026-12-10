@@ -5,9 +5,9 @@ description:
   agent output changed after an upgrade.
 ---
 
-# Upgrade Elements
+# Upgrade elements
 
-Elements is below 1.0, so a minor version can remove or change an API. Upgrade one minor version at a time when the gap
+elements is below 1.0, so a minor version can remove or change an API. Upgrade one minor version at a time when the gap
 is large.
 
 1. Read the installed version: `pnpm exec mechane-elements-catalog` prints it first.
@@ -27,8 +27,8 @@ is large.
    ```
 
 5. Search the app for what the type check cannot see: agent component names in an `allow` function, role or Tab-order
-   assumptions in tests, and CSS that targets Elements internals. After 0.47, also search for `MAX_` limit constants,
-   `selection={` and `ChartSelection`, `@visx` imports your app relied on Elements to install, chart `height` numbers,
+   assumptions in tests, and CSS that targets elements internals. After 0.47, also search for `MAX_` limit constants,
+   `selection={` and `ChartSelection`, `@visx` imports your app relied on elements to install, chart `height` numbers,
    and `format` function props or missing `locale` props passed through spread objects.
 6. Run `pnpm exec mechane-elements-check src` (an `oxc-parser` AST check with 16 semantic rules; pass `--max-unsafe=<N>`
    or `--allow-unsafe` temporarily if migrating off `@mechane-ai/elements/unsafe` incrementally), assert structural DOM

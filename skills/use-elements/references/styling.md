@@ -35,8 +35,8 @@ merge it onto an element that spreads another `className`, or the later `classNa
 
 ## CSS layers
 
-Put reset rules in the `reset` layer. Elements rules use the StyleX `priority` layers. Keep those layers at the top
-level: wrapping the Elements stylesheet in another layer lets a base rule override hover and focus states. Ordinary
+Put reset rules in the `reset` layer. elements rules use the StyleX `priority` layers. Keep those layers at the top
+level: wrapping the elements stylesheet in another layer lets a base rule override hover and focus states. Ordinary
 unlayered application rules override the package.
 
 ## Tokens in your own styles

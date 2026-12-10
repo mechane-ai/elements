@@ -1,11 +1,11 @@
 ---
 name: use-elements
 description:
-  Build React pages with Mechane Elements. Use when adding or changing UI in an app that has `@mechane-ai/elements`
+  Build React pages with mechane elements. Use when adding or changing UI in an app that has `@mechane-ai/elements`
   installed, such as a table, report, chart, form, workspace shell, conversation, or agent access.
 ---
 
-# Build with Elements
+# Build with elements
 
 ## Look it up in the installed version
 
@@ -16,7 +16,7 @@ pnpm exec mechane-elements-catalog "searchable table with filters"
 ```
 
 The answer is JSON for the installed version: the matching recipes, the best recipe's TSX, and its public imports. Start
-from that TSX. The same example runs in the Elements Storybook under **Recipes**.
+from that TSX. The same example runs in the elements Storybook under **Recipes**.
 
 Look up one component by its export name, without spaces:
 
@@ -43,14 +43,14 @@ callbacks. Do not guess a prop from another library. The same index is at `@mech
 
 ## Who owns what
 
-Elements owns the interaction, focus, keyboard, announcements and appearance. The app owns routes, data, authorization,
+elements owns the interaction, focus, keyboard, announcements and appearance. The app owns routes, data, authorization,
 persistence and every asynchronous operation.
 
 - Pass a controlled value with its change callback, or an uncontrolled default. Never both.
 - A change callback receives the value, then the change details. `details.reason` names what happened and
   `details.source` says whether a pointer, the keyboard, an agent or code caused it.
 - Pass pending, failed and ready states in. A click or a resolved request does not mean the operation completed.
-- Import from the family that owns the interaction. Do not import `@ui-sdk/react` beside Elements for the same control.
+- Import from the family that owns the interaction. Do not import `@ui-sdk/react` beside elements for the same control.
 - Use a named `variant`, `tone` or `density`. There is no size, padding or radius prop. `xstyle` takes placement only,
   such as width or alignment.
 
@@ -148,7 +148,7 @@ or surface to place inside it.
   mark sensitive input at its source, and keep the draft available when the save fails.
 
 For a task outside the recipes, search the catalog for a public component and compose it with the archetypes above. In a
-running Elements Storybook, an MCP client can also discover components and examples at `/mcp`.
+running elements Storybook, an MCP client can also discover components and examples at `/mcp`.
 
 ## Before you finish
 

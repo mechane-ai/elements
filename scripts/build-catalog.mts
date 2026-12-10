@@ -184,7 +184,7 @@ function recipe(file: string, entries: ReturnType<typeof publicEntries>) {
         `Recipes must use primary archetypes, never @mechane-ai/elements/unsafe: ${path}`,
       );
       const members = entries[specifier];
-      assert.ok(members !== undefined, `Use a public Elements import in ${path}: ${specifier}`);
+      assert.ok(members !== undefined, `Use a public elements import in ${path}: ${specifier}`);
       for (const entry of statement.entries) {
         const name = entry.importName.name;
         assert.ok(name !== null && Object.hasOwn(members, name), `Unknown import ${name} in ${path}`);

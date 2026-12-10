@@ -1,17 +1,17 @@
 ---
 name: extend-elements
 description:
-  Implement or change a shared component in the Mechane Elements source repository, including its UI SDK behavior,
+  Implement or change a shared component in the mechane elements source repository, including its UI SDK behavior,
   StyleX appearance, or agent-visible state.
 ---
 
-# Extend Elements
+# Extend elements
 
 Find the closest component in the owning family under `packages/` and read its public entry and story. When several
 controls already provide the desired behavior together, compose them in a recipe. Add a shared component when the
 library needs to own a repeated interaction or prevent an invalid combination of inputs.
 
-For a new interaction, open `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md` from the Elements package directory. This
+For a new interaction, open `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md` from the elements package directory. This
 is the guide for the pinned SDK. Use an existing UI SDK behavior where one fits. Keep one owner for keyboard, pointer,
 and agent actions. Use the family's StyleX tokens and density choices and export the supported API from its public
 entry.
@@ -41,7 +41,7 @@ consumer's normal import boundary.
 
 ## A UI SDK component first
 
-Wrap the SDK component when one names the interaction, and add only the Elements styling and the supported props.
+Wrap the SDK component when one names the interaction, and add only the elements styling and the supported props.
 
 | The interaction                                 | Start from                                                                               |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------- |

@@ -25,6 +25,8 @@ jobs:
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
+      - name: Check product spelling
+        run: node scripts/check-brand.mjs
       - name: Enable pnpm
         run: corepack enable && corepack prepare pnpm@12.16.1 --activate
       - name: Install locked dependencies

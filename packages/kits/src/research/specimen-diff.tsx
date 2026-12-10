@@ -77,7 +77,7 @@ function isSpecimenOutcome(id: string | null): id is SpecimenOutcome {
 
 /**
  * Paired before/after example inspection: a `BreakdownBar` of outcome flips above a searchable specimen table that
- * highlights expected targets with `TextMatch`. Composes Elements families with zero custom SVG.
+ * highlights expected targets with `TextMatch`. Composes elements families with zero custom SVG.
  */
 export function SpecimenDiff({
   rows,

@@ -1,5 +1,5 @@
 /**
- * The plot kernel is what every chart in Elements is built from, and the way to build a chart the library lacks. Such a
+ * The plot kernel is what every chart in elements is built from, and the way to build a chart the library lacks. Such a
  * chart shares the axes, marks, readout, keyboard cursor, states and tones of the others. `CurveChart` in
  * `charts/trend` is the reference for how the parts fit together.
  */

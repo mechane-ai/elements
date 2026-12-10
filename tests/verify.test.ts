@@ -260,7 +260,7 @@ await describe('@mechane-ai/elements/verify synchronous DOM verifiers', async ()
     assert.ok(codes.has('panel-wrapping-data-surface'));
     assert.ok(codes.has('table-in-inset-bleed'));
     assert.ok(codes.has('table-secondary-too-long'));
-    assert.match(formatVerifyReport(report), /Mechane page verification failed/);
+    assert.match(formatVerifyReport(report), /mechane page verification failed/);
   });
 
   await test('verifyNavigationNoFlash and assertNoNavigationFlash pass when warm and fail on visible loading indicators', () => {
