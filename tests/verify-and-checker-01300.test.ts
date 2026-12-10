@@ -439,6 +439,7 @@ await describe('0.130.0 provenance-aware AST checker', async () => {
       'bad-async.tsx': [
         "import { SidebarSwitcher, WorkspacePage } from '@mechane-ai/elements/layout';",
         'export function BadAsyncActions() {',
+        '  const navAction = { kind: "navigation", label: "Runs", href: "/runs", onNavigate: async () => { await Promise.resolve(); } };',
         '  return (',
         '    <div>',
         '      <SidebarSwitcher',
@@ -451,6 +452,7 @@ await describe('0.130.0 provenance-aware AST checker', async () => {
         '      <WorkspacePage',
         '        title="Runs"',
         "        action={{ kind: 'local', label: 'Archive', onAction: async () => { await Promise.resolve(); } }}",
+        '        actions={[navAction]}',
         '        body={{',
         "          kind: 'single',",
         '          surface: <div />,',
@@ -459,7 +461,6 @@ await describe('0.130.0 provenance-aware AST checker', async () => {
         '    </div>',
         '  );',
         '}',
-        'export const navSpec = { onNavigate: async () => { await Promise.resolve(); } };',
       ].join('\n'),
       'clean-async.tsx': [
         "import { SidebarSwitcher, WorkspacePage } from '@mechane-ai/elements/layout';",
@@ -503,6 +504,79 @@ await describe('0.130.0 provenance-aware AST checker', async () => {
       `Unexpected no-async-sync-action error on clean file: ${JSON.stringify(cleanReport.errors)}`,
     );
   });
+
+  await test('tracks destructured/aliased unsafeCell, treats /charts/plot as unsafe, and scopes async/duplicate rules to elements provenance', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'destructured-unsafe.tsx': [
+        "import { tableColumns } from '@mechane-ai/elements/collections';",
+        'const { unsafeCell } = tableColumns;',
+        'const { unsafeCell: renamedUnsafe } = tableColumns;',
+        'const aliasedUnsafe = tableColumns.unsafeCell;',
+        'export const cols = [',
+        "  unsafeCell({ id: 'a', label: 'A', cell: () => null }),",
+        "  renamedUnsafe({ id: 'b', label: 'B', reason: 'Custom canvas rendering cell', cell: () => null }),",
+        "  aliasedUnsafe({ id: 'c', label: 'C', reason: 'Legacy micro-chart cell', cell: () => null }),",
+        '];',
+      ].join('\n'),
+      'deprecated-charts-plot.tsx': [
+        "import { Plot } from '@mechane-ai/elements/charts/plot';",
+        'export const LegacyPlot = () => <Plot reason="Legacy plot migration before moving to typed chart" />;',
+      ].join('\n'),
+      'foreign-no-elements.ts': [
+        'export const foreignHandler = { onSelect: async () => {}, onNavigate: async () => {}, kind: "local", onAction: async () => {} };',
+        'export const items = [{ id: "dup", name: "A" }, { id: "dup", name: "B" }];',
+        'export const cart = { items: [{ id: "sku-1" }, { id: "sku-1" }] };',
+      ].join('\n'),
+      'mixed-elements-foreign.tsx': [
+        "import { Button } from '@mechane-ai/elements';",
+        "import { CustomPicker } from './custom-picker';",
+        'export const foreignConfig = { onSelect: async () => {} };',
+        'export const domainItems = [{ id: "sku-1" }, { id: "sku-1" }];',
+        'export const domainCart = { items: [{ id: "sku-1" }, { id: "sku-1" }] };',
+        'export function MixedView() {',
+        '  return (',
+        '    <div>',
+        '      <Button>Save</Button>',
+        '      <CustomPicker config={{ onSelect: async () => {} }} items={[{ id: "x" }, { id: "x" }]} />',
+        '    </div>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    // 1. Destructured & aliased tableColumns.unsafeCell cannot bypass unsafeRefs or reason checks
+    const destructuredReport = checkElementsPaths(['destructured-unsafe.tsx'], { cwd: directory, maxUnsafe: 2 });
+    const reasonErrors = destructuredReport.errors.filter((err) => err.rule === 'mechane/no-unsafe-without-reason');
+    const budgetErrors = destructuredReport.errors.filter((err) => err.rule === 'mechane/no-unsafe-import');
+
+    assert.equal(destructuredReport.unsafeRefs.length, 3);
+    assert.equal(reasonErrors.length, 1);
+    assert.equal(budgetErrors.length, 3);
+
+    // 2. Deprecated @mechane-ai/elements/charts/plot counts toward --max-unsafe budget
+    const plotFail = checkElementsPaths(['deprecated-charts-plot.tsx'], { cwd: directory, maxUnsafe: 0 });
+    assert.equal(plotFail.unsafeRefs.length, 1);
+    assert.ok(plotFail.errors.some((err) => err.rule === 'mechane/no-unsafe-import'));
+
+    const plotPass = checkElementsPaths(['deprecated-charts-plot.tsx'], { cwd: directory, maxUnsafe: 1 });
+    assert.equal(plotPass.unsafeRefs.length, 1);
+    assert.equal(plotPass.errors.length, 0);
+
+    // 3. Zero false positives on foreign objects/arrays without elements provenance
+    const foreignReport = checkElementsPaths(['foreign-no-elements.ts'], { cwd: directory });
+    assert.equal(
+      foreignReport.errors.length,
+      0,
+      `Expected zero errors on non-elements file, got: ${JSON.stringify(foreignReport.errors)}`,
+    );
+
+    const mixedReport = checkElementsPaths(['mixed-elements-foreign.tsx'], { cwd: directory });
+    assert.equal(
+      mixedReport.errors.length,
+      0,
+      `Expected zero errors on foreign expressions alongside elements imports, got: ${JSON.stringify(mixedReport.errors)}`,
+    );
+  });
 });
 
 await describe('0.130.0 verify runtime & interaction verifiers', async () => {
@@ -541,6 +615,19 @@ await describe('0.130.0 verify runtime & interaction verifiers', async () => {
     assert.equal(coldReport.violations.length, 1);
     assert.equal(coldReport.violations[0]?.code, 'navigation-flash');
     assert.match(coldReport.violations[0]?.message ?? '', /data-mechane-read-state="cold"/);
+
+    // Passing a cold read boundary directly as `root` must also be caught.
+    const coldRootDirect = el('div', { 'data-mechane-read-state': 'cold' }, [el('div', { 'aria-busy': 'true' }, [])]);
+    const coldRootReport = verifyNavigationNoFlash(asHtmlElement(coldRootDirect));
+
+    assert.equal(coldRootReport.isPassed, false);
+    assert.equal(coldRootReport.violations.length, 1);
+    assert.equal(coldRootReport.violations[0]?.code, 'navigation-flash');
+    assert.match(coldRootReport.violations[0]?.message ?? '', /data-mechane-read-state="cold"/);
+
+    // Passing a placeholder directly as `root` must also be caught.
+    const placeholderRootDirect = el('div', { 'data-mechane-placeholder': '' }, []);
+    assert.equal(verifyNavigationNoFlash(asHtmlElement(placeholderRootDirect)).isPassed, false);
   });
 
   await test('verifyMechaneRoutes fails on empty DOM render and inert tabs, and supports stateful session + coverage', async () => {
@@ -656,6 +743,64 @@ await describe('0.130.0 verify runtime & interaction verifiers', async () => {
     assert.equal(sessionReport.coverage.tabsChecked, 4);
     assert.equal(sessionReport.coverage.revisitsChecked, 2);
     assert.ok(sessionReport.coverage.warnings.some((warning) => warning.includes('disabled tab')));
+
+    // 4. Empty <div data-mechane-page=""></div> MUST fail empty-route-render
+    const emptyPageMarkerReport = await verifyMechaneRoutes({
+      routes: [{ path: '/empty-page-marker' }],
+      renderRoute: async () => ({
+        container: asHtmlElement(el('div', {}, [el('div', { 'data-mechane-page': '' }, [])])),
+        unmount: () => undefined,
+      }),
+    });
+
+    assert.equal(emptyPageMarkerReport.isPassed, false);
+    assert.ok(
+      emptyPageMarkerReport.results[0]?.report.violations.some((violation) => violation.code === 'empty-route-render'),
+      `Expected empty-route-render on empty [data-mechane-page], got: ${JSON.stringify(emptyPageMarkerReport.results[0]?.report.violations)}`,
+    );
+
+    // 5. Empty unhidden [role="tabpanel"] after clicking a tab MUST fail
+    const emptyTabPanelReport = await verifyMechaneRoutes({
+      routes: [{ path: '/empty-tab-panel' }],
+      renderRoute: async () => {
+        const panel1 = el('div', { id: 'p-1', role: 'tabpanel' }, [el('p', {}, [], 'Overview content')]);
+        const emptyPanel2 = el('div', { id: 'p-2', role: 'tabpanel', hidden: '' }, []);
+        const tab1 = el('button', { 'role': 'tab', 'aria-selected': 'true', 'aria-controls': 'p-1' }, [], 'Overview');
+        const tab2 = el(
+          'button',
+          { 'role': 'tab', 'aria-selected': 'false', 'aria-controls': 'p-2' },
+          [],
+          'Details',
+          () => {
+            tab1.setAttribute('aria-selected', 'false');
+            tab2.setAttribute('aria-selected', 'true');
+            panel1.setAttribute('hidden', '');
+            emptyPanel2.removeAttribute('hidden');
+          },
+        );
+
+        return {
+          container: asHtmlElement(
+            el('div', {}, [
+              el('main', { 'data-mechane-page': 'workspace', 'data-page-viewport': '' }, [
+                el('div', { 'data-mechane-tab-bar': 'top' }, [el('div', { role: 'tablist' }, [tab1, tab2])]),
+                panel1,
+                emptyPanel2,
+              ]),
+            ]),
+          ),
+          unmount: () => undefined,
+        };
+      },
+    });
+
+    assert.equal(emptyTabPanelReport.isPassed, false);
+    assert.ok(
+      emptyTabPanelReport.results[0]?.tabs[0]?.report.violations.some(
+        (violation) => violation.code === 'empty-route-render',
+      ),
+      `Expected empty-route-render on empty active tabpanel, got: ${JSON.stringify(emptyTabPanelReport.results[0]?.tabs)}`,
+    );
   });
 
   await test('verifyMutationLock passes on locked trigger and fails on unlocked or double-firing trigger', async () => {
@@ -708,6 +853,40 @@ await describe('0.130.0 verify runtime & interaction verifiers', async () => {
       async () =>
         verifyMutationLock(badButton, { resolve: resolveBad, promise: badPromise, getInvocationCount: () => badRuns }),
       /verifyMutationLock failed/,
+    );
+
+    // Broken handler that only locks in a microtask MUST fail because both clicks fire synchronously in the same turn
+    let resolveMicrotask!: () => void;
+    const microtaskPromise = new Promise<void>((res) => {
+      resolveMicrotask = res;
+    });
+    let microtaskRuns = 0;
+    let microtaskLocked = false;
+    const microtaskOnlyLockButton = {
+      getAttribute: (name: string) => (name === 'aria-disabled' && microtaskLocked ? 'true' : null),
+      click: () => {
+        if (microtaskLocked) {
+          return;
+        }
+
+        microtaskRuns += 1;
+        queueMicrotask(() => {
+          microtaskLocked = true;
+        });
+        void microtaskPromise.then(() => {
+          microtaskLocked = false;
+        });
+      },
+    };
+
+    await assert.rejects(
+      async () =>
+        verifyMutationLock(microtaskOnlyLockButton, {
+          resolve: resolveMicrotask,
+          promise: microtaskPromise,
+          getInvocationCount: () => microtaskRuns,
+        }),
+      /ran 2 time\(s\)/,
     );
   });
 
@@ -805,6 +984,7 @@ await describe('0.130.0 canonical 1-path catalog', async () => {
         CollectionPageProps: { kind: 'type', declaration: 'dist/collections.d.ts' },
       },
       '@mechane-ai/elements/unsafe': { UnsafeCollectionTable: { kind: 'value', declaration: 'dist/unsafe.d.ts' } },
+      '@mechane-ai/elements/charts/plot': { Plot: { kind: 'value', declaration: 'dist/charts/plot.d.ts' } },
     },
   };
 
@@ -854,5 +1034,13 @@ await describe('0.130.0 canonical 1-path catalog', async () => {
     const parsed = JSON.parse(cli.stdout) as { readonly recipes: ReadonlyArray<{ readonly slug: string }> };
 
     assert.equal(parsed.recipes.length, 3);
+
+    // Deprecated @mechane-ai/elements/charts/plot is classified as unsafe identically to /unsafe/plot
+    const plotAll = lookup(sampleCatalog, 'plot', { all: true });
+    const plotExport = plotAll.exports?.find((entry) => entry.specifier === '@mechane-ai/elements/charts/plot');
+
+    assert.equal(plotExport?.safetyTier, 'unsafe');
+    assert.equal(plotExport?.ownerHost, 'UnsafeEscapeHatch');
+    assert.equal(lookup(sampleCatalog, 'plot').exports?.length ?? 0, 0);
   });
 });

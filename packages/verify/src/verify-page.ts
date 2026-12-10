@@ -983,15 +983,44 @@ function hasRenderedRealContent(node: Element): boolean {
  */
 export function verifyNavigationNoFlash(root?: ParentNode): VerifyReport {
   const container: ParentNode = root ?? globalThis.document;
+  const candidateNodes: HTMLElement[] = [];
 
-  const flashCandidates = Array.from(container.querySelectorAll<HTMLElement>(NAVIGATION_FLASH_SELECTOR)).filter(
-    (node) => node.closest('[hidden], [aria-hidden="true"]') === null,
-  );
+  if ('matches' in container && typeof container.matches === 'function') {
+    if (container.matches(NAVIGATION_FLASH_SELECTOR)) {
+      candidateNodes.push(container as unknown as HTMLElement);
+    }
+  } else if ('dataset' in container && typeof container.dataset === 'object' && container.dataset !== null) {
+    const rootElement = container as unknown as HTMLElement;
+    const rootDataset = rootElement.dataset;
+
+    if (
+      rootDataset['mechaneReadState'] === 'cold' ||
+      Object.hasOwn(rootDataset, 'mechanePlaceholder') ||
+      Object.hasOwn(rootDataset, 'mechaneSkeleton') ||
+      Object.hasOwn(rootDataset, 'skeleton') ||
+      (typeof rootElement.getAttribute === 'function' && rootElement.getAttribute('aria-busy') === 'true')
+    ) {
+      candidateNodes.push(rootElement);
+    }
+  }
+
+  candidateNodes.push(...Array.from(container.querySelectorAll<HTMLElement>(NAVIGATION_FLASH_SELECTOR)));
+
+  const flashCandidates = candidateNodes.filter((node) => {
+    if (typeof node.closest === 'function') {
+      return node.closest('[hidden], [aria-hidden="true"]') === null;
+    }
+
+    return true;
+  });
 
   const violations: VerifyViolation[] = [];
 
   for (const node of flashCandidates) {
-    const ownReadState = node.getAttribute('data-mechane-read-state');
+    const ownReadState =
+      (typeof node.getAttribute === 'function' ? node.getAttribute('data-mechane-read-state') : null) ??
+      node.dataset?.['mechaneReadState'] ??
+      null;
 
     if (ownReadState === 'cold') {
       violations.push({

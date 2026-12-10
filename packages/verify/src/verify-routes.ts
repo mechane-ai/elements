@@ -73,20 +73,61 @@ function isClickableElement(element: Element): element is HTMLElement {
   return 'click' in element && typeof element.click === 'function';
 }
 
-function checkRouteRenderedContent(container: HTMLElement, path: string): ReadonlyArray<VerifyViolation> {
-  const hasPageMarker =
-    (typeof container.matches === 'function' && container.matches('[data-mechane-page]')) ||
-    container.querySelector('[data-mechane-page]') !== null;
-  const hasVisibleText = (container.textContent ?? '').trim().length > 0;
+const VISUAL_DATA_CONTENT_SELECTOR =
+  'svg, canvas, img, video, table, [role="grid"], [role="img"], [data-mechane-table], [data-mechane-chart], [data-mechane-details], [data-mechane-metric], [data-mechane-empty-state], input, textarea, select, [role="textbox"], [role="combobox"], [role="listbox"]';
 
-  if (hasPageMarker || hasVisibleText) {
+function hasVisibleNonEmptyContent(root: Element): boolean {
+  if (!isVisibleElement(root)) {
+    return false;
+  }
+
+  if (
+    (typeof root.matches === 'function' && root.matches(VISUAL_DATA_CONTENT_SELECTOR)) ||
+    Array.from(root.querySelectorAll(VISUAL_DATA_CONTENT_SELECTOR)).some(isVisibleElement)
+  ) {
+    return true;
+  }
+
+  const rawText = (root.textContent ?? '').trim();
+
+  if (rawText.length === 0) {
+    return false;
+  }
+
+  const outermostHiddenNodes = Array.from(root.querySelectorAll('[hidden], [aria-hidden="true"]')).filter((el) => {
+    let parent = el.parentElement;
+
+    while (parent !== null && parent !== root) {
+      if (typeof parent.matches === 'function' && parent.matches('[hidden], [aria-hidden="true"]')) {
+        return false;
+      }
+
+      parent = parent.parentElement;
+    }
+
+    return true;
+  });
+
+  const hiddenChars = outermostHiddenNodes.reduce((sum, el) => sum + (el.textContent ?? '').trim().length, 0);
+
+  return rawText.length > hiddenChars;
+}
+
+function checkRouteRenderedContent(container: HTMLElement, path: string): ReadonlyArray<VerifyViolation> {
+  const pageRoot =
+    typeof container.matches === 'function' && container.matches('[data-mechane-page]')
+      ? container
+      : container.querySelector('[data-mechane-page]');
+  const targetRoot = pageRoot ?? container;
+
+  if (hasVisibleNonEmptyContent(targetRoot)) {
     return [];
   }
 
   return [
     {
       code: 'empty-route-render',
-      message: `Route "${path}" rendered an empty container with no [data-mechane-page] or visible text. Ensure the route mounted real page content before verification.`,
+      message: `Route "${path}" rendered no visible text or visual/data content inside ${pageRoot !== null ? '[data-mechane-page]' : 'its container'}. Ensure the route mounted real page content before verification.`,
       selector: '[data-mechane-page]',
     },
   ];
@@ -159,14 +200,27 @@ function checkTabTransition(
         message: `Clicking tab "${tabLabel}" did not expose its associated panel #${controlsId}. Ensure selecting the tab renders and unhides its controlled tabpanel.`,
         selector: '[role="tabpanel"]',
       });
+    } else if (!hasVisibleNonEmptyContent(targetPanel)) {
+      violations.push({
+        code: 'empty-route-render',
+        message: `Clicking tab "${tabLabel}" exposed panel #${controlsId} with no visible text or visual/data content. Ensure selecting the tab renders real panel content.`,
+        selector: '[role="tabpanel"]',
+      });
     }
   } else {
     const panels = Array.from(container.querySelectorAll('[role="tabpanel"]'));
+    const visiblePanels = panels.filter(isVisibleElement);
 
-    if (panels.length > 0 && !panels.some(isVisibleElement)) {
+    if (panels.length > 0 && visiblePanels.length === 0) {
       violations.push({
         code: 'inert-tab',
         message: `Clicking tab "${tabLabel}" left all [role="tabpanel"] elements hidden. Ensure selecting the tab exposes a visible tabpanel.`,
+        selector: '[role="tabpanel"]',
+      });
+    } else if (visiblePanels.length > 0 && !visiblePanels.some(hasVisibleNonEmptyContent)) {
+      violations.push({
+        code: 'empty-route-render',
+        message: `Clicking tab "${tabLabel}" exposed an empty [role="tabpanel"] with no visible text or visual/data content. Ensure selecting the tab renders real panel content.`,
         selector: '[role="tabpanel"]',
       });
     }

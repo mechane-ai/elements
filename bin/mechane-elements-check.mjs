@@ -23,7 +23,7 @@ const MAX_EMPTY_STATE_BODY_CHARS = 160;
 const MIN_COLUMN_ARRAY_MATCHES = 2;
 
 const ELEMENTS_SPECIFIER_RE = /^@mechane-ai\/elements(?:\/|$)/;
-const UNSAFE_SPECIFIER_RE = /^@mechane-ai\/elements\/unsafe(?:\/|$)/;
+const UNSAFE_SPECIFIER_RE = /^@mechane-ai\/elements\/(?:unsafe(?:\/|$)|charts\/plot(?:\/|$))/;
 const DESCRIPTOR_ARRAY_KEYS = new Set(['tabs', 'items', 'columns', 'filters', 'actions']);
 const SYNC_LOCAL_ACTION_PROPS = new Set(['onSelect', 'onNavigate']);
 const VISIBLE_LOADING_COPY_RE = /^(?:loading|checking|fetching|initializing)\b/i;
@@ -231,12 +231,18 @@ const USAGE = [
  *   readonly activeBranch: number[] | null;
  * }} BlockScope
  *
+ * @typedef {{ readonly canonical: string; readonly fromElements: boolean; readonly fromUnsafe: boolean }} ResolvedSymbol
+ *
  * @typedef {{
  *   readonly ancestors: ReadonlyArray<string>;
  *   readonly inActionProp: boolean;
  *   readonly inHeaderSlot: boolean;
+ *   readonly inElementsJsx: boolean;
+ *   readonly inElementsJsxProp: boolean;
  *   readonly blockScope: BlockScope;
  *   readonly shadowedLocals: ReadonlySet<string>;
+ *   readonly symbolAliases: ReadonlyMap<string, ResolvedSymbol>;
+ *   readonly varInits: ReadonlyMap<string, AstNode>;
  * }} WalkContext
  */
 
@@ -1001,42 +1007,6 @@ function collectPatternIdentifiers(rawPattern, out) {
 }
 
 /**
- * Collects locally declared value names from a list of statements (top-level or block body).
- *
- * @param {ReadonlyArray<AstNode>} statements Statement AST nodes.
- * @returns {Set<string>} Declared local identifier names.
- */
-function collectDeclaredNames(statements) {
-  /** @type {Set<string>} */
-  const names = new Set();
-
-  for (const stmt of statements) {
-    const decl =
-      stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportDefaultDeclaration'
-        ? toNode(stmt.declaration)
-        : stmt;
-
-    if (decl === null) {
-      continue;
-    }
-
-    if (decl.type === 'FunctionDeclaration' || decl.type === 'ClassDeclaration') {
-      const id = toNode(decl.id);
-
-      if (id?.type === 'Identifier' && typeof id.name === 'string') {
-        names.add(id.name);
-      }
-    } else if (decl.type === 'VariableDeclaration') {
-      for (const declarator of toNodeArray(decl.declarations)) {
-        collectPatternIdentifiers(declarator.id, names);
-      }
-    }
-  }
-
-  return names;
-}
-
-/**
  * Returns true if the expression (unwrapped through JSX containers and TS assertions) is an inline `async` function.
  *
  * @param {unknown} rawNode Expression or JSXAttribute.value AST node.
@@ -1064,39 +1034,6 @@ function isAsyncFunctionNode(rawNode) {
     (current.type === 'ArrowFunctionExpression' || current.type === 'FunctionExpression') &&
     current.async === true
   );
-}
-
-/**
- * Extracts a full dotted callee path (e.g. `['E', 'tableColumns', 'unsafeCell']`) when non-computed.
- *
- * @param {unknown} rawCallee CallExpression.callee AST node.
- * @returns {ReadonlyArray<string>} Identifier segments in order, or empty array when dynamic.
- */
-function readCalleePath(rawCallee) {
-  const callee = toNode(rawCallee);
-
-  if (callee === null) {
-    return [];
-  }
-
-  if (callee.type === 'Identifier' && typeof callee.name === 'string') {
-    return [callee.name];
-  }
-
-  if (callee.type === 'MemberExpression' && callee.computed !== true) {
-    const prop = toNode(callee.property);
-    const propName = prop?.type === 'Identifier' && typeof prop.name === 'string' ? prop.name : '';
-
-    if (propName.length === 0) {
-      return [];
-    }
-
-    const prefix = readCalleePath(callee.object);
-
-    return prefix.length > 0 ? [...prefix, propName] : [];
-  }
-
-  return [];
 }
 
 /**
@@ -1308,7 +1245,6 @@ function checkFile(filePath, cwd) {
    * >}
    */
   const importsByLocal = new Map();
-  const topLevelDeclarations = collectDeclaredNames(toNodeArray(parsed.program.body));
   /** @type {Set<number>} */
   const checkedSecondaryOffsets = new Set();
   /** @type {Set<number>} */
@@ -1317,6 +1253,8 @@ function checkFile(filePath, cwd) {
   const checkedColumnLabelOffsets = new Set();
   /** @type {Set<number>} */
   const checkedDuplicateIdOffsets = new Set();
+  /** @type {Set<number>} */
+  const checkedAsyncActionOffsets = new Set();
   /** @type {Set<number>} */
   const reportedBlockLines = new Set();
   /** @type {Set<number>} */
@@ -1424,18 +1362,39 @@ function checkFile(filePath, cwd) {
    *
    * @param {string} rawTag JSX tag name or dotted identifier as written.
    * @param {ReadonlySet<string>} [shadowedLocals] Locally declared identifiers shadowing module imports.
-   * @returns {{ readonly canonical: string; readonly fromElements: boolean; readonly fromUnsafe: boolean }} Canonical
-   *   name and `@mechane-ai/elements` provenance flags.
+   * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally destructured/aliased elements symbols.
+   * @returns {ResolvedSymbol} Canonical name and `@mechane-ai/elements` provenance flags.
    */
-  function resolveTag(rawTag, shadowedLocals) {
+  function resolveTag(rawTag, shadowedLocals, symbolAliases) {
     if (rawTag.length === 0) {
       return { canonical: '', fromElements: false, fromUnsafe: false };
     }
 
     const parts = rawTag.split('.');
     const rootIdent = parts[0] ?? rawTag;
+    const alias = symbolAliases?.get(rootIdent);
 
-    if (topLevelDeclarations.has(rootIdent) || shadowedLocals?.has(rootIdent) === true) {
+    if (alias !== undefined) {
+      if (alias.canonical === '*') {
+        const memberPath = parts.slice(1).join('.');
+
+        return {
+          canonical: memberPath.length > 0 ? memberPath : rawTag,
+          fromElements: alias.fromElements && memberPath.length > 0,
+          fromUnsafe: alias.fromUnsafe && memberPath.length > 0,
+        };
+      }
+
+      const suffix = parts.length > 1 ? `.${parts.slice(1).join('.')}` : '';
+
+      return {
+        canonical: `${alias.canonical}${suffix}`,
+        fromElements: alias.fromElements,
+        fromUnsafe: alias.fromUnsafe,
+      };
+    }
+
+    if (shadowedLocals?.has(rootIdent) === true) {
       return { canonical: rawTag, fromElements: false, fromUnsafe: false };
     }
 
@@ -1466,6 +1425,220 @@ function checkFile(filePath, cwd) {
       fromElements: binding.fromElements,
       fromUnsafe: binding.fromUnsafe,
     };
+  }
+
+  /**
+   * Resolves an arbitrary Identifier or MemberExpression (including computed string keys) back to its elements symbol
+   * provenance, accounting for destructured and aliased local bindings.
+   *
+   * @param {unknown} rawExpr Candidate AST expression.
+   * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
+   * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally aliased elements symbols.
+   * @returns {ResolvedSymbol} Resolved canonical symbol path and provenance flags.
+   */
+  function resolveExprSymbol(rawExpr, shadowedLocals, symbolAliases) {
+    const node = unwrapExpression(rawExpr);
+
+    if (node === null) {
+      return { canonical: '', fromElements: false, fromUnsafe: false };
+    }
+
+    if (node.type === 'Identifier' && typeof node.name === 'string') {
+      const alias = symbolAliases?.get(node.name);
+
+      if (alias !== undefined) {
+        return alias;
+      }
+
+      if (shadowedLocals?.has(node.name) === true) {
+        return { canonical: node.name, fromElements: false, fromUnsafe: false };
+      }
+
+      const binding = importsByLocal.get(node.name);
+
+      if (binding === undefined) {
+        return { canonical: node.name, fromElements: false, fromUnsafe: false };
+      }
+
+      if (binding.kind === 'namespace') {
+        return { canonical: '*', fromElements: binding.fromElements, fromUnsafe: binding.fromUnsafe };
+      }
+
+      if (binding.kind === 'default') {
+        return { canonical: node.name, fromElements: binding.fromElements, fromUnsafe: binding.fromUnsafe };
+      }
+
+      return { canonical: binding.imported, fromElements: binding.fromElements, fromUnsafe: binding.fromUnsafe };
+    }
+
+    if (node.type === 'MemberExpression') {
+      let propName = '';
+
+      if (node.computed === true) {
+        propName = staticStringOf(node.property) ?? '';
+      } else {
+        const prop = toNode(node.property);
+
+        propName = prop?.type === 'Identifier' && typeof prop.name === 'string' ? prop.name : '';
+      }
+
+      if (propName.length === 0) {
+        return { canonical: '', fromElements: false, fromUnsafe: false };
+      }
+
+      const base = resolveExprSymbol(node.object, shadowedLocals, symbolAliases);
+
+      if (!base.fromElements && !base.fromUnsafe) {
+        return { canonical: '', fromElements: false, fromUnsafe: false };
+      }
+
+      const canonical = base.canonical === '*' ? propName : `${base.canonical}.${propName}`;
+
+      return { canonical, fromElements: base.fromElements, fromUnsafe: base.fromUnsafe };
+    }
+
+    return { canonical: '', fromElements: false, fromUnsafe: false };
+  }
+
+  /**
+   * Binds local identifiers declared via destructuring or assignment from an elements symbol into `outAliases`.
+   *
+   * @param {unknown} rawPattern Binding pattern AST node (`Identifier`, `ObjectPattern`, `AssignmentPattern`).
+   * @param {ResolvedSymbol} resolvedInit Provenance of the initializer expression.
+   * @param {Map<string, ResolvedSymbol>} outAliases Destination alias map.
+   */
+  function collectPatternAliases(rawPattern, resolvedInit, outAliases) {
+    if (!resolvedInit.fromElements && !resolvedInit.fromUnsafe) {
+      return;
+    }
+
+    const pattern = toNode(rawPattern);
+
+    if (pattern === null) {
+      return;
+    }
+
+    if (pattern.type === 'Identifier' && typeof pattern.name === 'string') {
+      outAliases.set(pattern.name, resolvedInit);
+      return;
+    }
+
+    if (pattern.type === 'AssignmentPattern') {
+      collectPatternAliases(pattern.left, resolvedInit, outAliases);
+      return;
+    }
+
+    if (pattern.type === 'ObjectPattern') {
+      for (const prop of toNodeArray(pattern.properties)) {
+        if (prop.type !== 'Property') {
+          continue;
+        }
+
+        const keyName = propertyKeyName(prop);
+
+        if (keyName.length === 0) {
+          continue;
+        }
+
+        const childCanonical = resolvedInit.canonical === '*' ? keyName : `${resolvedInit.canonical}.${keyName}`;
+
+        collectPatternAliases(
+          prop.value,
+          { canonical: childCanonical, fromElements: resolvedInit.fromElements, fromUnsafe: resolvedInit.fromUnsafe },
+          outAliases,
+        );
+      }
+    }
+  }
+
+  /**
+   * Collects shadowed locals, destructured/aliased elements symbols, and local variable initializers for a statement
+   * list (module top-level or block body).
+   *
+   * @param {ReadonlyArray<AstNode>} statements Statement AST nodes.
+   * @param {ReadonlySet<string>} baseShadowed Outer shadowed locals.
+   * @param {ReadonlyMap<string, ResolvedSymbol>} baseAliases Outer elements symbol aliases.
+   * @param {ReadonlyMap<string, AstNode>} baseVarInits Outer variable initializers.
+   * @returns {{
+   *   readonly shadowedLocals: Set<string>;
+   *   readonly symbolAliases: Map<string, ResolvedSymbol>;
+   *   readonly varInits: Map<string, AstNode>;
+   * }} Next scope binding maps.
+   */
+  function collectScopeBindings(statements, baseShadowed, baseAliases, baseVarInits) {
+    /** @type {Set<string>} */
+    const nextShadowed = new Set(baseShadowed);
+    /** @type {Map<string, ResolvedSymbol>} */
+    const nextAliases = new Map(baseAliases);
+    /** @type {Map<string, AstNode>} */
+    const nextVarInits = new Map(baseVarInits);
+
+    for (const stmt of statements) {
+      const decl =
+        stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportDefaultDeclaration'
+          ? toNode(stmt.declaration)
+          : stmt;
+
+      if (decl === null) {
+        continue;
+      }
+
+      if (decl.type === 'FunctionDeclaration' || decl.type === 'ClassDeclaration') {
+        const id = toNode(decl.id);
+
+        if (id?.type === 'Identifier' && typeof id.name === 'string') {
+          nextShadowed.add(id.name);
+          nextAliases.delete(id.name);
+          nextVarInits.delete(id.name);
+        }
+      }
+    }
+
+    for (const stmt of statements) {
+      const decl =
+        stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportDefaultDeclaration'
+          ? toNode(stmt.declaration)
+          : stmt;
+
+      if (decl === null || decl.type !== 'VariableDeclaration') {
+        continue;
+      }
+
+      for (const declarator of toNodeArray(decl.declarations)) {
+        /** @type {Set<string>} */
+        const boundIds = new Set();
+
+        collectPatternIdentifiers(declarator.id, boundIds);
+        const resolvedInit = resolveExprSymbol(declarator.init, nextShadowed, nextAliases);
+
+        for (const name of boundIds) {
+          nextShadowed.add(name);
+          nextAliases.delete(name);
+          nextVarInits.delete(name);
+        }
+
+        if (resolvedInit.fromElements || resolvedInit.fromUnsafe) {
+          /** @type {Map<string, ResolvedSymbol>} */
+          const freshAliases = new Map();
+
+          collectPatternAliases(declarator.id, resolvedInit, freshAliases);
+
+          for (const [aliasName, aliasTarget] of freshAliases) {
+            nextAliases.set(aliasName, aliasTarget);
+            nextShadowed.delete(aliasName);
+          }
+        } else {
+          const idNode = toNode(declarator.id);
+          const initNode = toNode(declarator.init);
+
+          if (idNode?.type === 'Identifier' && typeof idNode.name === 'string' && initNode !== null) {
+            nextVarInits.set(idNode.name, initNode);
+          }
+        }
+      }
+    }
+
+    return { shadowedLocals: nextShadowed, symbolAliases: nextAliases, varInits: nextVarInits };
   }
 
   /**
@@ -1591,9 +1764,11 @@ function checkFile(filePath, cwd) {
    *
    * @param {unknown} rawElement Array element AST node.
    * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
+   * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally aliased elements symbols.
+   * @param {boolean} [allowPlainObject] Whether plain column-shaped object literals should match.
    * @returns {AstNode | null} Column spec object expression or null when not a column definition.
    */
-  function extractColumnSpecObject(rawElement, shadowedLocals) {
+  function extractColumnSpecObject(rawElement, shadowedLocals, symbolAliases, allowPlainObject = true) {
     const node = unwrapExpression(rawElement);
 
     if (node === null) {
@@ -1601,20 +1776,17 @@ function checkFile(filePath, cwd) {
     }
 
     if (node.type === 'CallExpression') {
-      const calleePath = readCalleePath(node.callee);
+      const resolvedCallee = resolveExprSymbol(node.callee, shadowedLocals, symbolAliases);
 
-      if (calleePath.length >= 2) {
-        const resolved = resolveTag(calleePath.slice(0, -1).join('.'), shadowedLocals);
-
-        if (resolved.fromElements && resolved.canonical === 'tableColumns') {
-          return unwrapExpression(toNodeArray(node.arguments).at(0));
-        }
+      if (resolvedCallee.fromElements && resolvedCallee.canonical.startsWith('tableColumns.')) {
+        return unwrapExpression(toNodeArray(node.arguments).at(0));
       }
 
       return null;
     }
 
     if (
+      allowPlainObject &&
       node.type === 'ObjectExpression' &&
       objectPropertyNode(node, 'id') !== null &&
       objectPropertyNode(node, 'label') !== null &&
@@ -1659,13 +1831,19 @@ function checkFile(filePath, cwd) {
   }
 
   /**
-   * Flags duplicate literal `id` strings inside `tabs`, `items`, `columns`, `filters`, or `actions` array literals.
+   * Flags duplicate literal `id` strings inside `tabs`, `items`, `columns`, `filters`, or `actions` array literals
+   * with `@mechane-ai/elements` provenance.
    *
    * @param {unknown} rawArrayExpr Candidate `ArrayExpression` (optionally wrapped in TS assertions).
    * @param {string} containerName Property, prop, or variable name (`tabs`, `items`, `columns`, `filters`, `actions`).
    * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
+   * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally aliased elements symbols.
    */
-  function checkDuplicateDescriptorIds(rawArrayExpr, containerName, shadowedLocals) {
+  function checkDuplicateDescriptorIds(rawArrayExpr, containerName, shadowedLocals, symbolAliases) {
+    if (!hasElementsImport) {
+      return;
+    }
+
     const arrayNode = unwrapExpression(rawArrayExpr);
 
     if (arrayNode === null || arrayNode.type !== 'ArrayExpression') {
@@ -1695,17 +1873,13 @@ function checkFile(filePath, cwd) {
       if (unwrapped.type === 'ObjectExpression') {
         specObj = unwrapped;
       } else if (unwrapped.type === 'CallExpression') {
-        const calleePath = readCalleePath(unwrapped.callee);
+        const resolvedCallee = resolveExprSymbol(unwrapped.callee, shadowedLocals, symbolAliases);
 
-        if (calleePath.length >= 2) {
-          const objResolved = resolveTag(calleePath.slice(0, -1).join('.'), shadowedLocals);
+        if (resolvedCallee.fromElements && resolvedCallee.canonical.startsWith('tableColumns.')) {
+          const firstArg = unwrapExpression(toNodeArray(unwrapped.arguments).at(0));
 
-          if (objResolved.fromElements && objResolved.canonical === 'tableColumns') {
-            const firstArg = unwrapExpression(toNodeArray(unwrapped.arguments).at(0));
-
-            if (firstArg !== null && firstArg.type === 'ObjectExpression') {
-              specObj = firstArg;
-            }
+          if (firstArg !== null && firstArg.type === 'ObjectExpression') {
+            specObj = firstArg;
           }
         }
       }
@@ -1742,13 +1916,94 @@ function checkFile(filePath, cwd) {
   }
 
   /**
+   * Checks an elements action/navigation descriptor object or array of descriptor objects for inline `async` sync
+   * handlers (`onSelect`, `onNavigate`, or `kind: 'local'` `onAction`), resolving local variable references inside
+   * elements JSX props.
+   *
+   * @param {unknown} rawExpr Candidate ObjectExpression, ArrayExpression, or Identifier.
+   * @param {number} fallbackOffset Source offset fallback.
+   * @param {ReadonlyMap<string, AstNode>} [varInits] In-scope variable initializers.
+   * @param {Set<string>} [seenVars] Cycle guard for variable lookups.
+   */
+  function checkAsyncSyncActionDescriptor(rawExpr, fallbackOffset, varInits, seenVars) {
+    if (!hasElementsImport) {
+      return;
+    }
+
+    const expr = unwrapExpression(rawExpr);
+
+    if (expr === null) {
+      return;
+    }
+
+    if (expr.type === 'Identifier' && typeof expr.name === 'string' && varInits !== undefined) {
+      const visited = seenVars ?? new Set();
+
+      if (visited.has(expr.name)) {
+        return;
+      }
+
+      visited.add(expr.name);
+      const target = varInits.get(expr.name);
+
+      if (target !== undefined) {
+        checkAsyncSyncActionDescriptor(target, fallbackOffset, varInits, visited);
+      }
+
+      return;
+    }
+
+    if (expr.type === 'ArrayExpression') {
+      for (const element of toNodeArray(expr.elements)) {
+        checkAsyncSyncActionDescriptor(element, fallbackOffset, varInits, seenVars);
+      }
+
+      return;
+    }
+
+    if (expr.type !== 'ObjectExpression') {
+      return;
+    }
+
+    const objKind = objectPropertyString(expr, 'kind');
+
+    for (const prop of toNodeArray(expr.properties)) {
+      if (prop.type !== 'Property') {
+        continue;
+      }
+
+      const propKey = propertyKeyName(prop);
+      const isSyncProp = SYNC_LOCAL_ACTION_PROPS.has(propKey) || (propKey === 'onAction' && objKind === 'local');
+
+      if (isSyncProp && isAsyncFunctionNode(prop.value)) {
+        const propOffset = typeof prop.start === 'number' ? prop.start : fallbackOffset;
+
+        if (!checkedAsyncActionOffsets.has(propOffset)) {
+          checkedAsyncActionOffsets.add(propOffset);
+          errors.push({
+            file: rel,
+            line: lineOf(source, propOffset),
+            rule: 'mechane/no-async-sync-action',
+            message: `Synchronous local action "${propKey}" must not use an inline async function. Fix: Use a PageAction with kind: 'mutate' or <MutationButton> so pending lock and error handling are managed automatically.`,
+          });
+        }
+      }
+    }
+  }
+
+  /**
    * Checks a static array of column definitions against `MAX_TABLE_COLUMNS` (excluding `isSecondary: true` columns).
    *
    * @param {unknown} rawArrayExpr Candidate `ArrayExpression` (optionally wrapped in `as const` / `satisfies`).
-   * @param {boolean} isExplicitColumnsProp True when passed directly via a `columns={...}` prop.
+   * @param {boolean} isExplicitColumnsProp True when passed directly via a `columns={...}` prop on an elements host.
    * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
+   * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally aliased elements symbols.
    */
-  function checkColumnArray(rawArrayExpr, isExplicitColumnsProp, shadowedLocals) {
+  function checkColumnArray(rawArrayExpr, isExplicitColumnsProp, shadowedLocals, symbolAliases) {
+    if (!hasElementsImport) {
+      return;
+    }
+
     const arrayNode = unwrapExpression(rawArrayExpr);
 
     if (arrayNode === null || arrayNode.type !== 'ArrayExpression') {
@@ -1763,7 +2018,7 @@ function checkFile(filePath, cwd) {
 
     const elements = toNodeArray(arrayNode.elements);
     const columnSpecs = elements
-      .map((element) => extractColumnSpecObject(element, shadowedLocals))
+      .map((element) => extractColumnSpecObject(element, shadowedLocals, symbolAliases, isExplicitColumnsProp))
       .filter((spec) => spec !== null);
 
     if (!isExplicitColumnsProp && columnSpecs.length < MIN_COLUMN_ARRAY_MATCHES) {
@@ -1771,7 +2026,7 @@ function checkFile(filePath, cwd) {
     }
 
     checkedColumnArrayOffsets.add(arrayStart);
-    checkDuplicateDescriptorIds(arrayNode, 'columns', shadowedLocals);
+    checkDuplicateDescriptorIds(arrayNode, 'columns', shadowedLocals, symbolAliases);
 
     let primaryCount = 0;
 
@@ -2005,43 +2260,92 @@ function checkFile(filePath, cwd) {
       }
 
       const fnScope = createBlockScope();
-      const nextShadowed = new Set(context.shadowedLocals);
+      const paramShadowed = new Set(context.shadowedLocals);
+      const paramAliases = new Map(context.symbolAliases);
+      const paramVarInits = new Map(context.varInits);
+      /** @type {Set<string>} */
+      const paramNames = new Set();
 
       for (const param of toNodeArray(namedFn.fnNode.params)) {
-        collectPatternIdentifiers(param, nextShadowed);
+        collectPatternIdentifiers(param, paramNames);
+      }
+
+      for (const paramName of paramNames) {
+        paramShadowed.add(paramName);
+        paramAliases.delete(paramName);
+        paramVarInits.delete(paramName);
       }
 
       const fnBody = toNode(namedFn.fnNode.body);
-
-      if (fnBody?.type === 'BlockStatement') {
-        for (const localName of collectDeclaredNames(toNodeArray(fnBody.body))) {
-          nextShadowed.add(localName);
-        }
-      }
+      const fnBindings =
+        fnBody?.type === 'BlockStatement'
+          ? collectScopeBindings(toNodeArray(fnBody.body), paramShadowed, paramAliases, paramVarInits)
+          : { shadowedLocals: paramShadowed, symbolAliases: paramAliases, varInits: paramVarInits };
 
       walk(namedFn.fnNode.body, {
         ancestors: [],
         inActionProp: false,
         inHeaderSlot: false,
+        inElementsJsx: false,
+        inElementsJsxProp: false,
         blockScope: fnScope,
-        shadowedLocals: nextShadowed,
+        shadowedLocals: fnBindings.shadowedLocals,
+        symbolAliases: fnBindings.symbolAliases,
+        varInits: fnBindings.varInits,
       });
       flushBlockScope(fnScope);
 
       return;
     }
 
-    if (record.type === 'VariableDeclarator') {
-      const idNode = toNode(record.id);
-      const varName = idNode?.type === 'Identifier' && typeof idNode.name === 'string' ? idNode.name : '';
+    if (record.type === 'ArrowFunctionExpression' || record.type === 'FunctionExpression') {
+      /** @type {Set<string>} */
+      const paramNames = new Set();
 
-      if (DESCRIPTOR_ARRAY_KEYS.has(varName)) {
-        checkDuplicateDescriptorIds(record.init, varName, context.shadowedLocals);
+      for (const param of toNodeArray(record.params)) {
+        collectPatternIdentifiers(param, paramNames);
       }
+
+      const nextShadowed = new Set(context.shadowedLocals);
+      const nextAliases = new Map(context.symbolAliases);
+      const nextVarInits = new Map(context.varInits);
+
+      for (const paramName of paramNames) {
+        nextShadowed.add(paramName);
+        nextAliases.delete(paramName);
+        nextVarInits.delete(paramName);
+      }
+
+      walk(record.body, {
+        ...context,
+        shadowedLocals: nextShadowed,
+        symbolAliases: nextAliases,
+        varInits: nextVarInits,
+      });
+
+      return;
+    }
+
+    if (record.type === 'BlockStatement') {
+      const blockBindings = collectScopeBindings(
+        toNodeArray(record.body),
+        context.shadowedLocals,
+        context.symbolAliases,
+        context.varInits,
+      );
+
+      walk(record.body, {
+        ...context,
+        shadowedLocals: blockBindings.shadowedLocals,
+        symbolAliases: blockBindings.symbolAliases,
+        varInits: blockBindings.varInits,
+      });
+
+      return;
     }
 
     if (record.type === 'ArrayExpression') {
-      checkColumnArray(record, false, context.shadowedLocals);
+      checkColumnArray(record, false, context.shadowedLocals, context.symbolAliases);
     }
 
     if (record.type === 'ReturnStatement' && context.ancestors.length === 0) {
@@ -2058,8 +2362,15 @@ function checkFile(filePath, cwd) {
       const keyName = propertyKeyName(record);
       const valueNode = unwrapExpression(record.value);
 
-      if (DESCRIPTOR_ARRAY_KEYS.has(keyName) && valueNode?.type === 'ArrayExpression') {
-        checkDuplicateDescriptorIds(valueNode, keyName, context.shadowedLocals);
+      if (hasElementsImport && context.inElementsJsxProp && DESCRIPTOR_ARRAY_KEYS.has(keyName)) {
+        const resolvedTarget =
+          valueNode?.type === 'Identifier' && typeof valueNode.name === 'string'
+            ? context.varInits.get(valueNode.name)
+            : valueNode;
+
+        if (resolvedTarget !== undefined && resolvedTarget !== null) {
+          checkDuplicateDescriptorIds(resolvedTarget, keyName, context.shadowedLocals, context.symbolAliases);
+        }
       }
 
       if (keyName === 'tabs' && valueNode?.type === 'ArrayExpression') {
@@ -2104,26 +2415,8 @@ function checkFile(filePath, cwd) {
         checkActionSpecObject(record, startOffset);
       }
 
-      const objKind = objectPropertyString(record, 'kind');
-
-      for (const prop of toNodeArray(record.properties)) {
-        if (prop.type !== 'Property') {
-          continue;
-        }
-
-        const propKey = propertyKeyName(prop);
-        const isSyncProp = SYNC_LOCAL_ACTION_PROPS.has(propKey) || (propKey === 'onAction' && objKind === 'local');
-
-        if (isSyncProp && isAsyncFunctionNode(prop.value)) {
-          const propOffset = typeof prop.start === 'number' ? prop.start : startOffset;
-
-          errors.push({
-            file: rel,
-            line: lineOf(source, propOffset),
-            rule: 'mechane/no-async-sync-action',
-            message: `Synchronous local action "${propKey}" must not use an inline async function. Fix: Use a PageAction with kind: 'mutate' or <MutationButton> so pending lock and error handling are managed automatically.`,
-          });
-        }
+      if (hasElementsImport && context.inElementsJsxProp) {
+        checkAsyncSyncActionDescriptor(record, startOffset, context.varInits);
       }
 
       if (objectHasAnyKey(record, COLUMN_OBJECT_KEYS)) {
@@ -2147,12 +2440,7 @@ function checkFile(filePath, cwd) {
 
     if (record.type === 'CallExpression') {
       const { name, objectName } = readCalleeName(record.callee);
-      const calleePath = readCalleePath(record.callee);
-      const calleeMethod = calleePath.length >= 2 ? (calleePath.at(-1) ?? '') : name;
-      const resolvedCalleeObject =
-        calleePath.length >= 2
-          ? resolveTag(calleePath.slice(0, -1).join('.'), context.shadowedLocals)
-          : { canonical: '', fromElements: false, fromUnsafe: false };
+      const resolvedCallee = resolveExprSymbol(record.callee, context.shadowedLocals, context.symbolAliases);
 
       if (isUiFetchRestrictedPath && FETCH_CALLEE_NAMES.has(name) && GLOBAL_FETCH_OBJECTS.has(objectName)) {
         const fetchLine = lineOf(source, startOffset);
@@ -2168,7 +2456,17 @@ function checkFile(filePath, cwd) {
         }
       }
 
-      if (resolvedCalleeObject.fromElements && resolvedCalleeObject.canonical === 'tableColumns') {
+      if (resolvedCallee.fromElements && resolvedCallee.canonical === 'createQueryCodec') {
+        const firstArg = unwrapExpression(toNodeArray(record.arguments).at(0));
+        const filtersProp = objectPropertyNode(firstArg, 'filters');
+
+        if (filtersProp !== null) {
+          checkDuplicateDescriptorIds(filtersProp.value, 'filters', context.shadowedLocals, context.symbolAliases);
+        }
+      }
+
+      if (resolvedCallee.fromElements && resolvedCallee.canonical.startsWith('tableColumns.')) {
+        const calleeMethod = resolvedCallee.canonical.slice('tableColumns.'.length);
         const args = toNodeArray(record.arguments);
         const firstArg = args.at(0);
 
@@ -2221,11 +2519,26 @@ function checkFile(filePath, cwd) {
       const nameRecord = toNode(record.name);
       const attrName = typeof nameRecord?.name === 'string' ? nameRecord.name : '';
 
-      if (DESCRIPTOR_ARRAY_KEYS.has(attrName)) {
+      if (hasElementsImport && context.inElementsJsx) {
         const attrVal = toNode(record.value);
 
         if (attrVal?.type === 'JSXExpressionContainer') {
-          checkDuplicateDescriptorIds(attrVal.expression, attrName, context.shadowedLocals);
+          const exprNode = unwrapExpression(attrVal.expression);
+          const resolvedVar =
+            exprNode?.type === 'Identifier' && typeof exprNode.name === 'string'
+              ? context.varInits.get(exprNode.name)
+              : undefined;
+
+          if (DESCRIPTOR_ARRAY_KEYS.has(attrName)) {
+            checkDuplicateDescriptorIds(
+              resolvedVar ?? attrVal.expression,
+              attrName,
+              context.shadowedLocals,
+              context.symbolAliases,
+            );
+          }
+
+          checkAsyncSyncActionDescriptor(attrVal.expression, startOffset, context.varInits);
         }
       }
 
@@ -2234,7 +2547,12 @@ function checkFile(filePath, cwd) {
       const nextInHeaderSlot =
         context.inHeaderSlot || (PAGE_HEADER_HOST_COMPONENTS.has(hostTag) && PAGE_HEADER_SLOTS.has(attrName));
 
-      walk(record.value, { ...context, inActionProp: nextInActionProp, inHeaderSlot: nextInHeaderSlot });
+      walk(record.value, {
+        ...context,
+        inActionProp: nextInActionProp,
+        inHeaderSlot: nextInHeaderSlot,
+        inElementsJsxProp: context.inElementsJsx,
+      });
 
       return;
     }
@@ -2247,7 +2565,7 @@ function checkFile(filePath, cwd) {
       }
 
       const rawTag = jsxTagName(opening.name);
-      const { canonical, fromElements, fromUnsafe } = resolveTag(rawTag, context.shadowedLocals);
+      const { canonical, fromElements, fromUnsafe } = resolveTag(rawTag, context.shadowedLocals, context.symbolAliases);
       const children = toNodeArray(record.children);
       const isInsideErrorBoundary = context.ancestors.includes('EmptyState') || context.ancestors.includes('ReadView');
 
@@ -2400,7 +2718,7 @@ function checkFile(filePath, cwd) {
         if (canonical === 'SegmentedControl.Root') {
           const hasDynamicMap = containsMapCall(children);
           const itemCount = countMatchingJsx(children, (tag) => {
-            const resolvedItem = resolveTag(tag, context.shadowedLocals);
+            const resolvedItem = resolveTag(tag, context.shadowedLocals, context.symbolAliases);
 
             return resolvedItem.fromElements && resolvedItem.canonical === 'SegmentedControl.Item';
           });
@@ -2430,13 +2748,13 @@ function checkFile(filePath, cwd) {
           const columnsVal = toNode(columnsAttr?.value);
 
           if (columnsVal?.type === 'JSXExpressionContainer') {
-            checkColumnArray(columnsVal.expression, true, context.shadowedLocals);
+            checkColumnArray(columnsVal.expression, true, context.shadowedLocals, context.symbolAliases);
           }
         }
 
         if (canonical === 'MetricGrid') {
           const metricCount = countMatchingJsx(children, (tag) => {
-            const resolvedMetric = resolveTag(tag, context.shadowedLocals);
+            const resolvedMetric = resolveTag(tag, context.shadowedLocals, context.symbolAliases);
 
             return resolvedMetric.fromElements && resolvedMetric.canonical === 'Metric';
           });
@@ -2747,9 +3065,16 @@ function checkFile(filePath, cwd) {
         ...context,
         ancestors: [...context.ancestors, ancestorEntry],
         inHeaderSlot: context.inHeaderSlot || (fromElements && canonical === 'PageToolbar'),
+        inElementsJsx: false,
+        inElementsJsxProp: false,
       };
 
-      walk(opening, { ...context, ancestors: [...context.ancestors, ancestorEntry] });
+      walk(opening, {
+        ...context,
+        ancestors: [...context.ancestors, ancestorEntry],
+        inElementsJsx: fromElements,
+        inElementsJsxProp: false,
+      });
 
       for (const child of children) {
         walk(child, nextContext);
@@ -2766,13 +3091,18 @@ function checkFile(filePath, cwd) {
   }
 
   const rootScope = createBlockScope();
+  const rootBindings = collectScopeBindings(toNodeArray(parsed.program.body), new Set(), new Map(), new Map());
 
   walk(parsed.program, {
     ancestors: [],
     inActionProp: false,
     inHeaderSlot: false,
+    inElementsJsx: false,
+    inElementsJsxProp: false,
     blockScope: rootScope,
-    shadowedLocals: new Set(),
+    shadowedLocals: rootBindings.shadowedLocals,
+    symbolAliases: rootBindings.symbolAliases,
+    varInits: rootBindings.varInits,
   });
   flushBlockScope(rootScope);
 

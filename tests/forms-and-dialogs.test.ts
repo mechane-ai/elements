@@ -1,8 +1,10 @@
+import { createAsyncOptions } from '@ui-sdk/core/async-options';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import {
+  collectNativeFieldErrors,
   createFormTransactionController,
   DEFAULT_DISCARD_TITLE,
   isComboboxValueSelectable,
@@ -12,9 +14,11 @@ import {
 import type {
   CheckboxRootProps,
   ComboboxControlProps,
+  ComboboxLoadOptions,
   ComboboxOption,
   FormContextValue,
   FormDialogProps,
+  FormFieldComboboxProps,
   FormFieldTextProps,
   FormProps,
   FormSubmitResult,
@@ -139,6 +143,26 @@ const invalidDestructiveFormDialog: FormDialogProps<ProjectDraft> = {
   children: null,
 };
 
+const validRemoteCombobox: ComboboxControlProps<'compact' | 'large'> = {
+  label: 'Model',
+  value: null,
+  onValueChange: () => undefined,
+  loadOptions: async (query, signal) => {
+    void signal;
+
+    return query.length > 0 ? [{ value: 'compact', label: 'Compact' }] : [];
+  },
+  debounceMs: 150,
+  errorLabel: 'Could not search models.',
+  retryLabel: 'Retry search',
+};
+
+const validRemoteFormFieldCombobox: FormFieldComboboxProps<'compact' | 'large', 'model'> = {
+  name: 'model',
+  label: 'Model',
+  loadOptions: async () => [{ value: 'large', label: 'Large' }],
+};
+
 export type Stage2BFormsTypeContracts = readonly [
   typeof invalidInputStyle,
   typeof invalidInputClassName,
@@ -154,9 +178,12 @@ export type Stage2BFormsTypeContracts = readonly [
   typeof validDestructiveForm,
   typeof invalidDestructiveForm,
   typeof invalidDestructiveFormDialog,
+  typeof validRemoteCombobox,
+  typeof validRemoteFormFieldCombobox,
   FormContextValue<ProjectDraft>,
   FormSurfaceProps<ProjectDraft>,
   FormSubmitResult<ProjectDraft>,
+  ComboboxLoadOptions<'compact' | 'large'>,
   ComboboxOption<'compact' | 'large'>,
 ];
 
@@ -374,5 +401,217 @@ await describe('Form transaction model, FormDialog dismissal, and ComboboxContro
     assert.equal(resolveComboboxLabel('balanced', filteredRemoteItems, knownLabels), 'Balanced model');
     assert.equal(resolveComboboxLabel('compact', filteredRemoteItems, knownLabels), 'Compact model');
     assert.equal(resolveComboboxLabel('compact', [], undefined), 'compact');
+  });
+
+  await test('late submission from record A is ignored after recordKey changes or reset (generation guard)', async () => {
+    type Rec = { readonly name: string };
+    const resolvers: Array<{
+      readonly resolve: (value: FormSubmitResult<Rec>) => void;
+      readonly reject: (reason?: unknown) => void;
+    }> = [];
+
+    const controller = createFormTransactionController<Rec>({
+      recordKey: 'record-a',
+      initialValue: { name: 'Alpha' },
+      onSubmit: () =>
+        new Promise<FormSubmitResult<Rec>>((resolveSubmit, rejectSubmit) => {
+          resolvers.push({ resolve: resolveSubmit, reject: rejectSubmit });
+        }),
+    });
+
+    controller.setFieldValue('name', 'Alpha edited');
+    const submitA = controller.submit();
+    assert.equal(controller.isSubmitting(), true);
+
+    // Switch to record B while record A's submit is still in flight.
+    controller.syncRecord({ name: 'Beta' }, 'record-b');
+    assert.equal(controller.isSubmitting(), false);
+    assert.equal(controller.isDirty(), false);
+    assert.deepEqual(controller.getState().values, { name: 'Beta' });
+
+    // Edit record B and start submitting record B while A is still pending.
+    controller.setFieldValue('name', 'Beta edited');
+    const submitB = controller.submit();
+    assert.equal(controller.isSubmitting(), true);
+
+    // Now record A resolves late — must be completely ignored and must NOT overwrite B or unlock B!
+    resolvers[0]?.resolve({ status: 'ok', message: 'Saved A' });
+    const outcomeA = await submitA;
+    assert.deepEqual(outcomeA, { kind: 'stale' });
+    assert.equal(controller.isSubmitting(), true);
+    assert.equal(controller.getState().recordKey, 'record-b');
+    assert.deepEqual(controller.getState().values, { name: 'Beta edited' });
+    assert.deepEqual(controller.getState().formStatus, { status: 'pending', message: 'Saving…' });
+
+    // Resolve record B normally.
+    resolvers[1]?.resolve({ status: 'ok', message: 'Saved B' });
+    const outcomeB = await submitB;
+    assert.equal(outcomeB.kind, 'ok');
+    assert.equal(controller.isSubmitting(), false);
+    assert.deepEqual(controller.getState().values, { name: 'Beta edited' });
+    assert.deepEqual(controller.getState().formStatus, { status: 'success', message: 'Saved B' });
+
+    // Late rejection after reset() is also ignored cleanly.
+    controller.setFieldValue('name', 'Beta v2');
+    const submitReset = controller.submit();
+    controller.reset();
+    assert.equal(controller.isSubmitting(), false);
+    assert.equal(controller.isDirty(), false);
+
+    resolvers[2]?.reject(new Error('Stale network failure'));
+    const resetOutcome = await submitReset;
+    assert.deepEqual(resetOutcome, { kind: 'stale' });
+    assert.equal(controller.getState().formStatus, null);
+    assert.deepEqual(controller.getState().values, { name: 'Beta edited' });
+
+    const transactionSource = readFileSync(resolve(REPO_ROOT, 'packages/forms/src/form-transaction.tsx'), 'utf8');
+    assert.match(transactionSource, /const submitGeneration = generationRef\.current/);
+    assert.match(transactionSource, /submitGeneration !== generationRef\.current/);
+  });
+
+  await test('post-submit rebase preserves newer initialValue refreshes and post-submit local edits', async () => {
+    type Rec = { readonly name: string; readonly role: string; readonly notes: string };
+    let releaseSubmit: ((result: FormSubmitResult<Rec>) => void) | undefined;
+
+    const controller = createFormTransactionController<Rec>({
+      recordKey: 'rec-rebase',
+      initialValue: { name: 'Alpha', role: 'viewer', notes: 'Initial' },
+      onSubmit: () =>
+        new Promise<FormSubmitResult<Rec>>((resolveSubmit) => {
+          releaseSubmit = resolveSubmit;
+        }),
+    });
+
+    // Only `name` is dirty when submission begins.
+    controller.setFieldValue('name', 'Beta');
+    const pendingSubmit = controller.submit();
+
+    // While in flight: (1) server refreshes untouched `role` & `notes`, (2) user edits `notes` locally.
+    controller.syncRecord({ name: 'Alpha', role: 'admin', notes: 'Server refreshed' }, 'rec-rebase');
+    controller.setFieldValue('notes', 'Post-submit local edit');
+
+    releaseSubmit?.({ status: 'ok', message: 'Saved.' });
+    const outcome = await pendingSubmit;
+    assert.equal(outcome.kind, 'ok');
+
+    const state = controller.getState();
+    assert.equal(state.values.name, 'Beta');
+    assert.equal(state.baseline.name, 'Beta');
+    assert.equal(state.dirtyFields.has('name'), false);
+
+    assert.equal(state.values.role, 'admin', 'Refreshed untouched field must not revert to stale submitted snapshot');
+    assert.equal(state.baseline.role, 'admin');
+    assert.equal(state.dirtyFields.has('role'), false);
+
+    assert.equal(state.values.notes, 'Post-submit local edit', 'Post-submit edit must be preserved');
+    assert.equal(state.baseline.notes, 'Server refreshed');
+    assert.equal(state.dirtyFields.has('notes'), true);
+  });
+
+  await test('native HTML5 constraint validation blocks invalid submission and merges with custom validate()', async () => {
+    type AccountDraft = { readonly email: string; readonly name: string; readonly role: string | null };
+    let submitCalls = 0;
+
+    const registry = new Map<
+      keyof AccountDraft,
+      {
+        readonly checkValidity?: () => boolean;
+        readonly validationMessage?: string;
+        readonly disabled?: boolean;
+        readonly getAttribute?: (name: string) => string | null;
+      }
+    >([
+      ['email', { checkValidity: () => false, validationMessage: 'Please enter an email address.' }],
+      ['name', { checkValidity: () => false, validationMessage: 'Please fill out this field.' }],
+      ['role', { checkValidity: () => true, getAttribute: (attr) => (attr === 'aria-required' ? 'true' : null) }],
+    ]);
+
+    const nativeErrors = collectNativeFieldErrors<AccountDraft>(registry, null, {
+      email: 'not-an-email',
+      name: '',
+      role: null,
+    });
+    assert.deepEqual(nativeErrors, {
+      email: 'Please enter an email address.',
+      name: 'Please fill out this field.',
+      role: 'This field is required.',
+    });
+
+    const controller = createFormTransactionController<AccountDraft>({
+      recordKey: 'acct-1',
+      initialValue: { email: 'not-an-email', name: '', role: null },
+      fieldOrder: () => ['name', 'email', 'role'],
+      validateNative: (values) => collectNativeFieldErrors<AccountDraft>(registry, null, values),
+      validate: (values) => (values.name.length === 0 ? { name: 'Custom name required.' } : null),
+      onSubmit: async () => {
+        submitCalls += 1;
+
+        return { status: 'ok' };
+      },
+    });
+
+    const outcome = await controller.submit();
+    assert.equal(submitCalls, 0);
+    assert.equal(outcome.kind, 'validation-error');
+    assert.equal(outcome.firstInvalidField, 'name');
+    assert.deepEqual(outcome.fieldErrors, {
+      email: 'Please enter an email address.',
+      name: 'Custom name required.',
+      role: 'This field is required.',
+    });
+
+    const transactionSource = readFileSync(resolve(REPO_ROOT, 'packages/forms/src/form-transaction.tsx'), 'utf8');
+    assert.match(transactionSource, /collectNativeFieldErrors<Values>\(fieldRegistryRef\.current, formRef\.current/);
+  });
+
+  await test('ConfirmDialog delegates async action lifecycle to @ui-sdk AlertDialog.Close action', () => {
+    const confirmSource = readFileSync(resolve(REPO_ROOT, 'packages/overlays/src/confirm-dialog.tsx'), 'utf8');
+
+    assert.doesNotMatch(confirmSource, /@ui-sdk\/react\/button/);
+    assert.match(confirmSource, /<AlertDialog\.Popup>[\s\S]*\{\(\{\s*pending:\s*isActionPending\s*\}\)\s*=>/);
+    assert.match(confirmSource, /<AlertDialog\.Close[\s\S]*value="confirm"[\s\S]*action=\{handleConfirmAction\}/);
+    assert.match(confirmSource, /requireTypedMatch/);
+    assert.match(confirmSource, /role="alert"/);
+  });
+
+  await test('ComboboxControl composes @ui-sdk/react/async-options with abort, stale suppression, error, and retry', async () => {
+    const comboboxSource = readFileSync(resolve(REPO_ROOT, 'packages/forms/src/combobox-control.tsx'), 'utf8');
+
+    assert.match(comboboxSource, /import \{ useAsyncOptions \} from '@ui-sdk\/react\/async-options'/);
+    assert.match(comboboxSource, /loadOptions\?: ComboboxLoadOptions<Value>/);
+    assert.match(comboboxSource, /status=\{effectiveStatus\}/);
+    assert.match(comboboxSource, /status === 'error'/);
+    assert.match(comboboxSource, /asyncOptions\.reload\(\)/);
+
+    // Exercise @ui-sdk/core/async-options directly: abort prior load, suppress stale results, surface error, retry.
+    const signals: AbortSignal[] = [];
+    let shouldFail = true;
+    const helper = createAsyncOptions<ComboboxOption<string>>(
+      async (query, { signal }) => {
+        signals.push(signal);
+
+        if (shouldFail) {
+          throw new Error(`Search failed for "${query}"`);
+        }
+
+        return [{ value: query, label: `Match ${query}` }];
+      },
+      { debounce: 0 },
+    );
+
+    helper.setQuery('first');
+    helper.setQuery('second');
+    await new Promise((res) => setTimeout(res, 15));
+
+    assert.equal(helper.getState().status, 'error');
+    assert.match(String(helper.getState().error), /Search failed for "second"/);
+
+    shouldFail = false;
+    helper.reload();
+    await new Promise((res) => setTimeout(res, 15));
+
+    assert.equal(helper.getState().status, 'idle');
+    assert.deepEqual(helper.getState().items, [{ value: 'second', label: 'Match second' }]);
+    assert.ok(signals.length >= 2);
   });
 });

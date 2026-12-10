@@ -448,8 +448,14 @@ export function buildAtomicTableControls<Filters extends CollectionQueryFilters>
     query.onQueryChange(nextState, { kind: 'sort', history: 'push', reason: details.reason });
   }
 
+  const declaredFilterIds = new Set<string>(filterDefs.map((group) => group.id));
+
   function onClearAll(): void {
-    const resetFilters: Record<string, string> = { ...query.value.filters };
+    const resetFilters: Record<string, string> = {};
+
+    for (const key of Object.keys(query.value.filters)) {
+      resetFilters[key] = '';
+    }
 
     for (const group of filterDefs) {
       resetFilters[group.id] = group.defaultValue ?? '';
@@ -459,9 +465,16 @@ export function buildAtomicTableControls<Filters extends CollectionQueryFilters>
       { ...query.value, search: '', filters: resetFilters as Filters, page: 1, offset: 0 },
       { kind: 'clear-all', history: 'push', reason: 'clear-all' },
     );
+
+    for (const chip of query.chips ?? []) {
+      chip.onRemove(makeClearAllDetails('remove-press'));
+    }
   }
 
   const hasExternalFilters = (query.chips?.length ?? 0) > 0;
+  const hasUndeclaredActiveFilter = Object.entries(query.value.filters).some(
+    ([key, value]) => !declaredFilterIds.has(key) && value.length > 0,
+  );
 
   return {
     search,
@@ -473,6 +486,7 @@ export function buildAtomicTableControls<Filters extends CollectionQueryFilters>
     isFiltered:
       Boolean(search?.value.trim()) ||
       filters.some((filter) => filter.value !== filter.defaultValue) ||
+      hasUndeclaredActiveFilter ||
       hasExternalFilters,
   };
 }

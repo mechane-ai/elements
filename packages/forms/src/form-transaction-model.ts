@@ -39,7 +39,84 @@ export type FormSubmitOutcome<Values extends FormValues> =
       readonly firstInvalidField: keyof Values | null;
       readonly message: string | undefined;
     }
-  | { readonly kind: 'error'; readonly message: string };
+  | { readonly kind: 'error'; readonly message: string }
+  | { readonly kind: 'stale' };
+
+export type ValidatableControlLike = {
+  readonly checkValidity?: (() => boolean) | undefined;
+  readonly validationMessage?: string | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly getAttribute?: ((name: string) => string | null) | undefined;
+};
+
+function escapeCssAttrValue(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+}
+
+/**
+ * Inspects registered field controls (and any matching native form controls) for HTML5 constraint violations
+ * (`required`, `type="email"`, `pattern`, `minLength`, `maxLength`) so `<form noValidate>` still enforces native
+ * constraints and routes messages through `Field.Error`.
+ */
+export function collectNativeFieldErrors<Values extends FormValues>(
+  registry: ReadonlyMap<keyof Values, ValidatableControlLike>,
+  formElement?: { readonly querySelectorAll?: (selector: string) => ArrayLike<ValidatableControlLike> } | null,
+  values?: Values,
+): FormFieldErrors<Values> {
+  const errors: Partial<Record<keyof Values, string>> = {};
+
+  for (const [field, control] of registry) {
+    if (control.disabled === true) {
+      continue;
+    }
+
+    if (typeof control.checkValidity === 'function' && !control.checkValidity()) {
+      const message = control.validationMessage?.trim();
+
+      errors[field] = message !== undefined && message.length > 0 ? message : 'Please fill out this field.';
+      continue;
+    }
+
+    let matchedNativeInvalid = false;
+
+    if (formElement !== undefined && formElement !== null && typeof formElement.querySelectorAll === 'function') {
+      const selector = `[name="${escapeCssAttrValue(String(field))}"]`;
+      const namedControls = formElement.querySelectorAll(selector);
+
+      for (let index = 0; index < namedControls.length; index += 1) {
+        const candidate = namedControls[index];
+
+        if (candidate === undefined || candidate === control || candidate.disabled === true) {
+          continue;
+        }
+
+        if (typeof candidate.checkValidity === 'function' && !candidate.checkValidity()) {
+          const message = candidate.validationMessage?.trim();
+
+          errors[field] = message !== undefined && message.length > 0 ? message : 'Please fill out this field.';
+          matchedNativeInvalid = true;
+          break;
+        }
+      }
+    }
+
+    if (matchedNativeInvalid) {
+      continue;
+    }
+
+    if (values !== undefined && control.getAttribute?.('aria-required') === 'true') {
+      const raw = values[field];
+      const isMissing =
+        raw === null || raw === undefined || raw === false || (typeof raw === 'string' && raw.trim().length === 0);
+
+      if (isMissing) {
+        errors[field] = 'This field is required.';
+      }
+    }
+  }
+
+  return normalizeFieldErrors(errors);
+}
 
 export type FormDialogDismissalDecision =
   | { readonly kind: 'blocked' }
@@ -228,20 +305,52 @@ export function formatFormSubmitError(caught: unknown): string {
   return 'Could not save changes. Please try again.';
 }
 
-/** Applies a completed submit result to the draft, preserving dirty edits on failure and rebasing on success. */
+/**
+ * Applies a completed submit result to the draft, preserving dirty edits on failure and rebasing on success.
+ *
+ * On success, submitted dirty fields advance the baseline to their submitted values while untouched fields retain
+ * any newer `initialValue` refreshes and any post-submit local edits stay dirty against the rebased baseline.
+ */
 export function applySubmitResult<Values extends FormValues>(
   current: FormDraftState<Values>,
   submittedValues: Values,
   result: FormSubmitResult<Values>,
+  submittedDirtyFields?: ReadonlySet<keyof Values>,
 ): FormDraftState<Values> {
   if (result.status === 'ok') {
-    const cleanSnapshot = { ...submittedValues };
+    const dirtyAtSubmit = submittedDirtyFields ?? current.dirtyFields;
+    const allKeys = new Set<keyof Values>([
+      ...(Object.keys(current.baseline) as Array<keyof Values>),
+      ...(Object.keys(current.values) as Array<keyof Values>),
+      ...(Object.keys(submittedValues) as Array<keyof Values>),
+    ]);
+    const nextBaseline: Record<string, unknown> = {};
+    const nextValues: Record<string, unknown> = {};
+    const nextDirtyFields = new Set<keyof Values>();
+
+    for (const field of allKeys) {
+      const key = field as string;
+      const wasSubmittedDirty = dirtyAtSubmit.has(field);
+      const baselineVal = wasSubmittedDirty
+        ? submittedValues[field]
+        : Object.hasOwn(current.baseline, key)
+          ? current.baseline[field]
+          : submittedValues[field];
+      const currentVal = Object.hasOwn(current.values, key) ? current.values[field] : baselineVal;
+
+      nextBaseline[key] = baselineVal;
+      nextValues[key] = currentVal;
+
+      if (!Object.is(currentVal, baselineVal)) {
+        nextDirtyFields.add(field);
+      }
+    }
 
     return {
       recordKey: current.recordKey,
-      baseline: cleanSnapshot,
-      values: { ...cleanSnapshot },
-      dirtyFields: new Set<keyof Values>(),
+      baseline: nextBaseline as Values,
+      values: nextValues as Values,
+      dirtyFields: nextDirtyFields,
       fieldErrors: {},
       formStatus:
         result.message !== undefined && result.message.trim().length > 0
@@ -329,6 +438,7 @@ export type FormTransactionControllerOptions<Values extends FormValues> = {
   readonly initialValue: Values;
   readonly recordKey?: string | undefined;
   readonly validate?: ((values: Values) => FormFieldErrors<Values> | null | undefined) | undefined;
+  readonly validateNative?: ((values: Values) => FormFieldErrors<Values> | null | undefined) | undefined;
   readonly confirm?: ActionConfirmation | undefined;
   readonly onSubmit: (values: Values) => Promise<FormSubmitResult<Values>>;
   readonly fieldOrder?: (() => ReadonlyArray<keyof Values>) | undefined;
@@ -354,6 +464,7 @@ export function createFormTransactionController<Values extends FormValues>(
 ): FormTransactionController<Values> {
   let state = createFormDraftState(options.initialValue, options.recordKey);
   let submitting = false;
+  let generation = 0;
 
   async function submit(submitOptions?: {
     readonly confirmed?: boolean | undefined;
@@ -363,7 +474,9 @@ export function createFormTransactionController<Values extends FormValues>(
     }
 
     const fieldOrder = options.fieldOrder?.();
-    const validationErrors = normalizeFieldErrors(options.validate?.(state.values));
+    const nativeErrors = normalizeFieldErrors(options.validateNative?.(state.values));
+    const customErrors = normalizeFieldErrors(options.validate?.(state.values));
+    const validationErrors = normalizeFieldErrors({ ...nativeErrors, ...customErrors });
     const firstValidationField = findFirstInvalidField(validationErrors, fieldOrder);
 
     if (firstValidationField !== null) {
@@ -379,12 +492,19 @@ export function createFormTransactionController<Values extends FormValues>(
     }
 
     submitting = true;
+    const submitGeneration = generation;
     const submittedValues = { ...state.values };
+    const submittedDirtyFields = new Set(state.dirtyFields);
     state = { ...state, fieldErrors: {}, formStatus: { status: 'pending', message: 'Saving…' } };
 
     try {
       const result = await options.onSubmit(submittedValues);
-      state = applySubmitResult(state, submittedValues, result);
+
+      if (submitGeneration !== generation) {
+        return { kind: 'stale' };
+      }
+
+      state = applySubmitResult(state, submittedValues, result, submittedDirtyFields);
 
       if (result.status === 'ok') {
         return { kind: 'ok', values: submittedValues, message: result.message };
@@ -403,12 +523,18 @@ export function createFormTransactionController<Values extends FormValues>(
 
       return { kind: 'error', message: state.formStatus?.message ?? formatFormSubmitError(result.message) };
     } catch (caught: unknown) {
+      if (submitGeneration !== generation) {
+        return { kind: 'stale' };
+      }
+
       const message = formatFormSubmitError(caught);
-      state = applySubmitResult(state, submittedValues, { status: 'error', message });
+      state = applySubmitResult(state, submittedValues, { status: 'error', message }, submittedDirtyFields);
 
       return { kind: 'error', message };
     } finally {
-      submitting = false;
+      if (submitGeneration === generation) {
+        submitting = false;
+      }
     }
   }
 
@@ -422,11 +548,18 @@ export function createFormTransactionController<Values extends FormValues>(
       return state;
     },
     syncRecord: (nextInitialValue, nextRecordKey) => {
+      if (state.recordKey !== nextRecordKey) {
+        generation += 1;
+        submitting = false;
+      }
+
       state = reconcileFormDraft(state, nextInitialValue, nextRecordKey);
 
       return state;
     },
     reset: () => {
+      generation += 1;
+      submitting = false;
       state = createFormDraftState(state.baseline, state.recordKey);
 
       return state;

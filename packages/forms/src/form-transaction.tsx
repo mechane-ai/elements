@@ -17,6 +17,7 @@ import { FormStatus } from './form-status.tsx';
 import {
   applyFieldEdit,
   applySubmitResult,
+  collectNativeFieldErrors,
   createFormDraftState,
   DEFAULT_DISCARD_CANCEL_LABEL,
   DEFAULT_DISCARD_CONFIRM_LABEL,
@@ -191,6 +192,7 @@ function FormInner<Values extends FormValues>({
   draftRef.current = draft;
 
   const submittingRef = useRef(false);
+  const generationRef = useRef(0);
   const isMountedRef = useRef(true);
   const isInitialMountRef = useRef(true);
   const prevRecordKeyRef = useRef(recordKey);
@@ -226,11 +228,19 @@ function FormInner<Values extends FormValues>({
 
     if (prevRecordKeyRef.current !== recordKey) {
       prevRecordKeyRef.current = recordKey;
+      generationRef.current += 1;
+      submittingRef.current = false;
+      setIsSubmitting(false);
       setIsConfirmOpen(false);
       setConfirmError(null);
     }
 
-    setDraft((previous) => reconcileFormDraft(previous, initialValue, recordKey));
+    setDraft((previous) => {
+      const next = reconcileFormDraft(previous, initialValue, recordKey);
+      draftRef.current = next;
+
+      return next;
+    });
   }, [initialValue, recordKey]);
 
   const isDirty = draft.dirtyFields.size > 0;
@@ -298,6 +308,9 @@ function FormInner<Values extends FormValues>({
   }, []);
 
   const reset = useCallback(() => {
+    generationRef.current += 1;
+    submittingRef.current = false;
+    setIsSubmitting(false);
     setDraft((previous) => {
       const next = createFormDraftState(previous.baseline, previous.recordKey);
       draftRef.current = next;
@@ -315,7 +328,9 @@ function FormInner<Values extends FormValues>({
       }
 
       const currentValues = draftRef.current.values;
-      const validationErrors = normalizeFieldErrors(validateRef.current?.(currentValues));
+      const nativeErrors = collectNativeFieldErrors<Values>(fieldRegistryRef.current, formRef.current, currentValues);
+      const customErrors = normalizeFieldErrors(validateRef.current?.(currentValues));
+      const validationErrors = normalizeFieldErrors({ ...nativeErrors, ...customErrors });
       const firstValidationField = findFirstInvalidField(validationErrors);
 
       if (firstValidationField !== null) {
@@ -347,7 +362,9 @@ function FormInner<Values extends FormValues>({
       setIsSubmitting(true);
       setConfirmError(null);
 
+      const submitGeneration = generationRef.current;
       const submittedValues = { ...currentValues };
+      const submittedDirtyFields = new Set(draftRef.current.dirtyFields);
       const pendingDraft: FormDraftState<Values> = {
         ...draftRef.current,
         fieldErrors: {},
@@ -359,11 +376,11 @@ function FormInner<Values extends FormValues>({
       try {
         const result = await onSubmitRef.current(submittedValues);
 
-        if (!isMountedRef.current) {
+        if (!isMountedRef.current || submitGeneration !== generationRef.current) {
           return;
         }
 
-        const nextDraft = applySubmitResult(draftRef.current, submittedValues, result);
+        const nextDraft = applySubmitResult(draftRef.current, submittedValues, result, submittedDirtyFields);
         draftRef.current = nextDraft;
         setDraft(nextDraft);
 
@@ -389,7 +406,7 @@ function FormInner<Values extends FormValues>({
           setIsConfirmOpen(false);
           setConfirmError(null);
           queueMicrotask(() => {
-            if (isMountedRef.current) {
+            if (isMountedRef.current && submitGeneration === generationRef.current) {
               focusFirstInvalidField(nextDraft.fieldErrors);
             }
           });
@@ -400,23 +417,27 @@ function FormInner<Values extends FormValues>({
         const errorMessage = nextDraft.formStatus?.message ?? formatFormSubmitError(result.message);
         setConfirmError(errorMessage);
       } catch (caught: unknown) {
-        if (!isMountedRef.current) {
+        if (!isMountedRef.current || submitGeneration !== generationRef.current) {
           return;
         }
 
         const errorMessage = formatFormSubmitError(caught);
-        const nextDraft = applySubmitResult(draftRef.current, submittedValues, {
-          status: 'error',
-          message: errorMessage,
-        });
+        const nextDraft = applySubmitResult(
+          draftRef.current,
+          submittedValues,
+          { status: 'error', message: errorMessage },
+          submittedDirtyFields,
+        );
         draftRef.current = nextDraft;
         setDraft(nextDraft);
         setConfirmError(errorMessage);
       } finally {
-        submittingRef.current = false;
+        if (submitGeneration === generationRef.current) {
+          submittingRef.current = false;
 
-        if (isMountedRef.current) {
-          setIsSubmitting(false);
+          if (isMountedRef.current) {
+            setIsSubmitting(false);
+          }
         }
       }
     },
@@ -733,9 +754,15 @@ export type FormFieldComboboxProps<
   Pick<
     ComboboxControlProps<Value>,
     | 'items'
+    | 'loadOptions'
+    | 'debounceMs'
+    | 'minQueryLength'
+    | 'loadImmediately'
     | 'placeholder'
     | 'emptyLabel'
     | 'loadingLabel'
+    | 'errorLabel'
+    | 'retryLabel'
     | 'isLoading'
     | 'query'
     | 'defaultQuery'
@@ -1023,10 +1050,16 @@ function FormFieldCombobox<Value extends string = string, Name extends string = 
   name,
   label,
   items,
+  loadOptions,
+  debounceMs,
+  minQueryLength,
+  loadImmediately,
   hint,
   placeholder,
   emptyLabel,
   loadingLabel,
+  errorLabel,
+  retryLabel,
   isLoading,
   required = false,
   disabled = false,
@@ -1057,17 +1090,23 @@ function FormFieldCombobox<Value extends string = string, Name extends string = 
     ref,
     name,
     label,
-    items,
     value,
     isDisabled: effectiveDisabled,
     required,
     density,
     align,
+    ...(items !== undefined && { items }),
+    ...(loadOptions !== undefined && { loadOptions }),
+    ...(debounceMs !== undefined && { debounceMs }),
+    ...(minQueryLength !== undefined && { minQueryLength }),
+    ...(loadImmediately !== undefined && { loadImmediately }),
     ...(hint !== undefined && { hint }),
     ...(error !== undefined && { error }),
     ...(placeholder !== undefined && { placeholder }),
     ...(emptyLabel !== undefined && { emptyLabel }),
     ...(loadingLabel !== undefined && { loadingLabel }),
+    ...(errorLabel !== undefined && { errorLabel }),
+    ...(retryLabel !== undefined && { retryLabel }),
     ...(isLoading !== undefined && { isLoading }),
     ...(query !== undefined && { query }),
     ...(defaultQuery !== undefined && { defaultQuery }),

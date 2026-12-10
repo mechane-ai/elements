@@ -199,7 +199,7 @@ export function useCollectionControls({
     if (onClearAll !== undefined) {
       onClearAll();
 
-      if (search !== undefined && search.value.length > 0) {
+      if (search !== undefined && (isFinding || search.value.length > 0)) {
         setFinding(false);
       }
 

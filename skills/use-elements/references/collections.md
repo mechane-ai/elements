@@ -37,8 +37,8 @@ const columns = [
   getRowId={(project) => project.id}
   read={projectsRead}
   freshness={projectsFreshness}
-  actions={[{ kind: 'create', label: 'New project', onAction: onCreate }]}
-  selectionActions={[{ kind: 'export', label: 'Export selected', onAction: onExport }]}
+  actions={[{ kind: 'local', label: 'New project', onAction: onCreate }]}
+  selectionActions={[{ kind: 'mutate', label: 'Export selected', onRun: onExport }]}
   empty="No projects."
   query={{
     mode: 'local',

@@ -117,19 +117,14 @@ export async function verifyMutationLock(
 ): Promise<VerifyMutationLockResult> {
   const beforeCount = readInvocationCount(deferred);
 
+  // Activate twice synchronously in the same turn so handlers that only lock in a microtask or post-render state fail.
   triggerButton.click();
+  triggerButton.click();
+
   await deferred.flush?.();
   await Promise.resolve();
 
-  const lockedAfterFirstClick = isDisabledOrAriaDisabled(triggerButton);
-
-  triggerButton.click();
-  await deferred.flush?.();
-  await Promise.resolve();
-
-  const lockedAfterSecondClick = isDisabledOrAriaDisabled(triggerButton);
-  const wasDisabledWhilePending = lockedAfterFirstClick && lockedAfterSecondClick;
-
+  const wasDisabledWhilePending = isDisabledOrAriaDisabled(triggerButton);
   const afterSecondClickCount = readInvocationCount(deferred);
 
   deferred.resolve();

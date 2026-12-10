@@ -1,5 +1,5 @@
 export { Combobox } from './combobox.tsx';
-export type { ComboboxControlProps, ComboboxOption } from './combobox-control.tsx';
+export type { ComboboxControlProps, ComboboxLoadOptions, ComboboxOption } from './combobox-control.tsx';
 export { ComboboxControl } from './combobox-control.tsx';
 export type { AgentAvatarPickerProps } from './agent-avatar-picker.tsx';
 export { AgentAvatarPicker } from './agent-avatar-picker.tsx';

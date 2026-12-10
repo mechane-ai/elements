@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const ignored = new Set(['a', 'an', 'and', 'are', 'build', 'for', 'in', 'of', 'on', 'page', 'the', 'to', 'with']);
-const UNSAFE_SPECIFIER_RE = /^@mechane-ai\/elements\/unsafe(?:\/|$)/;
-const UNSAFE_IMPORT_LINE_RE = /@mechane-ai\/elements\/unsafe(?:\/|['"])/;
+const UNSAFE_SPECIFIER_RE = /^@mechane-ai\/elements\/(?:unsafe(?:\/|$)|charts\/plot(?:\/|$))/;
+const UNSAFE_IMPORT_LINE_RE = /@mechane-ai\/elements\/(?:unsafe|charts\/plot)(?:\/|['"])/;
 const IMPORT_SPECIFIER_RE = /from\s+['"]([^'"]+)['"]/;
 const OWNER_HOST_PRIORITY = [
   'CollectionPage',

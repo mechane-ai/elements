@@ -295,6 +295,100 @@ await describe('1. Atomic CollectionQuery and clearAll() stale-closure fix', asy
     assert.equal(controlledClearAllCalls, 1);
     assert.equal(perFieldCalls, 0);
   });
+
+  await test('atomic clearAll invokes external chip removal callbacks and resets all filter keys so isFiltered becomes false', () => {
+    const removedChips: string[] = [];
+    let chips: Array<{ readonly id: string; readonly label: string; readonly onRemove: () => void }> = [
+      {
+        id: 'env',
+        label: 'Env: prod',
+        onRemove: () => {
+          removedChips.push('env');
+          chips = chips.filter((chip) => chip.id !== 'env');
+        },
+      },
+      {
+        id: 'owner',
+        label: 'Owner: me',
+        onRemove: () => {
+          removedChips.push('owner');
+          chips = chips.filter((chip) => chip.id !== 'owner');
+        },
+      },
+    ];
+
+    let state: CollectionQueryState<{ readonly status: string; readonly hiddenKey: string }> = {
+      search: 'latency',
+      filters: { status: 'Busy', hiddenKey: 'stale-value' },
+      page: 2,
+      offset: 25,
+    };
+
+    const controls = buildAtomicTableControls({
+      mode: 'atomic',
+      value: state,
+      filters: [
+        {
+          id: 'status',
+          label: 'Status',
+          defaultValue: '',
+          options: [
+            { value: '', label: 'All' },
+            { value: 'Busy', label: 'Busy' },
+          ],
+        },
+      ],
+      chips,
+      onQueryChange(next) {
+        state = next;
+      },
+    });
+
+    assert.equal(controls.isFiltered, true);
+
+    executeClearAll({
+      onClearAll: controls.onClearAll,
+      filters: controls.filters,
+      chips: controls.chips,
+      search: controls.search,
+    });
+
+    assert.deepEqual(removedChips, ['env', 'owner']);
+    assert.equal(chips.length, 0);
+    assert.equal(state.search, '');
+    assert.equal(state.filters.status, '');
+    assert.equal(state.filters.hiddenKey, '');
+    assert.equal(state.page, 1);
+    assert.equal(state.offset, 0);
+
+    const afterControls = buildAtomicTableControls({
+      mode: 'atomic',
+      value: state,
+      filters: [
+        {
+          id: 'status',
+          label: 'Status',
+          defaultValue: '',
+          options: [
+            { value: '', label: 'All' },
+            { value: 'Busy', label: 'Busy' },
+          ],
+        },
+      ],
+      chips,
+      onQueryChange(next) {
+        state = next;
+      },
+    });
+
+    assert.equal(afterControls.isFiltered, false, 'isFiltered must become false after atomic clearAll');
+
+    // Docs alignment: collections reference uses unified Action vocabulary (kind: 'local' / 'mutate').
+    const collectionsDoc = readFileSync(resolve(REPO_ROOT, 'skills/use-elements/references/collections.md'), 'utf8');
+    assert.doesNotMatch(collectionsDoc, /kind:\s*'(?:create|export)'/);
+    assert.match(collectionsDoc, /kind:\s*'local'/);
+    assert.match(collectionsDoc, /kind:\s*'mutate'/);
+  });
 });
 
 await describe('2. Router-agnostic createQueryCodec', async () => {

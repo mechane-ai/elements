@@ -1,5 +1,4 @@
 import * as stylex from '@stylexjs/stylex';
-import { Button as SdkButton } from '@ui-sdk/react/button';
 import { Input as SdkInput } from '@ui-sdk/react/input';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -112,7 +111,8 @@ function formatConfirmError(caught: unknown): string {
 
 /**
  * Closed declarative confirmation dialog. Guarantees a clear title, description, cancel escape, optional typed-match
- * safety gate, async pending/error handling, and accessible focus trapping without compound boilerplate.
+ * safety gate, SDK-backed async `AlertDialog.Close` action handling (pending dismissal lock, screen-reader
+ * announcements, and session-scoped completion), and inline error display without compound boilerplate.
  */
 export function ConfirmDialog({
   isOpen,
@@ -128,73 +128,83 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps): ReactNode {
   const [typedValue, setTypedValue] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const isMountedRef = useRef(true);
+  const sessionRef = useRef(0);
+  const lastActionWasAsyncRef = useRef(false);
 
   useEffect(() => {
-    isMountedRef.current = true;
+    if (!isOpen) {
+      sessionRef.current += 1;
+      lastActionWasAsyncRef.current = false;
+      setTypedValue('');
+      setSubmitError(null);
+    }
+  }, [isOpen]);
 
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
-
-  const isBusy = isPending || isSubmitting;
   const isMatchSatisfied = requireTypedMatch === undefined || typedValue === requireTypedMatch;
-  const isConfirmDisabled = isBusy || !isMatchSatisfied;
   const visibleError = error !== undefined && error !== null ? error : submitError;
 
-  async function handleConfirm(): Promise<void> {
-    if (isConfirmDisabled) {
+  function handleConfirmAction(): void | Promise<void> {
+    if (isPending || !isMatchSatisfied) {
+      lastActionWasAsyncRef.current = false;
+
       return;
     }
 
+    const actionSession = sessionRef.current;
+
     setSubmitError(null);
 
+    let result: void | Promise<void>;
+
     try {
-      const result = onConfirm();
-
-      if (!isPromiseLike(result)) {
-        setTypedValue('');
-
-        return;
-      }
-
-      setIsSubmitting(true);
-
-      try {
-        await result;
-
-        if (isMountedRef.current) {
-          setTypedValue('');
-          setSubmitError(null);
-          onOpenChange(false);
-        }
-      } finally {
-        if (isMountedRef.current) {
-          setIsSubmitting(false);
-        }
-      }
-    } catch (caught) {
-      if (isMountedRef.current) {
+      result = onConfirm();
+    } catch (caught: unknown) {
+      if (sessionRef.current === actionSession) {
         setSubmitError(formatConfirmError(caught));
       }
+
+      throw caught;
     }
+
+    if (!isPromiseLike(result)) {
+      lastActionWasAsyncRef.current = false;
+      setTypedValue('');
+
+      return;
+    }
+
+    lastActionWasAsyncRef.current = true;
+
+    return Promise.resolve(result).catch((caught: unknown) => {
+      if (sessionRef.current === actionSession) {
+        setSubmitError(formatConfirmError(caught));
+      }
+
+      throw caught;
+    });
   }
 
   return (
     <AlertDialog.Root
       open={isOpen}
-      dismissible={!isBusy}
+      dismissible={!isPending}
       onOpenChange={(nextOpen, details) => {
-        if (!nextOpen && isBusy) {
-          details.cancel();
-
-          return;
-        }
-
         if (!nextOpen) {
+          if (isPending) {
+            details.cancel();
+
+            return;
+          }
+
+          if (details.reason === 'action' && !lastActionWasAsyncRef.current) {
+            details.cancel();
+
+            return;
+          }
+
+          sessionRef.current += 1;
+          lastActionWasAsyncRef.current = false;
           setTypedValue('');
           setSubmitError(null);
         }
@@ -204,80 +214,85 @@ export function ConfirmDialog({
     >
       <AlertDialog.Backdrop />
       <AlertDialog.Popup>
-        <div {...stylex.props(styles.body)}>
-          <AlertDialog.Title>{title}</AlertDialog.Title>
-          {description !== undefined && description !== null && description !== '' && (
-            <AlertDialog.Description>{description}</AlertDialog.Description>
-          )}
-          {requireTypedMatch !== undefined && (
-            <label {...stylex.props(styles.matchField)}>
-              <span {...stylex.props(styles.matchLabel)}>
-                Type <code {...stylex.props(styles.code)}>{requireTypedMatch}</code> to confirm
-              </span>
-              <SdkInput
-                type="text"
-                value={typedValue}
-                onValueChange={(nextValue) => {
-                  setTypedValue(nextValue);
-                  setSubmitError(null);
-                }}
-                disabled={isBusy}
-                autoComplete="off"
-                spellCheck={false}
-                {...stylex.props(
-                  controlStyles.base,
-                  controlStyles.field,
-                  controlStyles.singleLineField,
-                  controlStyles.textFieldState,
-                  controlDensityStyles.standard,
-                  singleLineControlDensityStyles.standard,
-                  styles.input,
-                )}
-              />
-            </label>
-          )}
-          {visibleError !== null && (
-            <div role="alert" {...stylex.props(styles.error)}>
-              {visibleError}
+        {({ pending: isActionPending }) => {
+          const isBusy = isPending || isActionPending;
+
+          return (
+            <div {...stylex.props(styles.body)}>
+              <AlertDialog.Title>{title}</AlertDialog.Title>
+              {description !== undefined && description !== null && description !== '' && (
+                <AlertDialog.Description>{description}</AlertDialog.Description>
+              )}
+              {requireTypedMatch !== undefined && (
+                <label {...stylex.props(styles.matchField)}>
+                  <span {...stylex.props(styles.matchLabel)}>
+                    Type <code {...stylex.props(styles.code)}>{requireTypedMatch}</code> to confirm
+                  </span>
+                  <SdkInput
+                    type="text"
+                    value={typedValue}
+                    onValueChange={(nextValue) => {
+                      setTypedValue(nextValue);
+                      setSubmitError(null);
+                    }}
+                    disabled={isBusy}
+                    autoComplete="off"
+                    spellCheck={false}
+                    {...stylex.props(
+                      controlStyles.base,
+                      controlStyles.field,
+                      controlStyles.singleLineField,
+                      controlStyles.textFieldState,
+                      controlDensityStyles.standard,
+                      singleLineControlDensityStyles.standard,
+                      styles.input,
+                    )}
+                  />
+                </label>
+              )}
+              {visibleError !== null && (
+                <div role="alert" {...stylex.props(styles.error)}>
+                  {visibleError}
+                </div>
+              )}
+              <div {...stylex.props(styles.actions)}>
+                <AlertDialog.Close
+                  value="cancel"
+                  type="button"
+                  disabled={isPending}
+                  {...stylex.props(
+                    controlStyles.base,
+                    controlStyles.button,
+                    controlDensityStyles.standard,
+                    actionTargetDensityStyles.standard,
+                    styles.button,
+                    styles.cancelButton,
+                  )}
+                >
+                  {cancelLabel}
+                </AlertDialog.Close>
+                <AlertDialog.Close
+                  value="confirm"
+                  type="button"
+                  disabled={!isMatchSatisfied}
+                  {...(isPending && { 'aria-disabled': 'true', 'aria-busy': 'true', 'data-pending': '' })}
+                  data-agent-confirm={tone === 'danger' ? title : undefined}
+                  action={handleConfirmAction}
+                  {...stylex.props(
+                    controlStyles.base,
+                    controlStyles.button,
+                    controlDensityStyles.standard,
+                    actionTargetDensityStyles.standard,
+                    styles.button,
+                    tone === 'danger' ? styles.confirmDanger : styles.confirmNeutral,
+                  )}
+                >
+                  {confirmLabel}
+                </AlertDialog.Close>
+              </div>
             </div>
-          )}
-          <div {...stylex.props(styles.actions)}>
-            <AlertDialog.Close
-              type="button"
-              disabled={isBusy}
-              {...stylex.props(
-                controlStyles.base,
-                controlStyles.button,
-                controlDensityStyles.standard,
-                actionTargetDensityStyles.standard,
-                styles.button,
-                styles.cancelButton,
-              )}
-            >
-              {cancelLabel}
-            </AlertDialog.Close>
-            <SdkButton
-              type="button"
-              disabled={isConfirmDisabled}
-              focusableWhenDisabled={isBusy}
-              aria-busy={isBusy || undefined}
-              data-agent-confirm={tone === 'danger' ? title : undefined}
-              onClick={() => {
-                void handleConfirm();
-              }}
-              {...stylex.props(
-                controlStyles.base,
-                controlStyles.button,
-                controlDensityStyles.standard,
-                actionTargetDensityStyles.standard,
-                styles.button,
-                tone === 'danger' ? styles.confirmDanger : styles.confirmNeutral,
-              )}
-            >
-              {confirmLabel}
-            </SdkButton>
-          </div>
-        </div>
+          );
+        }}
       </AlertDialog.Popup>
     </AlertDialog.Root>
   );
