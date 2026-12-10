@@ -2,15 +2,19 @@
 
 ## AppShell
 
-Mount one `AppShell` around the router outlet. `AppShell` locks the viewport at `100dvh` with an independent scrolling
-`<main>` column so the sidebar stays pinned without custom CSS. For single-area apps, omit `rail` to retain the full
-`240px` sidebar width, mount `SidebarSwitcher` in `sidebarHeader` (48px single-row workspace/scope picker with popup
-details and optional `footerActions`), and pass `sidebarFooter={{ menu }}` for a rail-free account menu pinned at the
-bottom. Reserve `rail` (`NavigationRail`) and `railFooter` for genuine multi-area apps where each rail icon switches a
-distinct sidebar area—never add a single-icon `NavigationRail` just to host an account button. `NavigationSection` labels
-stay single-line with ellipsis truncation. On a phone, `AppShell` owns the left-edge navigation drawer and its navigation
-callback. For a custom internal route adapter, use `isCurrentPageClick` from `/navigation` before intercepting an anchor
-activation; leave modified clicks, downloads and other browsing contexts to the browser.
+Mount one `AppShell` around the router outlet. `AppShell` defaults `mainId="app-content"`, renders a built-in
+`<SkipLink href="#app-content">Skip to content</SkipLink>` automatically unless `hideSkipLink={true}`, and locks the
+viewport at `100dvh` with an independent scrolling `<main>` column so the sidebar stays pinned without custom CSS. Pass
+`onNavigate` on `RouteLink`, `TextLink`, or `NavigationLink` to handle client-side routing with built-in modified-click
+and non-primary-button guards instead of duplicating `isCurrentPageClick` boilerplate. For single-area apps, omit `rail`
+to retain the full `240px` sidebar width, mount `SidebarSwitcher` in `sidebarHeader` (48px single-row workspace/scope
+picker with popup details and optional `footerActions`), and pass `sidebarFooter={{ menu }}` for a rail-free account
+menu pinned at the bottom. Reserve `rail` (`NavigationRail`) and `railFooter` for genuine multi-area apps where each
+rail icon switches a distinct sidebar area—never add a single-icon `NavigationRail` just to host an account button.
+`NavigationSection` labels stay single-line with ellipsis truncation. On a phone, `AppShell` owns the left-edge
+navigation drawer and its navigation callback. For a custom internal route adapter, use `isCurrentPageClick` from
+`/navigation` before intercepting an anchor activation; leave modified clicks, downloads and other browsing contexts to
+the browser.
 
 Place workspace-wide bottom controls in `AppShell.bottomBar`. The row takes its content's actual height, including the
 bottom safe area. Nested pages fill the remaining space, and bottom toasts clear the row even when its height changes.
@@ -48,9 +52,10 @@ Every route inside `AppShell` uses one of five closed archetypes (never nest pag
     `UnsafeRecordPage`.
 - **`WorkspacePage` (`/layout`)** — Primary shell for overviews, analytics, and multi-view destinations. Supports `/`
   `breadcrumbs`, quiet non-live `freshness`, and bounded typed `action` / `actions` (1–3 `PageAction` items:
-  `create | navigate | export | copy | menu | action | destructive`, where `destructive` opens a built-in
-  `ConfirmDialog`). Use `WorkspacePagePlaceholder` for zero-CLS cold shells before routes resolve. Its `body` union caps
-  each active view to **1–2 blocks**:
+  `create | navigate | export | copy | menu | action | mutate | destructive`, where `mutate` renders `MutationButton`
+  with pending lock, optional `ConfirmDialog`, and toasts, and `destructive` opens a built-in `ConfirmDialog`). Use
+  `WorkspacePagePlaceholder` for zero-CLS cold shells before routes resolve. Its `body` union caps each active view to
+  **1–2 blocks**:
   - `{ kind: 'single', surface, bleed?: 'inset' | 'full' | 'reading' }` — one primary surface (`bleed="reading"` wraps
     in `ReadingColumn`).
   - `{ kind: 'summary-and-surface', summary, surface, bleed?: 'inset' | 'full' | 'reading' }` — one inset summary strip

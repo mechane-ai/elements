@@ -77,5 +77,7 @@ Enforce these defaults in CI and local checks:
   `verifyMechaneDocument(root?, options?)` from `@mechane-ai/elements/verify`
 - Live browser DOM geometry check: `verifyMechanePage(page, options?)` / `formatVerifyReport(report)` from
   `@mechane-ai/elements/verify`
+- Route matrix, tab, and revisit verifier: `verifyMechaneRoutes(options)` / `assertMechaneRoutes(options)` from
+  `@mechane-ai/elements/verify`
 - Cached route revisit check: `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` from
   `@mechane-ai/elements/verify`

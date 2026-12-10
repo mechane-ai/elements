@@ -11,7 +11,7 @@ import { spacing } from '../../foundations/src/tokens.stylex.ts';
 import { Popover } from '../../overlays/src/index.ts';
 import { FilterChips } from './collection-controls.tsx';
 import type { FilterRemoveDetails } from './collection-controls.tsx';
-import { CollectionFilters } from './collection-filters.tsx';
+import { CollectionFilters, normalizeFilterOptions } from './collection-filters.tsx';
 import type { CollectionFilter } from './collection-filters.tsx';
 import { ControlToolbar } from './control-toolbar.tsx';
 import { QueryControls } from './query-controls.tsx';
@@ -73,7 +73,19 @@ export function useCollectionControls({
   const collectionControls = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const pendingTriggerFocus = useRef(false);
-  const selections = useMemo(() => Object.fromEntries(filters.map((group) => [group.id, group.value])), [filters]);
+  const normalizedFilters = useMemo(
+    () =>
+      filters.map((group) => {
+        const options = normalizeFilterOptions(group);
+
+        return options === group.options ? group : { ...group, options };
+      }),
+    [filters],
+  );
+  const selections = useMemo(
+    () => Object.fromEntries(normalizedFilters.map((group) => [group.id, group.value])),
+    [normalizedFilters],
+  );
   const isUnavailable = isPlaceholder || !isReady;
   const isOpen = search !== undefined && (isFinding || search.value.length > 0);
 
@@ -165,7 +177,7 @@ export function useCollectionControls({
   useShortcut(canFind ? '/' : null, openSearch, shortcutOptions);
   useShortcut(canFind ? 'mod+f' : null, openSearch, shortcutOptions);
 
-  const activeChips = filters
+  const activeChips = normalizedFilters
     .filter((group) => group.value !== group.defaultValue)
     .map((group) => ({
       id: `filter:${group.id}`,
@@ -177,7 +189,40 @@ export function useCollectionControls({
     activeChips.push({ ...chip, id: `chip:${chip.id}` });
   }
 
-  const hasFilters = filterContent !== undefined || filters.length > 0;
+  const hasActiveSearch = Boolean(search?.value.trim());
+  const shouldShowClearAll = activeChips.length >= 2 || (activeChips.length >= 1 && hasActiveSearch);
+
+  function clearAll(): void {
+    for (const group of normalizedFilters) {
+      if (group.value !== group.defaultValue) {
+        dispatch({ options: () => group }, 'onChange', group.defaultValue, { reason: 'remove-press' });
+      }
+    }
+
+    for (const chip of chips) {
+      dispatch(
+        {
+          options: () => ({
+            onRemove: (_id: string, details: FilterRemoveDetails) => {
+              chip.onRemove(details);
+            },
+          }),
+        },
+        'onRemove',
+        chip.id,
+        { reason: 'remove-press' },
+      );
+    }
+
+    if (search !== undefined && search.value.length > 0) {
+      dispatch({ options: () => search }, 'onChange', '', { reason: 'clear-press' });
+      setFinding(false);
+    }
+
+    focusControl();
+  }
+
+  const hasFilters = filterContent !== undefined || normalizedFilters.length > 0;
   const hasExtras = Children.toArray([viewActions, display]).length > 0;
   const hasActions = search !== undefined || hasFilters || hasExtras;
   const searchLabel = search?.label ?? 'Search this view';
@@ -190,7 +235,7 @@ export function useCollectionControls({
       render={
         <QueryControls
           search={search}
-          groups={filters}
+          groups={normalizedFilters}
           selections={selections}
           isDisabled={isUnavailable}
           ref={collectionControls}
@@ -269,8 +314,8 @@ export function useCollectionControls({
         </div>
       )}
       {filterContent === undefined ? (
-        filters.length > 0 ? (
-          <CollectionFilters groups={filters} />
+        normalizedFilters.length > 0 ? (
+          <CollectionFilters groups={normalizedFilters} />
         ) : null
       ) : (
         <Popover.Root open={isFilterOpen} onOpenChange={setFilterOpen}>
@@ -292,6 +337,7 @@ export function useCollectionControls({
     /** Spread on the collection's enclosing region to own Find shortcuts while focus is inside. */
     findRegion: { 'ref': setRegion, 'data-table-query': '', onKeyDown },
     openSearch,
+    clearAll,
     onKeyDown,
     actions,
     chips: activeChips.length > 0 && (
@@ -302,6 +348,7 @@ export function useCollectionControls({
             focusControl();
             activeChips.find((chip) => chip.id === id)?.onRemove(details);
           }}
+          {...(shouldShowClearAll && { onClearAll: clearAll })}
         />
       </div>
     ),

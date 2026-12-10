@@ -73,6 +73,7 @@ const ACTION_BUTTON_NAMES = new Set([
   'ToolbarAction',
   'UnsafeToolbarAction',
   'ConfirmButton',
+  'MutationButton',
 ]);
 const ACTION_OBJECT_KEYS = new Set(['onAction', 'onClick', 'onSelect', 'onConfirm', 'kind']);
 const ACTION_PROP_NAMES = new Set(['action', 'actions', 'selectionActions', 'items']);
@@ -177,8 +178,20 @@ const DUAL_CONTROLLED_PAIRS = [
 const PROSE_FIELD_NAMES = new Set(['notes', 'description', 'summary', 'message', 'details', 'reason', 'error']);
 const COLUMN_OBJECT_KEYS = new Set(['id', 'label', 'cell', 'value']);
 const RAW_HTML_CONTROL_TAGS = new Set(['button', 'table', 'select', 'input', 'textarea', 'dialog']);
+const RAW_HTML_CONTROL_FIXES = {
+  button: 'Replace <button> with <Button>, <IconButton>, or <MutationButton> from @mechane-ai/elements.',
+  table:
+    'Replace <table> with <CollectionPage>, <CollectionSection>, or <DataTable> from @mechane-ai/elements/collections.',
+  select: 'Replace <select> with <SelectControl> or <Combobox> from @mechane-ai/elements/forms.',
+  input: 'Replace <input> with <Input>, <Checkbox>, or <Switch> from @mechane-ai/elements/forms.',
+  textarea: 'Replace <textarea> with <Textarea> from @mechane-ai/elements/forms.',
+  dialog: 'Replace <dialog> with <Dialog> or <ConfirmDialog> from @mechane-ai/elements/overlays.',
+};
 const TANSTACK_CACHE_PACKAGES = ['@tanstack/db', '@tanstack/query-core', '@tanstack/react-query'];
 const FETCH_CALLEE_NAMES = new Set(['fetch', 'authFetch']);
+const GLOBAL_FETCH_OBJECTS = new Set(['', 'globalThis', 'window', 'self']);
+const UI_PAGE_OR_COMPONENT_DIR_RE = /(?:^|\/)(?:pages|components)\//;
+const DATA_LAYER_DIR_RE = /(?:^|\/)(?:data|store|stores|client|api|sdk|services|lib|utils)\//;
 const FUNCTION_NODE_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const SKIPPED_AST_KEYS = new Set(['loc', 'start', 'end']);
 const ADHOC_LAYOUT_CLASS_RE = /^(?:[a-z0-9-]+:)*(?:max-w|px|py|p|mx|my|grid-cols|gap|space-y)-.+/;
@@ -1121,6 +1134,11 @@ function checkFile(filePath, cwd) {
   const normalizedPath = filePath.replaceAll('\\', '/');
   const isInternalFile = isInternalElementsPath(filePath);
   const isJsxFile = JSX_EXTENSIONS.has(extname(filePath));
+  const isUiFetchRestrictedPath =
+    !isInternalFile &&
+    !TEST_OR_STORY_RE.test(normalizedPath) &&
+    UI_PAGE_OR_COMPONENT_DIR_RE.test(normalizedPath) &&
+    !DATA_LAYER_DIR_RE.test(normalizedPath);
 
   /** @type {CheckError[]} */
   const errors = [];
@@ -1136,12 +1154,19 @@ function checkFile(filePath, cwd) {
   const checkedColumnLabelOffsets = new Set();
   /** @type {Set<number>} */
   const reportedBlockLines = new Set();
+  /** @type {Set<number>} */
+  const reportedFetchLines = new Set();
 
   for (const parseError of parsed.errors) {
     const firstLabel = parseError.labels.at(0);
     const offset = firstLabel === undefined ? 0 : firstLabel.start;
 
-    errors.push({ file: rel, line: lineOf(source, offset), rule: 'mechane/parse-error', message: parseError.message });
+    errors.push({
+      file: rel,
+      line: lineOf(source, offset),
+      rule: 'mechane/parse-error',
+      message: `${parseError.message} Fix: Resolve the TypeScript/JSX syntax error before re-running mechane-elements-check.`,
+    });
   }
 
   let hasElementsImport = false;
@@ -1167,7 +1192,7 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, stmt.start),
         rule: 'mechane/no-ui-sdk-alongside-elements',
-        message: `Do not import "${specifier}" primitives in consumer code; compose @mechane-ai/elements components instead.`,
+        message: `Do not import "${specifier}" primitives in consumer code. Fix: Replace "${specifier}" with the matching @mechane-ai/elements component (e.g. Button, Dialog, Menu, Input).`,
       });
     }
 
@@ -1192,7 +1217,7 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, stmt.start),
         rule: 'mechane/no-ui-sdk-alongside-elements',
-        message: `Do not re-export "${uiSdkEntry.moduleRequest?.value ?? '@ui-sdk/*'}" in consumer code; compose @mechane-ai/elements components instead.`,
+        message: `Do not re-export "${uiSdkEntry.moduleRequest?.value ?? '@ui-sdk/*'}" in consumer code. Fix: Re-export or compose @mechane-ai/elements components instead.`,
       });
     }
   }
@@ -1304,7 +1329,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line,
             rule: 'mechane/max-blocks-per-view',
-            message: `Found ${offsets.length} stacked blocks in one view (max ${SECTIONS_MAX}). Use WorkspacePage with body={{ kind: 'tabs', ... }} or separate sidebar routes.`,
+            message: `Found ${offsets.length} stacked blocks in one view (max ${SECTIONS_MAX}). Fix: Move additional blocks into WorkspacePage body={{ kind: 'tabs', ... }} or separate sidebar routes.`,
           });
         }
       }
@@ -1396,7 +1421,7 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, labelOffset),
         rule: 'mechane/concise-ui-labels',
-        message: `Column label "${label.trim()}" is ${label.trim().length} chars (max ${MAX_COLUMN_LABEL_CHARS}). Keep table headers short so they never wrap or truncate.`,
+        message: `Column label "${label.trim()}" is ${label.trim().length} chars (max ${MAX_COLUMN_LABEL_CHARS}). Fix: Shorten the column label to <= ${MAX_COLUMN_LABEL_CHARS} chars so table headers never wrap or truncate.`,
       });
     }
   }
@@ -1447,7 +1472,7 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, arrayStart),
         rule: 'mechane/max-table-columns',
-        message: `Table defines ${primaryCount} non-secondary columns (max ${MAX_TABLE_COLUMNS}). Move secondary attributes to a detail view or mark overflow columns isSecondary: true.`,
+        message: `Table defines ${primaryCount} non-secondary columns (max ${MAX_TABLE_COLUMNS}). Fix: Mark overflow columns isSecondary: true or move secondary attributes to RecordPage.View <Details>.`,
       });
     }
   }
@@ -1483,7 +1508,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, offset),
             rule: 'mechane/concise-ui-labels',
-            message: `Tab label "${trimmed}" is ${trimmed.length} chars (max ${MAX_TAB_LABEL_CHARS}). Keep tab labels concise.`,
+            message: `Tab label "${trimmed}" is ${trimmed.length} chars (max ${MAX_TAB_LABEL_CHARS}). Fix: Shorten the tab label to <= ${MAX_TAB_LABEL_CHARS} chars.`,
           });
         }
 
@@ -1492,7 +1517,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, offset),
             rule: 'mechane/no-raw-json-tab',
-            message: `Do not expose a top-level "${trimmed}" tab. Tuck <JsonViewer> inside a collapsible <Details> block within a primary tab instead.`,
+            message: `Do not expose a top-level "${trimmed}" tab. Fix: Remove the "${trimmed}" tab and pass rawPayload={record} to <Details items={...} rawPayload={record} /> inside a primary tab.`,
           });
         }
       }
@@ -1513,7 +1538,7 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, offset),
         rule: 'mechane/no-visible-loading-copy',
-        message: `Visible loading copy "${trimmed}" is forbidden. Use geometry-matching skeletons/placeholders via ReadView instead of printing "Loading…"/"Checking…"/"Fetching…" text.`,
+        message: `Visible loading copy "${trimmed}" is forbidden. Fix: Remove "${trimmed}" and render geometry-matching placeholders via <ReadView placeholder={<DataTablePlaceholder />} ... /> or <DetailsPlaceholder />.`,
       });
     }
   }
@@ -1532,7 +1557,7 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, offset),
         rule: 'mechane/no-narrating-ui-copy',
-        message: `Remove instructional UI filler "${trimmed.slice(0, 64)}". Let clear affordances and Freshness speak without narrating clicks or auto-updates.`,
+        message: `Remove instructional UI filler "${trimmed.slice(0, 64)}". Fix: Delete the instructional sentence and let clickable rows, Freshness, and typed controls speak for themselves.`,
       });
     }
   }
@@ -1556,7 +1581,7 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, offset),
         rule: 'mechane/no-prose-in-table-secondary',
-        message: `Table secondary text accesses prose field ".${proseField}". Keep secondary table values to short identifiers or metadata, and move prose to a detail view.`,
+        message: `Table secondary text accesses prose field ".${proseField}". Fix: Replace ".${proseField}" with a short identifier or metadata field and move prose to RecordPage.View <Details>.`,
       });
     }
   }
@@ -1581,7 +1606,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, propStart),
               rule: 'mechane/no-refresh-button',
-              message: `Manual "${labelVal}" action label is forbidden. Live reads refresh quietly without a manual Refresh button.`,
+              message: `Manual "${labelVal}" action label is forbidden. Fix: Remove the manual Refresh action; let cached queries revalidate quietly and pass freshness={...} to surface degraded states.`,
             });
           }
         }
@@ -1594,7 +1619,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, propStart),
               rule: 'mechane/no-refresh-button',
-              message: `Manual "${refreshIcon}" action icon is forbidden. Live reads refresh quietly without a manual Refresh button.`,
+              message: `Manual "${refreshIcon}" action icon is forbidden. Fix: Remove the manual Refresh control; let cached queries revalidate quietly and expose Retry only inside inline failure states.`,
             });
           }
         }
@@ -1635,7 +1660,7 @@ function checkFile(filePath, cwd) {
           file: rel,
           line: lineOf(source, startOffset),
           rule: 'mechane/no-ui-sdk-alongside-elements',
-          message: `Do not dynamically import "${dynamicSpec}" in consumer code; compose @mechane-ai/elements components instead.`,
+          message: `Do not dynamically import "${dynamicSpec}" in consumer code. Fix: Replace "${dynamicSpec}" with the matching @mechane-ai/elements component.`,
         });
       }
     }
@@ -1647,12 +1672,15 @@ function checkFile(filePath, cwd) {
         const effectOffset = findEphemeralEffectFetch(namedFn.fnNode, namedFn.name);
 
         if (effectOffset !== null) {
+          const effectLine = lineOf(source, effectOffset);
+
+          reportedFetchLines.add(effectLine);
           errors.push({
             file: rel,
-            line: lineOf(source, effectOffset),
+            line: effectLine,
             rule: 'mechane/no-ephemeral-page-fetch',
             message:
-              'Avoid ephemeral useEffect(fetch/authFetch) + useState page fetches. Use @tanstack/db, @tanstack/react-query, or @tanstack/query-core so routes stay cached across navigation.',
+              'Avoid ephemeral useEffect(fetch/authFetch) + useState page fetches. Fix: Move HTTP calls into your app typed SDK/data module (e.g. src/api/ or src/data/) backed by @tanstack/db or @tanstack/query-core so routes stay cached across navigation.',
           });
         }
       }
@@ -1748,6 +1776,20 @@ function checkFile(filePath, cwd) {
       const { name, objectName } = readCalleeName(record.callee);
       const resolvedObject = objectName.length > 0 ? resolveTag(objectName).canonical : '';
 
+      if (isUiFetchRestrictedPath && FETCH_CALLEE_NAMES.has(name) && GLOBAL_FETCH_OBJECTS.has(objectName)) {
+        const fetchLine = lineOf(source, startOffset);
+
+        if (!reportedFetchLines.has(fetchLine)) {
+          reportedFetchLines.add(fetchLine);
+          errors.push({
+            file: rel,
+            line: fetchLine,
+            rule: 'mechane/no-ephemeral-page-fetch',
+            message: `Avoid raw ${name}(...) calls inside pages/ or components/. Fix: Move HTTP calls into your app typed SDK/data module (e.g. src/api/, src/data/, or src/stores/) backed by a persistent store, and trigger writes with MutationButton or PageAction { kind: 'mutate' }.`,
+          });
+        }
+      }
+
       if (resolvedObject === 'tableColumns') {
         const args = toNodeArray(record.arguments);
         const firstArg = args.at(0);
@@ -1760,7 +1802,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, startOffset),
               rule: 'mechane/no-unsafe-without-reason',
-              message: `tableColumns.unsafeCell(...) requires a static string literal reason (at least ${UNSAFE_REASON_CHARS_MIN} chars) explaining why typed columns do not fit.`,
+              message: `tableColumns.unsafeCell(...) requires a static string literal reason (at least ${UNSAFE_REASON_CHARS_MIN} chars). Fix: Add a concrete reason: '...' explaining why typed tableColumns.* factories do not fit, or switch to a typed factory.`,
             });
           }
         }
@@ -1783,7 +1825,7 @@ function checkFile(filePath, cwd) {
               line: lineOf(source, metricOffset),
               rule: 'mechane/prefer-metric-column',
               message:
-                'tableColumns.text(...) returns a formatted numeric ratio/percent/unit template literal. Use tableColumns.metric(...) for right-aligned tabular numeric formatting.',
+                'tableColumns.text(...) returns a formatted numeric ratio/percent/unit template literal. Fix: Use tableColumns.percent(...), tableColumns.ratio(...), tableColumns.duration(...), tableColumns.currency(...), or tableColumns.metric(...) for right-aligned tabular numeric formatting.',
             });
           }
         }
@@ -1838,7 +1880,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/no-nested-page-archetypes',
-            message: `Do not nest <${canonical}> inside <${enclosingArchetype}>. Use one page archetype per route.`,
+            message: `Do not nest <${canonical}> inside <${enclosingArchetype}>. Fix: Keep one page archetype per route and replace the inner <${canonical}> with CollectionSection, Details, or a tab inside <${enclosingArchetype}>.`,
           });
         }
       }
@@ -1851,7 +1893,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/no-unsafe-without-reason',
-            message: `<${rawTag}> requires a concrete static string literal reason="..." prop (at least ${UNSAFE_REASON_CHARS_MIN} chars) explaining why a standard mechane archetype does not fit.`,
+            message: `<${rawTag}> requires a concrete static string literal reason="..." prop (at least ${UNSAFE_REASON_CHARS_MIN} chars). Fix: Add a concrete reason="..." explaining the exception or replace <${rawTag}> with a primary mechane archetype.`,
           });
         }
       }
@@ -1871,7 +1913,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, attrStart),
               rule: 'mechane/no-unsafe-without-reason',
-              message: `<${rawTag} ${propName}={{ mode: 'static', ... }}> requires a concrete static string literal reason (at least ${UNSAFE_REASON_CHARS_MIN} chars).`,
+              message: `<${rawTag} ${propName}={{ mode: 'static', ... }}> requires a concrete static string literal reason (at least ${UNSAFE_REASON_CHARS_MIN} chars). Fix: Supply ${propName}={{ mode: 'static', reason: 'Describe why this table is static' }} or provide interactive behavior.`,
             });
           }
         }
@@ -1879,15 +1921,18 @@ function checkFile(filePath, cwd) {
 
       if (ACTION_BUTTON_NAMES.has(canonical) && !isInsideErrorBoundary) {
         const text = jsxStaticText(children);
+        const labelAttr = getJsxAttr(opening, 'label');
         const ariaAttr = getJsxAttr(opening, 'aria-label');
         const titleAttr = getJsxAttr(opening, 'title');
         const iconAttr = getJsxAttr(opening, 'icon');
+        const labelText = labelAttr === undefined ? null : staticStringOf(labelAttr.value);
         const ariaText = ariaAttr === undefined ? null : staticStringOf(ariaAttr.value);
         const titleText = titleAttr === undefined ? null : staticStringOf(titleAttr.value);
         const refreshIcon = findRefreshIconInChildren(children) ?? findRefreshIconInExpr(iconAttr?.value);
 
         const forbiddenText =
           (text.length > 0 && isForbiddenRefreshText(text) ? text : null) ??
+          (labelText !== null && isForbiddenRefreshText(labelText) ? labelText : null) ??
           (ariaText !== null && isForbiddenRefreshText(ariaText) ? ariaText : null) ??
           (titleText !== null && isForbiddenRefreshText(titleText) ? titleText : null);
 
@@ -1896,7 +1941,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/no-refresh-button',
-            message: `Manual "${forbiddenText ?? refreshIcon}" button is forbidden. Live data updates automatically; show Retry only inside an inline failure EmptyState/ReadView.`,
+            message: `Manual "${forbiddenText ?? refreshIcon}" button is forbidden. Fix: Remove the manual Refresh button; let cached reads update quietly and expose Retry only inside an inline failure EmptyState or ReadView.`,
           });
         }
       }
@@ -1913,7 +1958,7 @@ function checkFile(filePath, cwd) {
             line: lineOf(source, startOffset),
             rule: 'mechane/no-detached-table-query',
             message:
-              'DataTable requires a static query={{ mode: "static", reason: "..." }}. Use CollectionPage or CollectionSection so search/filters fuse into the header.',
+              'DataTable requires a static query={{ mode: "static", reason: "..." }}. Fix: Replace <DataTable> with <CollectionPage> or <CollectionSection> so search and filters fuse into the header, or pass query={{ mode: "static", reason: "..." }}.',
           });
         }
       }
@@ -1936,7 +1981,7 @@ function checkFile(filePath, cwd) {
           file: rel,
           line: lineOf(source, startOffset),
           rule: 'mechane/no-panel-card-bloat',
-          message: `Do not wrap <${canonical}> inside a Panel card. Render data surfaces directly inside WorkspacePage, CollectionPage, or RecordPage.View.`,
+          message: `Do not wrap <${canonical}> inside a Panel card. Fix: Remove the wrapping Panel and render <${canonical}> directly inside WorkspacePage, CollectionPage, or RecordPage.View.`,
         });
       }
 
@@ -1950,7 +1995,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/no-segmented-control-overcrowded',
-            message: `SegmentedControl must hold ${SEGMENTED_ITEMS_MIN}-${SEGMENTED_ITEMS_MAX} fixed options (no dynamic .map lists). Use Combobox or SelectControl for larger or dynamic choice sets.`,
+            message: `SegmentedControl must hold ${SEGMENTED_ITEMS_MIN}-${SEGMENTED_ITEMS_MAX} fixed options (no dynamic .map lists). Fix: Use 2-4 fixed <SegmentedControl.Item> options, or switch to <Combobox> or <SelectControl> from @mechane-ai/elements/forms.`,
           });
         }
       }
@@ -1962,11 +2007,15 @@ function checkFile(filePath, cwd) {
           getJsxAttr(opening, 'hidden') !== undefined;
 
         if (!isHiddenFileInput) {
+          const tagFix =
+            RAW_HTML_CONTROL_FIXES[/** @type {keyof typeof RAW_HTML_CONTROL_FIXES} */ (rawTag)] ??
+            'Use the corresponding @mechane-ai/elements control instead.';
+
           errors.push({
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/no-raw-html-controls',
-            message: `Avoid raw HTML <${rawTag}> in mechane views. Use the corresponding @mechane-ai/elements control instead.`,
+            message: `Avoid raw HTML <${rawTag}> in mechane views. Fix: ${tagFix}`,
           });
         }
       }
@@ -1976,7 +2025,7 @@ function checkFile(filePath, cwd) {
           file: rel,
           line: lineOf(source, startOffset),
           rule: 'mechane/no-header-badge-soup',
-          message: `Do not render <${canonical}> inside the top page navbar/toolbar. Keep the 48px navbar free of status/badge pills; move metadata into Details inside the page body.`,
+          message: `Do not render <${canonical}> inside the top page navbar/toolbar. Fix: Remove <${canonical}> from the 48px navbar and render status/badges inside <Details> in the page body (or pass freshness on the page archetype).`,
         });
       }
 
@@ -1997,7 +2046,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/max-metric-grid-items',
-            message: `MetricGrid renders ${metricCount} <Metric> items (max ${MAX_METRIC_GRID_ITEMS}). Keep top summary strips to 3–5 scannable metrics.`,
+            message: `MetricGrid renders ${metricCount} <Metric> items (max ${MAX_METRIC_GRID_ITEMS}). Fix: Trim <MetricGrid> to 3-5 primary metrics and move secondary stats into <Details>.`,
           });
         }
       }
@@ -2013,7 +2062,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, detailStart),
             rule: 'mechane/concise-ui-labels',
-            message: `Metric detail "${detailVal.trim().slice(0, 48)}" is ${detailVal.trim().length} chars (max ${MAX_METRIC_DETAIL_CHARS}). Keep metric details concise.`,
+            message: `Metric detail "${detailVal.trim().slice(0, 48)}" is ${detailVal.trim().length} chars (max ${MAX_METRIC_DETAIL_CHARS}). Fix: Shorten the Metric detail prop to <= ${MAX_METRIC_DETAIL_CHARS} chars.`,
           });
         }
       }
@@ -2029,7 +2078,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, startOffset),
               rule: 'mechane/concise-ui-labels',
-              message: `EmptyState body is ${bodyText.length} chars (max ${MAX_EMPTY_STATE_BODY_CHARS}). Keep empty-state descriptions concise.`,
+              message: `EmptyState body is ${bodyText.length} chars (max ${MAX_EMPTY_STATE_BODY_CHARS}). Fix: Shorten the EmptyState body to a concise <= ${MAX_EMPTY_STATE_BODY_CHARS}-char explanation.`,
             });
           }
         }
@@ -2043,7 +2092,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/concise-ui-labels',
-            message: `Navigation label "${navText}" is ${navText.length} chars (max ${MAX_NAV_LABEL_CHARS}). Keep sidebar labels short so they fit on one line.`,
+            message: `Navigation label "${navText}" is ${navText.length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the navigation label to <= ${MAX_NAV_LABEL_CHARS} chars so it fits on one line.`,
           });
         }
       }
@@ -2059,7 +2108,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, labelStart),
             rule: 'mechane/concise-ui-labels',
-            message: `NavigationSection label "${sectionLabel.trim()}" is ${sectionLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Keep section headings short.`,
+            message: `NavigationSection label "${sectionLabel.trim()}" is ${sectionLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the NavigationSection label to <= ${MAX_NAV_LABEL_CHARS} chars.`,
           });
         }
       }
@@ -2079,7 +2128,7 @@ function checkFile(filePath, cwd) {
               line: lineOf(source, startOffset),
               rule: 'mechane/no-single-icon-rail',
               message:
-                'Do not render <NavigationRail> with 1 or fewer links. Remove NavigationRail and place account/settings links in AppShell.sidebarFooter.',
+                'Do not render <NavigationRail> with 1 or fewer links. Fix: Remove <NavigationRail>, omit AppShell.rail, and pass sidebarFooter={{ menu }} on <AppShell> with <SidebarSwitcher> in sidebarHeader.',
             });
           }
 
@@ -2095,7 +2144,7 @@ function checkFile(filePath, cwd) {
                 file: rel,
                 line: lineOf(source, offset),
                 rule: 'mechane/concise-ui-labels',
-                message: `NavigationRail link label "${navLabel.trim()}" is ${navLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Keep navigation labels short.`,
+                message: `NavigationRail link label "${navLabel.trim()}" is ${navLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten the NavigationRail link label to <= ${MAX_NAV_LABEL_CHARS} chars.`,
               });
             }
           }
@@ -2123,7 +2172,7 @@ function checkFile(filePath, cwd) {
                 file: rel,
                 line: lineOf(source, propOffset),
                 rule: 'mechane/concise-ui-labels',
-                message: `SidebarBrand subtitle contains raw hash or UUID "${hashMatch[0]}". Keep sidebar headers human-readable and move build/commit identifiers into Details or Settings.`,
+                message: `SidebarBrand subtitle contains raw hash or UUID "${hashMatch[0]}". Fix: Replace the subtitle with a short human-readable environment/scope name and move build/commit identifiers into <Details> or Settings.`,
               });
               continue;
             }
@@ -2136,7 +2185,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, propOffset),
               rule: 'mechane/concise-ui-labels',
-              message: `${canonical} ${propName} "${propVal.trim()}" is ${propVal.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Keep sidebar header labels concise.`,
+              message: `${canonical} ${propName} "${propVal.trim()}" is ${propVal.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Fix: Shorten ${canonical} ${propName} to <= ${MAX_NAV_LABEL_CHARS} chars.`,
             });
           }
         }
@@ -2233,7 +2282,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, classStart),
               rule: 'mechane/no-adhoc-layout-classname',
-              message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Let mechane page archetypes and layout blocks own spacing and sizing.`,
+              message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Fix: Remove "${adhocClasses.join(' ')}" and use WorkspacePage/CollectionPage/RecordPage.View bleed modes, <Stack>, or <Row>.`,
             });
           }
         }
@@ -2253,7 +2302,7 @@ function checkFile(filePath, cwd) {
               line: lineOf(source, styleStart),
               rule: 'mechane/no-inline-style',
               message:
-                'Avoid inline style={...} layout overrides in mechane views. Let page archetypes and blocks own spacing and sizing.',
+                'Avoid inline style={...} layout overrides in mechane views. Fix: Remove style={...} and use mechane page archetypes, bleed modes, <Stack>, or <Row> (CSS custom properties {"--*"} remain allowed).',
             });
           }
         }
@@ -2264,7 +2313,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, startOffset),
               rule: 'mechane/no-dual-controlled-props',
-              message: `<${rawTag}> passes both "${controlled}" and "${uncontrolled}". Choose either controlled or uncontrolled state.`,
+              message: `<${rawTag}> passes both "${controlled}" and "${uncontrolled}". Fix: Keep either "${controlled}" (controlled) or "${uncontrolled}" (uncontrolled) on <${rawTag}>, not both.`,
             });
           }
         }
@@ -2325,8 +2374,8 @@ export function checkElementsPaths(scanPaths, options = {}) {
         rule: 'mechane/no-unsafe-import',
         message:
           maxUnsafe === undefined
-            ? 'Import or re-export from @mechane-ai/elements/unsafe detected. Migrate to WorkspacePage/CollectionPage/RecordPage.View/WorkbenchPage, or pass --max-unsafe=<N> / --allow-unsafe during migration.'
-            : `Unsafe import count (${unsafeRefs.length}) exceeds --max-unsafe=${maxUnsafe}. Migrate @mechane-ai/elements/unsafe usages to primary archetypes.`,
+            ? 'Import or re-export from @mechane-ai/elements/unsafe detected. Fix: Replace @mechane-ai/elements/unsafe imports with WorkspacePage, CollectionPage, RecordPage.View, or WorkbenchPage, or pass --max-unsafe=<N> during migration.'
+            : `Unsafe import count (${unsafeRefs.length}) exceeds --max-unsafe=${maxUnsafe}. Fix: Migrate @mechane-ai/elements/unsafe usages to primary archetypes (WorkspacePage, CollectionPage, RecordPage.View, WorkbenchPage).`,
       }))
     : [];
 

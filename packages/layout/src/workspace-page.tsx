@@ -2,7 +2,8 @@ import * as stylex from '@stylexjs/stylex';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import { Button, CopyValue, RouteLink } from '../../core/src/index.ts';
+import { Button, CopyValue, MutationButton, RouteLink } from '../../core/src/index.ts';
+import type { MutationButtonConfirm } from '../../core/src/index.ts';
 import { Freshness } from '../../feedback/src/index.ts';
 import type { FreshnessState } from '../../feedback/src/index.ts';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
@@ -87,6 +88,19 @@ export type PageAction<Label extends string = string> =
       readonly icon?: ReactNode;
       readonly isDisabled?: boolean | undefined;
       readonly isPending?: boolean | undefined;
+    }
+  | {
+      readonly kind: 'mutate';
+      readonly id: string;
+      readonly label: Label & NonRefreshLabel<Label>;
+      readonly onRun: () => Promise<void>;
+      readonly icon?: ReactNode;
+      readonly tone?: 'default' | 'negative' | undefined;
+      readonly variant?: 'solid' | 'outline' | undefined;
+      readonly isDisabled?: boolean | undefined;
+      readonly confirm?: MutationButtonConfirm | undefined;
+      readonly successToast?: string | undefined;
+      readonly errorTitle?: string | undefined;
     }
   | {
       readonly kind: 'destructive';
@@ -473,6 +487,24 @@ function SinglePageAction({ action }: { readonly action: PageAction }): ReactNod
     );
   }
 
+  if (action.kind === 'mutate') {
+    return (
+      <MutationButton
+        data-mechane-page-action=""
+        density="compact"
+        label={action.label}
+        onRun={action.onRun}
+        {...(action.icon !== undefined && { icon: action.icon })}
+        {...(action.tone !== undefined && { tone: action.tone })}
+        {...(action.variant !== undefined && { variant: action.variant })}
+        {...(action.isDisabled !== undefined && { disabled: action.isDisabled })}
+        {...(action.confirm !== undefined && { confirm: action.confirm })}
+        {...(action.successToast !== undefined && { successToast: action.successToast })}
+        {...(action.errorTitle !== undefined && { errorTitle: action.errorTitle })}
+      />
+    );
+  }
+
   if (action.kind === 'destructive') {
     return <DestructiveActionButton action={action} />;
   }
@@ -513,7 +545,10 @@ export function renderPageActions(options: {
     <div {...stylex.props(styles.actionRow)}>
       {showFreshness && <Freshness state={options.freshness} />}
       {list.map((item) => (
-        <SinglePageAction key={`${item.kind}-${item.label}`} action={item} />
+        <SinglePageAction
+          key={item.kind === 'mutate' ? `mutate-${item.id}` : `${item.kind}-${item.label}`}
+          action={item}
+        />
       ))}
     </div>
   );

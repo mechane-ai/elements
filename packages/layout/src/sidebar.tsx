@@ -276,10 +276,15 @@ type NavigationItemProps = Omit<ComponentProps<typeof SdkButton>, 'children'> & 
   readonly shouldCloseOnActivate?: boolean;
 };
 
-type NavigationLinkProps = ComponentProps<'a'> & {
+export type NavigationLinkProps = ComponentProps<'a'> & {
   readonly icon?: ReactNode;
   readonly isSelected?: boolean;
   readonly isLoading?: boolean | undefined;
+  /**
+   * Client-side navigation handler. Automatically ignores modified/non-primary clicks, calls `event.preventDefault()`,
+   * and invokes `onNavigate()`.
+   */
+  readonly onNavigate?: (() => void) | undefined;
 };
 
 type SidebarLabelProps = { readonly children: ReactNode; readonly shouldGrow?: boolean };
@@ -429,6 +434,7 @@ export function NavigationLink({
   icon,
   isSelected = false,
   isLoading = false,
+  onNavigate,
   onClick,
   className,
   style,
@@ -448,6 +454,7 @@ export function NavigationLink({
   return (
     <RouteLink
       {...props}
+      {...(onNavigate !== undefined && { onNavigate })}
       aria-current={isSelected ? 'page' : undefined}
       aria-busy={isLoading || props['aria-busy']}
       aria-labelledby={props['aria-labelledby'] ?? (props['aria-label'] === undefined ? labelId : undefined)}

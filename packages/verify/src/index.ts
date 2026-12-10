@@ -13,3 +13,12 @@ export type {
   VerifyViolation,
   VerifyViolationCode,
 } from './verify-page.ts';
+export { assertMechaneRoutes, formatVerifyRoutesReport, verifyMechaneRoutes } from './verify-routes.ts';
+export type {
+  RenderedRouteHandle,
+  VerifyMechaneRoutesOptions,
+  VerifyRouteDescriptor,
+  VerifyRouteResult,
+  VerifyRoutesReport,
+  VerifyRouteTabResult,
+} from './verify-routes.ts';

@@ -3,7 +3,9 @@ import { definePrimitive } from '@ui-sdk/core';
 import { createParts, mergeProps } from '@ui-sdk/react/primitive';
 import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react';
 import type { ComponentProps, ReactNode, RefObject } from 'react';
-import { Button } from '../../core/src/index.ts';
+import { JsonViewer } from '../../content/src/json-viewer.tsx';
+import type { JsonValue } from '../../content/src/json-viewer.tsx';
+import { Button, Collapsible } from '../../core/src/index.ts';
 import { colors, controls, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 
 const SPLIT_MIN_WIDTH = 860;
@@ -62,6 +64,8 @@ const styles = stylex.create({
   label: { minWidth: 0, color: colors.muted, overflowWrap: 'anywhere' },
   item: { display: 'contents' },
   value: { minWidth: 0, margin: 0, color: colors.ink, overflowWrap: 'anywhere', fontVariantNumeric: 'tabular-nums' },
+  detailsStack: { display: 'flex', flexDirection: 'column', gap: spacing.md, minWidth: 0 },
+  payloadPanel: { marginTop: spacing.xs, minWidth: 0 },
 });
 
 export type InspectorProps = ComponentProps<'div'> & {
@@ -73,8 +77,15 @@ export type InspectorProps = ComponentProps<'div'> & {
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
-type DetailItem = { readonly label: string; readonly value: ReactNode };
-type DetailsProps = ComponentProps<'dl'> & { readonly items: ReadonlyArray<DetailItem> };
+export type DetailItem = { readonly label: string; readonly value: ReactNode };
+
+export type DetailsProps = ComponentProps<'dl'> & {
+  readonly items: ReadonlyArray<DetailItem>;
+  /** Optional raw JSON payload tucked behind a collapsed-by-default disclosure below the details list. */
+  readonly rawPayload?: JsonValue | undefined;
+  /** Trigger label for the collapsed raw payload disclosure (defaults to `"View JSON"`). */
+  readonly rawPayloadLabel?: string | undefined;
+};
 
 const DetailLabel = createContext<string | undefined>(undefined);
 
@@ -166,12 +177,15 @@ function DetailValue({ value, label }: DetailItem): ReactNode {
   return <dd {...stylex.props(styles.value)}>{value}</dd>;
 }
 
-export function Details({ items, ...props }: DetailsProps): ReactNode {
+export function Details({ items, rawPayload, rawPayloadLabel = 'View JSON', ...props }: DetailsProps): ReactNode {
   const inspector = useContext(DetailLabel);
   const group = props['aria-label'] ?? inspector;
 
-  return (
-    <dl data-mechane-surface="details" {...mergeProps(stylex.props(styles.list), props)}>
+  const list = (
+    <dl
+      data-mechane-surface={rawPayload === undefined ? 'details' : undefined}
+      {...mergeProps(stylex.props(styles.list), props)}
+    >
       {items.map(({ label, value }) => (
         <div key={label} {...stylex.props(styles.item)}>
           <dt {...stylex.props(styles.label)}>{label}</dt>
@@ -179,5 +193,23 @@ export function Details({ items, ...props }: DetailsProps): ReactNode {
         </div>
       ))}
     </dl>
+  );
+
+  if (rawPayload === undefined) {
+    return list;
+  }
+
+  return (
+    <div data-mechane-surface="details" data-mechane-details-payload="" {...stylex.props(styles.detailsStack)}>
+      {list}
+      <Collapsible.Root defaultOpen={false}>
+        <Collapsible.Trigger variant="inline">{rawPayloadLabel}</Collapsible.Trigger>
+        <Collapsible.Panel>
+          <div {...stylex.props(styles.payloadPanel)}>
+            <JsonViewer value={rawPayload} label={rawPayloadLabel} allowRawToggle />
+          </div>
+        </Collapsible.Panel>
+      </Collapsible.Root>
+    </div>
   );
 }

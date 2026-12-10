@@ -112,11 +112,19 @@ export type FilterRemoveDetails = ChangeDetails<'remove-press'>;
 export type FilterChipsProps = {
   readonly filters: ReadonlyArray<FilterChip>;
   readonly onRemove: (id: string, details: FilterRemoveDetails) => void;
+  readonly onClearAll?: (() => void) | undefined;
+  readonly clearAllLabel?: string | undefined;
   readonly label?: string;
 };
 
 /** The applied filters, each with a remove button. The buttons share one Tab stop on the UI SDK toolbar. */
-export function FilterChips({ filters, onRemove, label = 'Applied filters' }: FilterChipsProps): ReactNode {
+export function FilterChips({
+  filters,
+  onRemove,
+  onClearAll,
+  clearAllLabel = 'Clear all',
+  label = 'Applied filters',
+}: FilterChipsProps): ReactNode {
   if (filters.length === 0) {
     return null;
   }
@@ -141,6 +149,14 @@ export function FilterChips({ filters, onRemove, label = 'Applied filters' }: Fi
           </ToolbarButton>
         </span>
       ))}
+      {onClearAll !== undefined && (
+        <ToolbarButton
+          render={<Button type="button" variant="ghost" density="compact" data-mechane-clear-filters="" />}
+          onClick={onClearAll}
+        >
+          {clearAllLabel}
+        </ToolbarButton>
+      )}
     </ControlToolbar>
   );
 }

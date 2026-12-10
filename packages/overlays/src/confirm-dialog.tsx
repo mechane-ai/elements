@@ -78,7 +78,7 @@ export type ConfirmDialogProps = {
   readonly isOpen: boolean;
   readonly onOpenChange: (isOpen: boolean) => void;
   readonly title: string;
-  readonly description: ReactNode;
+  readonly description?: ReactNode;
   readonly confirmLabel: string;
   readonly cancelLabel?: string | undefined;
   readonly tone?: 'neutral' | 'danger' | undefined;
@@ -203,7 +203,9 @@ export function ConfirmDialog({
       <AlertDialog.Popup>
         <div {...stylex.props(styles.body)}>
           <AlertDialog.Title>{title}</AlertDialog.Title>
-          <AlertDialog.Description>{description}</AlertDialog.Description>
+          {description !== undefined && description !== null && description !== '' && (
+            <AlertDialog.Description>{description}</AlertDialog.Description>
+          )}
           {requireTypedMatch !== undefined && (
             <label {...stylex.props(styles.matchField)}>
               <span {...stylex.props(styles.matchLabel)}>

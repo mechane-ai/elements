@@ -122,11 +122,11 @@ Every path below belongs to `@mechane-ai/elements`. There is one package, versio
 
 | Entry                    | Responsibility                                                                                                                                                                                                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Root                     | `Button`, `IconButton`, `TextButton`, `TextLink`, `RouteLink`, `LinkCard`, `ActionCallout`, `FilterChips`, `Row`, `Stack`, `Divider`, text/status/badge, `Accordion`, `Collapsible`, `Avatar`, `AgentAvatar`, and `CopyValue`.                                                 |
+| Root                     | `Button`, `IconButton`, `TextButton`, `MutationButton`, `useMutationAction`, `TextLink`, `RouteLink`, `LinkCard`, `ActionCallout`, `FilterChips`, `Row`, `Stack`, `Divider`, text/status/badge, `Accordion`, `Collapsible`, `Avatar`, `AgentAvatar`, and `CopyValue`.          |
 | `/forms`                 | `Field`, `Input`, `Textarea`, `SelectControl`, `Combobox`, `Checkbox`, `RadioGroup`, `SegmentedControl`, `Switch`, `ToggleGroup`, `NumberField`, `Slider`, `FilePicker`, `AgentAvatarPicker`, `FormActions`, `FormStatus`, `SettingsSection`, `SettingsRow`, and `TokenInput`. |
 | `/forms/dates`           | `Calendar`, `DatePicker`, `DateRangePicker`, `MonthPicker`, `MonthRangePicker`, and `EventMonth`.                                                                                                                                                                              |
 | `/overlays`              | `AlertDialog`, `ConfirmDialog`, `Dialog`, `Menu`, `Popover`, `Preview`, and `Tooltip`.                                                                                                                                                                                         |
-| `/feedback`              | `ReadView` (`ReadState`, `mapReadState`, `combineReadStates`), `Freshness`, `LoadingScope`, `EmptyState`, `Progress`, `Meter`, `Toaster`, and `toast`.                                                                                                                         |
+| `/feedback`              | `ReadView` (`ReadState`, `mapReadState`, `combineReadStates`), `MutationButton`, `useMutationAction`, `Freshness`, `LoadingScope`, `EmptyState`, `Progress`, `Meter`, `Toaster`, and `toast`.                                                                                  |
 | `/navigation`            | `PageNavigation`, `PageNavigationPlaceholder`, `Breadcrumb`, `SkipLink`, `Kbd`, and `isCurrentPageClick`.                                                                                                                                                                      |
 | `/navigation/commands`   | `CommandPalette` and scoped application-owned `useCommandShortcuts`.                                                                                                                                                                                                           |
 | `/layout`                | `AppShell`, `NavigationRail`, `SidebarSwitcher`, `Sidebar` parts, `WorkspacePage`, `WorkspacePagePlaceholder`, `RecordPage.View`, `WorkbenchPage`, `Workbench`, `WorkbenchScroll`, `WorkbenchFooter`, `FocusPage`, `ReadingColumn`, and `DevToolsBar`.                         |
@@ -165,7 +165,7 @@ Every path below belongs to `@mechane-ai/elements`. There is one package, versio
 | `/kits/evaluation`       | A model leaderboard, a score breakdown, and a two-model comparison.                                                                                                                                                                                                            |
 | `/kits/interpretability` | Feature cards and lists, an attribution workbench, attention heads, a logit lens, a feature map, and steering.                                                                                                                                                                 |
 | `/kits/research`         | Recorded motion replays, named moments, stills, and specimen diffs.                                                                                                                                                                                                            |
-| `/theme`                 | `ThemeProvider`, `useTheme`, `applyDocumentTheme`, and low-level `themeProps`.                                                                                                                                                                                                 |
+| `/theme`                 | `ThemeProvider`, `useTheme`, `useOptionalTheme`, `applyDocumentTheme`, and low-level `themeProps`.                                                                                                                                                                             |
 | `/agent`                 | Optional UI SDK bridge for a host that enables component inspection and actions.                                                                                                                                                                                               |
 | `/csp`                   | Application-supplied content security policy configuration (`CSPProvider`).                                                                                                                                                                                                    |
 | `/tokens`                | Compiled token references for runtime styles.                                                                                                                                                                                                                                  |
@@ -173,7 +173,7 @@ Every path below belongs to `@mechane-ai/elements`. There is one package, versio
 | `/constants.stylex`      | Compile-time conditions, palette values, layers, and shared geometry.                                                                                                                                                                                                          |
 | `/styles.css`            | Component styles and token defaults.                                                                                                                                                                                                                                           |
 | `/unsafe`                | Demoted low-level and compound escape hatches (`UnsafePageLayout`, `UnsafePanel`, `UnsafeAsyncRegion`, `UnsafeRecordPage`, etc., each requiring a concrete `reason`).                                                                                                          |
-| `/verify`                | Automated DOM geometry and revisit verifiers: `verifyMechaneDocument`, `verifyMechanePage`, `verifyNavigationNoFlash`, `assertNoNavigationFlash`, and `formatVerifyReport`.                                                                                                    |
+| `/verify`                | Automated DOM geometry, route matrix, and revisit verifiers: `verifyMechaneDocument`, `verifyMechaneRoutes`, `assertMechaneRoutes`, `formatVerifyRoutesReport`, `verifyMechanePage`, `verifyNavigationNoFlash`, `assertNoNavigationFlash`, and `formatVerifyReport`.           |
 
 Focused entries keep renderer and chart dependencies out of basic controls. There is no all-components barrel. Renderers
 initialize when used, without a consumer-managed worker pool or grammar CDN. The
@@ -181,10 +181,12 @@ initialize when used, without a consumer-managed worker pool or grammar CDN. The
 
 ## The 5 page archetypes & layout grammar
 
-elements `0.110.0` composes every route inside `AppShell` from **five closed page archetypes** with locked single-row
-`48px` top navbars (zero badge soup) so spacing, bleed, sticky headers, and keyboard focus are owned by the library
-rather than ad-hoc wrappers. Never nest page archetypes inside each other, and never wrap tables, metrics, or charts in
-bordered cards.
+elements `0.120.0` composes every route inside `AppShell` from **five closed page archetypes** with locked single-row
+`48px` top navbars (zero badge soup), symmetric `MutationButton` / `PageAction { kind: 'mutate' }` writes, built-in
+`SkipLink` and `onNavigate` ergonomics, unclearable-proof filters with automatic `filteredEmpty`, typed quantitative
+table columns, and built-in `<Details rawPayload={...} />` disclosure so spacing, bleed, sticky headers, and keyboard
+focus are owned by the library rather than ad-hoc wrappers. Never nest page archetypes inside each other, and never wrap
+tables, metrics, or charts in bordered cards.
 
 | Archetype                     | Entry          | Use it for                                                                                                                                                                                                 |
 | ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -215,7 +217,12 @@ or linked tabs and `kind: 'route-tabs'` for router `<Outlet />` tabs; minimum 2 
 
 Page headers on `WorkspacePage`, `RecordPage.View`, `CollectionPage`, `CollectionSection`, and `WorkbenchPage` accept a
 single `action` or a bounded 1–3 tuple `actions` of typed `PageAction` items (`create`, `navigate`, `export`, `copy`,
-`menu`, `action`, or `destructive`).
+`menu`, `action`, `mutate`, or `destructive`).
+
+- **Symmetric UI writes (`MutationButton`, `useMutationAction`, `PageAction { kind: 'mutate' }`).** Trigger async
+  mutations with automatic pending state, double-submit lock, optional `ConfirmDialog` (catching errors inline inside
+  the dialog), error toasts on unconfirmed failures, and `successToast` on completion. Keep raw `fetch(...)` calls out
+  of `pages/` and `components/`.
 
 - **No manual Refresh buttons & no visible `"Loading…"` titles.** `PageAction` rejects `Refresh`, `Reload`, and
   `Refetch` labels at compile time (`NonRefreshLabel`) and runtime, and page/placeholder/empty-state titles reject
@@ -231,12 +238,15 @@ single `action` or a bounded 1–3 tuple `actions` of typed `PageAction` items (
 
 ### Shell & navigation
 
-Mount one `AppShell` around the router outlet. For single-area apps, omit `rail` to keep the full `240px` sidebar width,
-place `SidebarSwitcher` directly in `sidebarHeader` (48px single-row workspace/scope switcher), and pass
-`sidebarFooter={{ menu }}` for a rail-free account menu pinned at the bottom. For multi-area apps, supply
-`NavigationRail` in `rail` (48px beside a 192px contextual sidebar) and `railFooter={{ navigation, menu }}`. Use
-`bottomBar` for workspace-wide controls such as `DevToolsBar` (`useDevToolsBar`). Navigation closes the phone drawer
-automatically; use `NavigationItem shouldCloseOnActivate={false}` for menu triggers.
+Mount one `AppShell` around the router outlet (`AppShell` defaults `mainId="app-content"` and renders `<SkipLink>`
+automatically unless `hideSkipLink={true}`). Pass `onNavigate` on `RouteLink`, `TextLink`, or `NavigationLink` to
+handle client-side routing with built-in modified-click and non-primary-button guards. For single-area apps, omit `rail`
+to keep the full `240px` sidebar width, place `SidebarSwitcher` directly in `sidebarHeader` (48px single-row
+workspace/scope switcher), and pass `sidebarFooter={{ menu }}` for a rail-free account menu pinned at the bottom. For
+multi-area apps, supply `NavigationRail` in `rail` (48px beside a 192px contextual sidebar) and
+`railFooter={{ navigation, menu }}`. Use `bottomBar` for workspace-wide controls such as `DevToolsBar`
+(`useDevToolsBar`). Navigation closes the phone drawer automatically; use `NavigationItem shouldCloseOnActivate={false}`
+for menu triggers.
 
 Use `SegmentedControl` from `/forms` strictly for 2–4 fixed views (never dynamic `.map` entity lists). Put global scope
 pickers in `SidebarSwitcher` (`AppShell.sidebarHeader`), and filterable entity lists in `Combobox`, `SelectControl`, or
@@ -264,10 +274,12 @@ for small static breakdowns (`query={{ mode: 'static', reason }}`).
     `secondary` compact metadata or units — never multi-word prose sentences) and `shouldTruncate`.
   - `status` / `badge` — semantic `<Status>` dot (`variant: 'status' | 'badge'`) or `<Badge>` pill.
   - `identifier` / `copyId` — monospace identifiers and copyable IDs with optional per-row `copyLabel`.
-  - `number` / `metric` — right-aligned tabular numerals (`number` formats raw numbers with `Intl.NumberFormatOptions`;
-    `metric` renders pre-formatted quantitative ratios/units like `"18 / 18"` or `"62.5% (±11%)"` with optional
-    `sortValue`). Both support a short `secondary` line and automatic `32px` opposing-alignment gutters before adjacent
-    start-aligned text columns.
+  - `number` / `percent` / `ratio` / `duration` / `currency` / `metric` — right-aligned tabular numerals with automatic
+    numeric `sortValue` (`percent` defaults to unit scale `'0-1'` and throws `RangeError` outside production if
+    `|value| > 1` unless `scale: '0-100'` or `allowOver100: true`; `ratio` formats `"18 / 18"`; `duration` formats
+    `"45ms"`, `"1.2s"`, `"3m 12s"`, `"2h 15m"`; `currency` accepts `usd` or `microUsd`; `metric` renders custom
+    pre-formatted strings). All support a short `secondary` line and automatic `32px` opposing-alignment gutters before
+    adjacent start-aligned text columns.
   - `timestamp` — right-aligned timestamps with `format: 'short' | 'relative'` and `tooltip`.
   - `link` — inline `TextLink` cell (`isExternal` supported).
   - `unsafeCell` — explicit escape hatch requiring a non-empty `reason`.
@@ -312,8 +324,10 @@ const columns = [
 Rows are 48px high by default and truncate text cleanly; pass `rowSizing="content"` for intentional multiline records.
 Use `DataTableText` when composing a custom primary + secondary string cell. `CardColumns` renders state-grouped cards
 with `onMoveCard` (no drag-and-drop), `Timeline` renders keyboard-navigable event streams, `Details` renders key/value
-record metadata (with `DetailsPlaceholder` while pending), and `MetricGrid` / `Metric` summarize key figures with
-`isLoading` geometry reservation.
+record metadata (with `DetailsPlaceholder` while pending and optional collapsed `rawPayload` JSON disclosure), and
+`MetricGrid` / `Metric` summarize key figures with `isLoading` geometry reservation. `CollectionFilters` guarantee a
+reset option for every filter, render a quiet `"Clear all"` button when multiple constraints are active, and
+`CollectionPage` / `CollectionSection` provide an automatic `filteredEmpty` with a `"Clear filters"` action when omitted.
 
 ## Content viewers, AI & theming
 
@@ -338,8 +352,8 @@ Compose transcripts with `Conversation` (`ConversationPlaceholder` while pending
 
 Wrap your app in `ThemeProvider` from `@mechane-ai/elements/theme` to persist `'system' | 'light' | 'dark'` preference
 and apply `themeProps` onto `document.documentElement` automatically so portaled menus, dialogs, and tooltips inherit
-the active theme. Read or change the preference anywhere with `useTheme()`, or apply themes manually in SSR shells with
-`applyDocumentTheme` / `themeProps`.
+the active theme. Read or change the preference anywhere with `useTheme()` (or `useOptionalTheme()` when a component
+may render outside `ThemeProvider`), or apply themes manually in SSR shells with `applyDocumentTheme` / `themeProps`.
 
 ```tsx
 import { SegmentedControl } from '@mechane-ai/elements/forms';
@@ -431,6 +445,9 @@ elements ships two automated enforcement layers for CI and local development:
    - `verifyMechanePage(page, options?)` + `formatVerifyReport(report)` — Playwright browser geometry verification
      (adding `toolbar-wrapped`, `full-bleed-alignment`, `flush-tab-to-full-bleed-gap`, `cell-alignment-mismatch`,
      `table-cell-overflow`, and `horizontal-overflow`).
+   - `verifyMechaneRoutes(options)` / `assertMechaneRoutes(options)` — iterates a route matrix, runs
+     `verifyMechaneDocument`, clicks every `[role="tab"]` to verify each tab panel, and optionally verifies revisit
+     no-flash in one call.
    - `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` — asserts that revisiting a previously loaded
      route renders zero `[aria-busy="true"]` or placeholder/skeleton nodes on the first frame.
 

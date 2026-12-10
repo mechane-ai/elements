@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { headerStyles } from '../../foundations/src/header-styles.ts';
 import { colors, pageGeometry, typography } from '../../foundations/src/tokens.stylex.ts';
+import { SkipLink } from '../../navigation/src/index.ts';
 import { Drawer } from '../../overlays/src/drawer.tsx';
 import { frame, frameConditions } from './frame.stylex.ts';
 import { NavigationRailMenu } from './navigation-rail-menu.tsx';
@@ -151,6 +152,10 @@ export type AppShellProps = {
   readonly bottomBar?: ReactNode;
   readonly children: ReactNode;
   readonly mainId?: string;
+  /** Suppress the built-in skip link (e.g. when a host renders its own skip link). Defaults to `false`. */
+  readonly hideSkipLink?: boolean | undefined;
+  /** Label for the built-in skip link. Defaults to `"Skip to content"`. */
+  readonly skipLinkLabel?: string | undefined;
   readonly shouldFocus?: boolean;
 };
 
@@ -163,7 +168,9 @@ export function AppShell({
   footer,
   bottomBar,
   children,
-  mainId = 'main',
+  mainId = 'app-content',
+  hideSkipLink = false,
+  skipLinkLabel = 'Skip to content',
   shouldFocus = false,
 }: AppShellProps): ReactNode {
   const hasBottomBar = bottomBar !== undefined && bottomBar !== null && typeof bottomBar !== 'boolean';
@@ -209,6 +216,7 @@ export function AppShell({
         },
       }}
     >
+      {!hideSkipLink && <SkipLink href={`#${mainId}`}>{skipLinkLabel}</SkipLink>}
       <div {...stylex.props(styles.shell)}>
         <div {...stylex.props(styles.workspace, hasBottomBar && styles.aboveBar)}>
           {hasRail && (

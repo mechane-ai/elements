@@ -31,9 +31,9 @@ callbacks. Do not guess a prop from another library. The same index is at `@mech
 
 - Import `@mechane-ai/elements/styles.css` once at the app entry. Ordinary React apps need no StyleX compiler.
 - Wrap the app root in `ThemeProvider` from `@mechane-ai/elements/theme` (use `useTheme()` to read or change
-  `'system' | 'light' | 'dark'`) so portaled menus, dialogs, and tooltips inherit the active theme automatically. Use
-  `applyDocumentTheme` or `themeProps` directly only for SSR document roots or isolated previews (see
-  [styling](references/styling.md)).
+  `'system' | 'light' | 'dark'`, or `useOptionalTheme()` in portable widgets that may mount outside `ThemeProvider`) so
+  portaled menus, dialogs, and tooltips inherit the active theme automatically. Use `applyDocumentTheme` or `themeProps`
+  directly only for SSR document roots or isolated previews (see [styling](references/styling.md)).
 - Mount one `Toaster` from `/feedback` at the root when the app reports outcomes with `toast`.
 - Back page reads with a persistent client cache (`@tanstack/db`, `@tanstack/query-core`, or `@tanstack/react-query`) so
   back-navigation renders cached data on the first frame with zero skeleton flash.
@@ -73,22 +73,26 @@ or surface to place inside it.
   toggle, single-line title or `/` breadcrumb, quiet non-live `Freshness`, and bounded typed `PageAction` or collection
   query controls—never put `<Badge>`, `<Status>`, or `meta` pills in the top navbar. Put record metadata in a `Details`
   block inside the record body or first tab.
-- **No manual Refresh buttons, zero `"Loading…"` titles & zero back-navigation flash.** Live reads update quietly;
-  surface degraded sync state with `Freshness` from `/feedback` (silent while `live`; exposes `Retry` only when `stale`
-  or `offline`) and handle read failures inline in `ReadView`, `EmptyState`, or a collection header failure popover.
-  `PageAction` enforces `NonRefreshLabel`, and page/placeholder/empty-state titles enforce `NonLoadingLabel` at compile
-  time. Store reads in `@tanstack/db` or `@tanstack/query-core` rather than ephemeral `useState`/`useEffect` fetches.
+- **No manual Refresh buttons, symmetric UI writes, zero `"Loading…"` titles & zero back-navigation flash.** Live reads
+  update quietly; surface degraded sync state with `Freshness` from `/feedback` (silent while `live`; exposes `Retry`
+  only when `stale` or `offline`) and handle read failures inline in `ReadView`, `EmptyState`, or a collection header
+  failure popover. Trigger async mutations with `MutationButton`, `useMutationAction`, or `PageAction` `{ kind: 'mutate' }`
+  for built-in pending locks, inline `ConfirmDialog` error capture, and success/error toasts. `PageAction` enforces
+  `NonRefreshLabel`, and page/placeholder/empty-state titles enforce `NonLoadingLabel` at compile time. Store reads in
+  `@tanstack/db` or `@tanstack/query-core` and keep raw `fetch(...)` out of `pages/` and `components/`.
 - **1–2 blocks per view & unified top full-width tabs.** Cap each screen or tab to 1 primary surface (optionally paired
   with 1 summary strip of `<= 5` `Metric` items). Put additional views in `WorkspacePage` or `RecordPage.View`
   `body={{ kind: 'tabs' | 'route-tabs', ... }}` (`>= 2` tabs) or separate sidebar routes. Tabbed `RecordPage.View`
   renders zero `description`, `metrics`, or `hero` content above the tab bar; a hosted `CollectionSection` automatically
   hoists its controls into the tab bar (even in `summary-and-surface` tabs) and lets you omit `title` (or set `hideTitle`
   on a chart) so panels never repeat the tab label.
-- **Clickable-by-default intrinsic tables & short aligned subtext.** `rowAction` is required on `CollectionPage`,
-  `CollectionSection`, and `DataTable` (opt out explicitly with `rowAction={{ mode: 'static', reason }}` for static
-  reference tables). Keep tables at `<= 7` primary columns, use `tableColumns.metric` for formatted ratios/units, keep
-  `secondary` subtext short and scannable (never prose), and let opposing-alignment gutters separate right-aligned
-  numbers/timestamps/actions from adjacent text automatically.
+- **Clickable-by-default intrinsic tables, quantitative columns & unclearable-proof filters.** `rowAction` is required
+  on `CollectionPage`, `CollectionSection`, and `DataTable` (opt out explicitly with `rowAction={{ mode: 'static', reason }}`
+  for static reference tables). Keep tables at `<= 7` primary columns, use `tableColumns.{percent,ratio,duration,currency,metric}`
+  for quantitative values, keep `secondary` subtext short and scannable (never prose), and let opposing-alignment gutters
+  separate right-aligned numbers/timestamps/actions from adjacent text automatically. `CollectionFilters` guarantee a
+  reset option for every filter plus `"Clear all"` and automatic `filteredEmpty`. Tuck raw JSON payloads into
+  `<Details rawPayload={record} />` instead of top-level `"Raw JSON"` tabs.
 - **Intrinsic geometry, zero card bloat.** Never wrap tables, metrics, or charts in bordered cards or manual insets.
   `CollectionPage` and `CollectionSection` span full width with header-fused search/filters; `RecordPage.View` and
   `WorkspacePage` control `bleed: 'inset' | 'full' | 'reading'`. Use `LinkCard` for destination cards and
@@ -100,26 +104,26 @@ or surface to place inside it.
 
 ## Pick the block or kit
 
-| The page needs                                        | Use                                                                                                                                                            | Read                                                     |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| A run, evaluation, research, service or feature view  | A kit from `/kits/training`, `/kits/evaluation`, `/kits/research`, `/kits/operations`, `/kits/interpretability`                                                | [kits](references/kits.md)                               |
-| An app frame with switcher, sidebar and phone nav     | `AppShell` (`sidebarHeader={<SidebarSwitcher />}`, `sidebar`, `sidebarFooter={{ menu }}`, optional multi-area `rail`/`railFooter`, `bottomBar`) from `/layout` | [workspace](references/workspace.md)                     |
-| A searchable/filterable list inside a record or tab   | `CollectionSection` from `/collections` (header-attached search & filters)                                                                                     | [collections](references/collections.md)                 |
-| A small static breakdown or reference table           | `DataTable` (`query={{ mode: 'static', reason }}`) and `tableColumns` from `/collections`                                                                      | [collections](references/collections.md)                 |
-| Records as cards in columns by state (a kanban board) | `CardColumns` with `onMoveCard` from `/collections`                                                                                                            | [collections](references/collections.md)                 |
-| Async pending, empty, failed, and live refresh states | `ReadView` / `ReadState<T>`, `mapReadState`, `combineReadStates`, `Freshness`, `LoadingScope`, `EmptyState`, `Toaster` / `toast` from `/feedback`              | [reports](references/reports.md)                         |
-| Fields, choices, dates, files, a save                 | `Field`, `/forms` controls (`SelectControl`, `Combobox`, etc.), `FormActions`, `ConfirmDialog`                                                                 | [forms](references/forms.md)                             |
-| A trend, comparison, distribution or relationship     | One chart from a `/charts/*` entry (`ChartGrid` for multi-chart layouts, `ChartPlaceholder` while pending)                                                     | [charts](references/charts.md)                           |
-| A figure an agent or a server writes as JSON          | `Figure`, `validateFigureSpec`, `describeFigure` and `chartGuide` from `/charts/figure`                                                                        | [figures](references/figures.md)                         |
-| Destination link cards or inline attention strips     | `LinkCard` and `ActionCallout` from `@mechane-ai/elements` (replaces bordered `Panel`)                                                                         | [editorial restraint](references/editorial-restraint.md) |
-| Page focus, zero-card layout, anti-slop copy          | Flat `MetricGrid`, `WorkspacePage` tabs, `CollectionPage`, concise titles                                                                                      | [editorial restraint](references/editorial-restraint.md) |
-| An explorable essay, a lesson, a moving diagram       | `/lesson`, `/scene`, `/article` and `/mdx`, planned with `/lesson/spec`                                                                                        | [teaching](references/teaching.md)                       |
-| A command menu, a confirmation, an anchored panel     | `Menu`, `ConfirmDialog`, `AlertDialog`, `Dialog`, `Popover`, `Tooltip` from `/overlays`                                                                        | the catalog                                              |
-| Route destinations or in-page/in-record tabs          | `PageNavigation` for route links; `WorkspacePage` or `RecordPage.View` (`tabs` / `route-tabs`)                                                                 | [workspace](references/workspace.md)                     |
-| A transcript, a prompt, tool activity, approvals      | `Conversation`, `Message`, `PromptInput`, `Approval`                                                                                                           | [conversations](references/conversations.md)             |
-| Emoji reactions on a message                          | `MessageReactions` in `Message`'s `reactions` slot                                                                                                             | [conversations](references/conversations.md)             |
-| Markdown, source, diff, JSON, media, playback stage   | `/content/markdown`, `/content/code`, `/content/diff`, `/content/tree`, `/content` (`JsonViewer allowRawToggle`, `ViewportFrame`)                              | the catalog                                              |
-| A model or browser agent that reads and acts          | `createAgent` and `registerTools` from `/agent`                                                                                                                | [agent access](references/agent.md)                      |
+| The page needs                                         | Use                                                                                                                                                                                      | Read                                                     |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| A run, evaluation, research, service or feature view   | A kit from `/kits/training`, `/kits/evaluation`, `/kits/research`, `/kits/operations`, `/kits/interpretability`                                                                          | [kits](references/kits.md)                               |
+| An app frame with switcher, sidebar and phone nav      | `AppShell` (`sidebarHeader={<SidebarSwitcher />}`, `sidebar`, `sidebarFooter={{ menu }}`, optional multi-area `rail`/`railFooter`, `bottomBar`) from `/layout`                           | [workspace](references/workspace.md)                     |
+| A searchable/filterable list inside a record or tab    | `CollectionSection` from `/collections` (header-attached search & filters)                                                                                                               | [collections](references/collections.md)                 |
+| A small static breakdown or reference table            | `DataTable` (`query={{ mode: 'static', reason }}`) and `tableColumns` from `/collections`                                                                                                | [collections](references/collections.md)                 |
+| Records as cards in columns by state (a kanban board)  | `CardColumns` with `onMoveCard` from `/collections`                                                                                                                                      | [collections](references/collections.md)                 |
+| Async pending, empty, failed, live refresh & mutations | `ReadView` / `ReadState<T>`, `MutationButton`, `useMutationAction`, `mapReadState`, `combineReadStates`, `Freshness`, `LoadingScope`, `EmptyState`, `Toaster` / `toast` from `/feedback` | [reports](references/reports.md)                         |
+| Fields, choices, dates, files, a save                  | `Field`, `/forms` controls (`SelectControl`, `Combobox`, etc.), `FormActions`, `ConfirmDialog`                                                                                           | [forms](references/forms.md)                             |
+| A trend, comparison, distribution or relationship      | One chart from a `/charts/*` entry (`ChartGrid` for multi-chart layouts, `ChartPlaceholder` while pending)                                                                               | [charts](references/charts.md)                           |
+| A figure an agent or a server writes as JSON           | `Figure`, `validateFigureSpec`, `describeFigure` and `chartGuide` from `/charts/figure`                                                                                                  | [figures](references/figures.md)                         |
+| Destination link cards or inline attention strips      | `LinkCard` and `ActionCallout` from `@mechane-ai/elements` (replaces bordered `Panel`)                                                                                                   | [editorial restraint](references/editorial-restraint.md) |
+| Page focus, zero-card layout, anti-slop copy           | Flat `MetricGrid`, `WorkspacePage` tabs, `CollectionPage`, concise titles                                                                                                                | [editorial restraint](references/editorial-restraint.md) |
+| An explorable essay, a lesson, a moving diagram        | `/lesson`, `/scene`, `/article` and `/mdx`, planned with `/lesson/spec`                                                                                                                  | [teaching](references/teaching.md)                       |
+| A command menu, a confirmation, an anchored panel      | `Menu`, `ConfirmDialog`, `AlertDialog`, `Dialog`, `Popover`, `Tooltip` from `/overlays`                                                                                                  | the catalog                                              |
+| Route destinations or in-page/in-record tabs           | `PageNavigation` for route links; `WorkspacePage` or `RecordPage.View` (`tabs` / `route-tabs`)                                                                                           | [workspace](references/workspace.md)                     |
+| A transcript, a prompt, tool activity, approvals       | `Conversation`, `Message`, `PromptInput`, `Approval`                                                                                                                                     | [conversations](references/conversations.md)             |
+| Emoji reactions on a message                           | `MessageReactions` in `Message`'s `reactions` slot                                                                                                                                       | [conversations](references/conversations.md)             |
+| Markdown, source, diff, JSON, media, playback stage    | `/content/markdown`, `/content/code`, `/content/diff`, `/content/tree`, `/content` (`JsonViewer allowRawToggle`, `ViewportFrame`)                                                        | the catalog                                              |
+| A model or browser agent that reads and acts           | `createAgent` and `registerTools` from `/agent`                                                                                                                                          | [agent access](references/agent.md)                      |
 
 ## Start from a recipe
 
@@ -174,7 +178,8 @@ running elements Storybook, an MCP client can also discover components and examp
    imports), `no-inline-style`, `no-adhoc-layout-classname`, `no-raw-html-controls`, `no-segmented-control-overcrowded`,
    `no-dual-controlled-props`, `no-nested-page-archetypes`, `no-ui-sdk-alongside-elements`, and `parse-error`.
 
-2. Run automated DOM verification from `@mechane-ai/elements/verify`: `verifyMechaneDocument(root?, options?)`
+2. Run automated DOM verification from `@mechane-ai/elements/verify`: `verifyMechaneRoutes(options)` /
+   `assertMechaneRoutes(options)` for full route + tab + revisit matrices, `verifyMechaneDocument(root?, options?)`
    synchronously in Vitest/JSDOM unit tests, `verifyMechanePage(page, options?)` + `formatVerifyReport(report)` in
    Playwright browser tests, and `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` on cached route
    round-trips.

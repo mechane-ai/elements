@@ -35,7 +35,12 @@ export type {
   RecordPageViewProps,
 } from './record-page.tsx';
 export { RecordPage } from './record-page.tsx';
-export type { SidebarBrandProps, SidebarSwitcherOption, SidebarSwitcherProps } from './sidebar.tsx';
+export type {
+  NavigationLinkProps,
+  SidebarBrandProps,
+  SidebarSwitcherOption,
+  SidebarSwitcherProps,
+} from './sidebar.tsx';
 export {
   Navigation,
   NavigationSection,

@@ -351,6 +351,17 @@ function CollectionFrame<Row extends object>({
     />
   );
 
+  const defaultFilteredEmpty = (
+    <EmptyState
+      title="No matching items"
+      action={
+        <Button variant="outline" density="compact" onClick={collectionControls.clearAll}>
+          Clear filters
+        </Button>
+      }
+    />
+  );
+
   const region =
     !hasRows && read.state === 'pending'
       ? { state: 'pending' as const }
@@ -366,7 +377,7 @@ function CollectionFrame<Row extends object>({
                 hideCaption
                 rows={result.rows}
                 resultStatus={read.state}
-                empty={result.isFiltered ? (filteredEmpty ?? 'No matching records.') : empty}
+                empty={result.isFiltered ? (filteredEmpty ?? defaultFilteredEmpty) : empty}
               />
             ),
           };

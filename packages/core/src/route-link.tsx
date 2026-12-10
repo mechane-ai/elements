@@ -1,9 +1,18 @@
 import { definePrimitive } from '@ui-sdk/core';
 import { createParts } from '@ui-sdk/react/primitive';
 import type { PartProps } from '@ui-sdk/react/primitive';
-import type { ComponentProps, ComponentType, ReactNode } from 'react';
+import type { ComponentProps, ComponentType, MouseEvent, ReactNode } from 'react';
+import { isCurrentPageClick } from '../../foundations/src/current-page-click.ts';
 
 type LinkOptions = { readonly destination: string | undefined; readonly current: ComponentProps<'a'>['aria-current'] };
+
+export type RouteLinkProps = ComponentProps<'a'> & {
+  /**
+   * Client-side navigation handler. Automatically ignores modified/non-primary clicks (meta, ctrl, shift, alt, non-left
+   * button, `download`, external `target`), calls `event.preventDefault()`, and invokes `onNavigate()`.
+   */
+  readonly onNavigate?: (() => void) | undefined;
+};
 
 function linkState({ destination, current }: LinkOptions) {
   return { href: destination ?? null, current: current ?? null };
@@ -27,10 +36,30 @@ const link = definePrimitive({
 export const Link: ComponentType<Omit<PartProps<'a'>, 'id'> & LinkOptions> = createParts(link, { root: 'a' }).Root;
 
 /** A native anchor for an application's routes. Without a destination it stays a plain anchor. */
-export function RouteLink(props: ComponentProps<'a'>): ReactNode {
+export function RouteLink({ onNavigate, onClick, ...props }: RouteLinkProps): ReactNode {
+  const handleClick =
+    onNavigate === undefined
+      ? onClick
+      : (event: MouseEvent<HTMLAnchorElement>): void => {
+          onClick?.(event);
+
+          if (event.defaultPrevented || !isCurrentPageClick(event)) {
+            return;
+          }
+
+          event.preventDefault();
+          onNavigate();
+        };
+
   if (props.href === undefined) {
-    return <a {...props} />;
+    return <a {...props} {...(handleClick !== undefined && { onClick: handleClick })} />;
   }
 
-  return <Link destination={props.href} current={props['aria-current']} render={<a {...props} />} />;
+  return (
+    <Link
+      destination={props.href}
+      current={props['aria-current']}
+      render={<a {...props} {...(handleClick !== undefined && { onClick: handleClick })} />}
+    />
+  );
 }

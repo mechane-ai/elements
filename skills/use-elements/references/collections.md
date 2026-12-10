@@ -77,11 +77,13 @@ Prefer the declarative `tableColumns` factories from `/collections`:
   `mechane/no-prose-in-table-secondary` and in DOM checks by `table-secondary-too-long`) and `shouldTruncate`.
 - `status` — semantic `<Status>` dot by default (`variant: 'status' | 'badge'`), plus `badge` for `<Badge>` pills.
 - `identifier` / `copyId` — monospace identifiers and non-wrapping copyable IDs with optional per-row `copyLabel`.
-- `number` / `metric` — right-aligned tabular numerals (`number` formats raw numeric values with `Intl.NumberFormatOptions`
-  or custom formatter; `metric` renders pre-formatted quantitative strings like `"18 / 18"`, `"62.5% (±11%)"`, or `"42ms"`
-  with optional `sortValue`). Both support a short `secondary` line; headers and cells share trailing alignment
-  (verified by `cell-alignment-mismatch`) and any following start-aligned column receives an automatic `32px`
-  opposing-alignment gutter.
+- `number` / `percent` / `ratio` / `duration` / `currency` / `metric` — right-aligned tabular numerals with automatic
+  numeric `sortValue` (`percent` defaults to unit scale `'0-1'` and throws `RangeError` outside production if
+  `|value| > 1` unless `scale: '0-100'` or `allowOver100: true`; `ratio` formats `"18 / 18"`; `duration` formats
+  `"45ms"`, `"1.2s"`, `"3m 12s"`, `"2h 15m"`; `currency` accepts `usd` or `microUsd`; `metric` renders custom
+  pre-formatted strings). All support a short `secondary` line; headers and cells share trailing alignment (verified by
+  `cell-alignment-mismatch`) and any following start-aligned column receives an automatic `32px` opposing-alignment
+  gutter.
 - `timestamp` — right-aligned timestamps with `format: 'short' | 'relative'` (or custom formatter) and `tooltip`.
 - `link` — inline `TextLink` cell (`isExternal` supported).
 - `unsafeCell` — explicit escape hatch requiring a non-empty `reason` when no standard factory fits.
@@ -192,6 +194,7 @@ right-edge slide-out drawers or pop-out side panels to a `CollectionPage`, and k
 route separate from KPI/chart dashboards. Reserve `WorkbenchPage` / `Workbench` (with its `inspector` slot) strictly for
 specialized simultaneous-context tasks (such as inspecting a span while scrubbing a trace timeline); legacy
 `UnsafeInspector` lives only in `@mechane-ai/elements/unsafe`. `Details` renders labeled fields (with
-`DetailsPlaceholder` while pending). `Metric` and `MetricGrid` summarize a record or a period; always pass `isLoading`
-while pending to reserve their height without flashing `0` or `"None"`. `Timestamp` takes an ISO datetime and a label
-the app formatted with an explicit locale and time zone.
+`DetailsPlaceholder` while pending and optional collapsed `rawPayload` JSON disclosure via `rawPayload={record}`).
+`Metric` and `MetricGrid` summarize a record or a period; always pass `isLoading` while pending to reserve their height
+without flashing `0` or `"None"`. `Timestamp` takes an ISO datetime and a label the app formatted with an explicit
+locale and time zone.

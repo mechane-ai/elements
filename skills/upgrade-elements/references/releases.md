@@ -1,6 +1,37 @@
 # Release notes for applications
 
-Newest first. Each section lists what an application must change, then what it may adopt.
+Newer releases appear first. Each section lists what an application must change, then what it may adopt.
+
+## 0.120.0
+
+No breaking changes. elements stamps recurring application ergonomics directly into host primitives: symmetric
+`MutationButton` / `useMutationAction` / `PageAction { kind: 'mutate' }` writes, unclearable-proof `CollectionFilters`
+with `"Clear all"` and automatic `filteredEmpty`, zero-boilerplate `AppShell` `SkipLink`, `RouteLink` / `NavigationLink`
+`onNavigate`, `useOptionalTheme()`, typed quantitative `tableColumns.{percent,ratio,duration,currency}`, collapsed
+`<Details rawPayload={...} />`, `verifyMechaneRoutes` / `assertMechaneRoutes`, expanded `no-ephemeral-page-fetch`, and
+concrete `Fix:` diagnostics across every `mechane-elements-check` rule.
+
+### Adopt
+
+- **Symmetric UI writes (`MutationButton`, `useMutationAction`, `PageAction { kind: 'mutate' }`)** from
+  `@mechane-ai/elements` and `@mechane-ai/elements/feedback` — built-in pending lock, double-submit prevention, optional
+  `ConfirmDialog` with inline error capture, error toast on unconfirmed failures, and `successToast` on completion.
+- **Unclearable-proof `CollectionFilters` & automatic `filteredEmpty`** — filters missing an option matching
+  `defaultValue` automatically prepend `{ value: group.defaultValue, label: 'All' }`; active multi-constraint filters
+  render a quiet `"Clear all"` button; `CollectionPage` and `CollectionSection` render a default `"No matching items"`
+  `EmptyState` with `"Clear filters"` whenever `filteredEmpty` is omitted.
+- **Zero-boilerplate `AppShell`, `RouteLink` / `NavigationLink`, & `useOptionalTheme`** — `AppShell` defaults
+  `mainId="app-content"` and renders `<SkipLink>` automatically (opt out with `hideSkipLink={true}`); `RouteLink`,
+  `TextLink`, and `NavigationLink` accept `onNavigate` with automatic modified-click guards; `useOptionalTheme()` from
+  `@mechane-ai/elements/theme` returns `ThemeContextValue | null` without throwing outside `ThemeProvider`.
+- **Quantitative `tableColumns` formatters (`percent`, `ratio`, `duration`, `currency`)** from
+  `@mechane-ai/elements/collections` — right-aligned `tabular-nums`, automatic numeric `sortValue`, `—` on null, and a
+  dev/test `RangeError` guard on `tableColumns.percent` when `|value| > 1` on default `'0-1'` scale.
+- **Collapsed `<Details rawPayload={record} />`** from `@mechane-ai/elements/collections` — tucks `<JsonViewer allowRawToggle />`
+  inside a collapsed disclosure below details rows instead of a top-level `"Raw JSON"` tab.
+- **Route matrix verifier & actionable `Fix:` diagnostics** — `verifyMechaneRoutes` / `assertMechaneRoutes` from
+  `@mechane-ai/elements/verify`, expanded `mechane/no-ephemeral-page-fetch` flagging raw `fetch(...)` anywhere in
+  `pages/` or `components/`, and concrete `Fix:` guidance on every `mechane-elements-check` rule.
 
 ## 0.110.0
 

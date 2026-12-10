@@ -295,6 +295,10 @@ export function ThemeProvider({
   return createElement(ThemeContext.Provider, { value: contextValue }, children);
 }
 
+export function useOptionalTheme(): ThemeContextValue | null {
+  return useContext(ThemeContext);
+}
+
 export function useTheme(): ThemeContextValue {
   const value = useContext(ThemeContext);
 

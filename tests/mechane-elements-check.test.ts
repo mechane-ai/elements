@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -36,7 +36,9 @@ async function createFixtureProject(context: TestContext, files: Readonly<Record
   });
 
   for (const [name, content] of Object.entries(files)) {
-    await writeFile(join(directory, name), content, 'utf8');
+    const target = join(directory, name);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, content, 'utf8');
   }
 
   return directory;
@@ -671,5 +673,48 @@ await describe('mechane-elements-check AST checker', async () => {
       EXPECTED_THREE_METRIC_FINDINGS,
       `Expected 3 prefer-metric-column errors (ratio, %, ms; ignoring org/repo and tableColumns.metric), got: ${JSON.stringify(metricErrors)}`,
     );
+  });
+
+  await test('flags raw fetch() anywhere in pages/ or components/ while exempting data/api/store/sdk/tests and emits Fix: on every rule', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'src/pages/runs.tsx': [
+        "import { Button } from '@mechane-ai/elements';",
+        'export function RunsPage() {',
+        "  async function onArchive() { await fetch('/api/runs/1', { method: 'POST' }); }",
+        '  return <Button onClick={() => void onArchive()}>Archive</Button>;',
+        '}',
+      ].join('\n'),
+      'src/components/action-bar.tsx': [
+        "import { MutationButton } from '@mechane-ai/elements';",
+        'export function ActionBar() {',
+        '  return <MutationButton label="Refresh" onRun={async () => { await globalThis.fetch(\'/api/x\'); }} />;',
+        '}',
+      ].join('\n'),
+      'src/api/client.ts': "export async function fetchRuns() { return fetch('/api/runs'); }\n",
+      'src/data/runs-store.ts': "export async function loadRuns() { return fetch('/api/runs'); }\n",
+      'src/stores/app.ts': "export async function syncApp() { return fetch('/api/app'); }\n",
+      'src/pages/runs.test.tsx': "export async function mockFetch() { return fetch('/api/runs'); }\n",
+    });
+
+    const report = checkElementsPaths(['src'], { cwd: directory });
+    const fetchErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-ephemeral-page-fetch');
+    const refreshErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-refresh-button');
+
+    assert.equal(
+      fetchErrors.length,
+      EXPECTED_TWO_FINDINGS,
+      `Expected 2 raw fetch errors (pages/ and components/ only), got: ${JSON.stringify(fetchErrors)}`,
+    );
+    assert.ok(fetchErrors.some((finding) => finding.file.endsWith('src/pages/runs.tsx')));
+    assert.ok(fetchErrors.some((finding) => finding.file.endsWith('src/components/action-bar.tsx')));
+    assert.equal(
+      refreshErrors.length,
+      1,
+      `Expected MutationButton Refresh error, got: ${JSON.stringify(refreshErrors)}`,
+    );
+
+    for (const finding of report.errors) {
+      assert.match(finding.message, /Fix:/, `Expected Fix: guidance on ${finding.rule}: ${finding.message}`);
+    }
   });
 });

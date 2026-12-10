@@ -4,13 +4,13 @@
  */
 const MODULES = [
   { name: 'foundations', dependencies: [] },
-  { name: 'core', dependencies: ['foundations'] },
   { name: 'overlays', dependencies: ['foundations'] },
+  { name: 'core', dependencies: ['foundations', 'overlays'] },
   { name: 'forms', dependencies: ['foundations', 'core', 'overlays'] },
-  { name: 'feedback', dependencies: ['foundations', 'core'] },
+  { name: 'feedback', dependencies: ['foundations', 'core', 'overlays'] },
   { name: 'navigation', dependencies: ['foundations', 'core', 'forms', 'overlays'] },
   { name: 'layout', dependencies: ['foundations', 'core', 'overlays', 'navigation', 'feedback'] },
-  { name: 'collections', dependencies: ['foundations', 'core', 'forms', 'overlays', 'feedback', 'layout'] },
+  { name: 'collections', dependencies: ['foundations', 'core', 'forms', 'overlays', 'feedback', 'layout', 'content'] },
   { name: 'content', dependencies: ['foundations', 'core', 'forms'] },
   { name: 'ai', dependencies: ['foundations', 'core', 'forms', 'overlays', 'content', 'feedback'] },
   { name: 'charts', dependencies: ['foundations', 'core', 'forms', 'overlays', 'feedback'] },

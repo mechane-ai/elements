@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  assertMechaneRoutes,
   assertNoNavigationFlash,
   formatVerifyReport,
+  formatVerifyRoutesReport,
   verifyMechaneDocument,
   verifyMechanePage,
+  verifyMechaneRoutes,
   verifyNavigationNoFlash,
 } from '../packages/verify/src/index.ts';
 import type { VerifyPageLike } from '../packages/verify/src/index.ts';
@@ -684,6 +687,126 @@ await describe('@mechane-ai/elements/verify synchronous DOM verifiers', async ()
     assert.ok(
       gapCodes.has('table-cell-overflow'),
       `Expected table-cell-overflow, got: ${JSON.stringify([...gapCodes])}`,
+    );
+  });
+
+  await test('verifyMechaneRoutes checks every route, clicks every tab, and verifies revisit no-flash', async () => {
+    class ClickableMockNode extends MockNode {
+      private readonly onClickHandler: (() => void) | undefined;
+
+      constructor(
+        tagName: string,
+        attrs: AttrMap = {},
+        children: ReadonlyArray<MockNode> = [],
+        text = '',
+        onClickHandler?: () => void,
+      ) {
+        super(tagName, attrs, children, text);
+        this.onClickHandler = onClickHandler;
+      }
+
+      click(): void {
+        this.onClickHandler?.();
+      }
+    }
+
+    const visits = new Map<string, number>();
+    let unmountedCount = 0;
+
+    function buildTabbedRoute(hasTab2Violation: boolean, flashOnRevisit: boolean) {
+      let activeTab: 'overview' | 'logs' = 'overview';
+
+      const panelNode = el('div', { role: 'tabpanel' }, [el('p', {}, [], 'Clean overview panel')]);
+
+      const tab1 = new ClickableMockNode('button', { 'role': 'tab', 'aria-selected': 'true' }, [], 'Overview');
+      const tab2 = new ClickableMockNode('button', { 'role': 'tab', 'aria-selected': 'false' }, [], 'Logs', () => {
+        activeTab = 'logs';
+        (tab1.attributes as Map<string, string>).set('aria-selected', 'false');
+        (tab2.attributes as Map<string, string>).set('aria-selected', 'true');
+        panelNode.children.length = 0;
+        const child = hasTab2Violation ? el('p', {}, [], 'Loading logs…') : el('p', {}, [], 'Log stream ready');
+        child.parentElement = panelNode;
+        panelNode.children.push(child);
+      });
+
+      const children: MockNode[] = [
+        el('header', { 'data-mechane-toolbar': '' }, [el('button', { 'data-mechane-page-action': '' }, [], 'Export')]),
+        el('div', { 'data-mechane-tab-bar': 'top' }, [el('div', { role: 'tablist' }, [tab1, tab2])]),
+        panelNode,
+      ];
+
+      if (flashOnRevisit) {
+        children.push(el('div', { 'data-mechane-placeholder': '' }, []));
+      }
+
+      return {
+        get activeTab() {
+          return activeTab;
+        },
+        container: el('div', {}, [
+          el('main', { 'data-mechane-page': 'workspace', 'data-page-viewport': '' }, children),
+        ]) as unknown as HTMLElement,
+      };
+    }
+
+    // Passing matrix with tab switching + warm revisit
+    const passReport = await assertMechaneRoutes({
+      routes: [
+        { path: '/runs', label: 'Runs' },
+        { path: '/runs/42', label: 'Run 42' },
+      ],
+      checkNavigationNoFlash: true,
+      renderRoute: async (path) => {
+        visits.set(path, (visits.get(path) ?? 0) + 1);
+        const built = buildTabbedRoute(false, false);
+
+        return {
+          container: built.container,
+          unmount: () => {
+            unmountedCount += 1;
+          },
+        };
+      },
+    });
+
+    assert.equal(passReport.isPassed, true);
+    assert.equal(passReport.routesChecked, 2);
+    assert.equal(passReport.tabsChecked, 4);
+    assert.equal(passReport.totalViolations, 0);
+    assert.equal(visits.get('/runs'), 2);
+    assert.equal(visits.get('/runs/42'), 2);
+    assert.equal(unmountedCount, 4);
+    assert.equal(formatVerifyRoutesReport(passReport), '');
+
+    // Failing matrix: violation inside tab 2 + flash on revisit
+    const failVisits = new Map<string, number>();
+    const failReport = await verifyMechaneRoutes({
+      routes: [{ path: '/runs/42', label: 'Run 42' }],
+      checkNavigationNoFlash: true,
+      renderRoute: async (path) => {
+        const count = (failVisits.get(path) ?? 0) + 1;
+        failVisits.set(path, count);
+        const built = buildTabbedRoute(true, count > 1);
+
+        return { container: built.container, unmount: () => undefined };
+      },
+    });
+
+    assert.equal(failReport.isPassed, false);
+    assert.equal(failReport.totalViolations, 2);
+    const formatted = formatVerifyRoutesReport(failReport);
+
+    assert.match(formatted, /Run 42 \(\/runs\/42\)/);
+    assert.match(formatted, /\[tab: Logs\] \[visible-loading-text\]/);
+    assert.match(formatted, /\[revisit\] \[navigation-flash\]/);
+
+    await assert.rejects(
+      async () =>
+        assertMechaneRoutes({
+          routes: [{ path: '/runs/42' }],
+          renderRoute: async () => ({ container: buildTabbedRoute(true, false).container, unmount: () => undefined }),
+        }),
+      /visible-loading-text/,
     );
   });
 });

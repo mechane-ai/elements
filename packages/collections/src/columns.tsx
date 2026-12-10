@@ -2,6 +2,13 @@ import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
 import { Badge, CopyValue, Identifier, Status, TextLink } from '../../core/src/index.ts';
 import { spacing } from '../../foundations/src/tokens.stylex.ts';
+import {
+  formatCurrencyValue,
+  formatDurationValue,
+  formatPercentValue,
+  formatRatioValue,
+  microUsdToUsd,
+} from './column-formatters.ts';
 import { DEFAULT_METRIC_MIN_WIDTH } from './data-table-geometry.ts';
 import type { DataTableColumn, DataTableColumnRole } from './data-table-layout.tsx';
 import { DataTableText } from './data-table-text.tsx';
@@ -20,6 +27,7 @@ const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 const DAYS_PER_MONTH = 30;
+const PERCENT_SCALE = 100;
 
 type BaseColumnSpec<CanSort extends boolean = false> = {
   readonly id: string;
@@ -85,6 +93,48 @@ type MetricColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<Can
   /** Minimum width hint in CSS pixels for fixed/virtualized tables (defaults to 128px). */
   readonly minWidth?: number | undefined;
 };
+
+type PercentColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+  readonly value: (row: Row) => number | null | undefined;
+  /**
+   * Input scale: `'0-1'` (default, unit scale: `0.425` -> `"42.5%"`) or `'0-100'` (`42.5` -> `"42.5%"`). Values with
+   * `|value| > 1` on default `'0-1'` scale throw a `RangeError` outside production unless `allowOver100: true`.
+   */
+  readonly scale?: '0-1' | '0-100' | undefined;
+  /** Allows genuine >100% unit-scale ratios (e.g. `1.5` -> `"150.0%"`) when `scale` is `'0-1'`. */
+  readonly allowOver100?: boolean | undefined;
+  readonly decimals?: number | undefined;
+  readonly secondary?: ((row: Row) => string | null | undefined) | undefined;
+  readonly fallback?: string | undefined;
+  readonly minWidth?: number | undefined;
+};
+
+type RatioColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+  readonly numerator: (row: Row) => number | null | undefined;
+  readonly denominator: (row: Row) => number | null | undefined;
+  readonly secondary?: ((row: Row) => string | null | undefined) | undefined;
+  readonly fallback?: string | undefined;
+  readonly minWidth?: number | undefined;
+};
+
+type DurationColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+  readonly ms: (row: Row) => number | null | undefined;
+  readonly secondary?: ((row: Row) => string | null | undefined) | undefined;
+  readonly fallback?: string | undefined;
+  readonly minWidth?: number | undefined;
+};
+
+type CurrencyColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> &
+  (
+    | { readonly usd: (row: Row) => number | null | undefined; readonly microUsd?: never }
+    | { readonly microUsd: (row: Row) => number | null | undefined; readonly usd?: never }
+  ) & {
+    readonly decimals?: number | undefined;
+    readonly locale?: string | undefined;
+    readonly secondary?: ((row: Row) => string | null | undefined) | undefined;
+    readonly fallback?: string | undefined;
+    readonly minWidth?: number | undefined;
+  };
 
 type TimestampColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
   readonly ms: (row: Row) => number | null | undefined;
@@ -392,6 +442,145 @@ export const tableColumns = {
         const secondary = spec.secondary?.(row) ?? undefined;
 
         return <DataTableText secondary={secondary}>{display}</DataTableText>;
+      },
+    };
+  },
+
+  percent<Row, CanSort extends boolean = false>(
+    spec: PercentColumnSpec<Row, CanSort>,
+  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+    const scale = spec.scale ?? '0-1';
+    const fallback = spec.fallback ?? '—';
+
+    return {
+      id: spec.id,
+      label: spec.label,
+      role: 'number',
+      ...(spec.minWidth !== undefined && { minimumWidth: spec.minWidth }),
+      ...baseColumnProps(spec),
+      sortValue: (row) => {
+        const raw = spec.value(row);
+
+        if (raw === null || raw === undefined || !Number.isFinite(raw)) {
+          return null;
+        }
+
+        return scale === '0-1' ? raw * PERCENT_SCALE : raw;
+      },
+      cell: (row): ReactNode => {
+        const secondary = spec.secondary?.(row) ?? undefined;
+
+        return (
+          <DataTableText secondary={secondary}>
+            {formatPercentValue(spec.value(row), {
+              columnId: spec.id,
+              scale,
+              allowOver100: spec.allowOver100,
+              decimals: spec.decimals,
+              fallback,
+            })}
+          </DataTableText>
+        );
+      },
+    };
+  },
+
+  ratio<Row, CanSort extends boolean = false>(
+    spec: RatioColumnSpec<Row, CanSort>,
+  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+    const fallback = spec.fallback ?? '—';
+
+    return {
+      id: spec.id,
+      label: spec.label,
+      role: 'number',
+      ...(spec.minWidth !== undefined && { minimumWidth: spec.minWidth }),
+      ...baseColumnProps(spec),
+      sortValue: (row) => {
+        const num = spec.numerator(row);
+        const den = spec.denominator(row);
+
+        if (
+          num === null ||
+          num === undefined ||
+          den === null ||
+          den === undefined ||
+          !Number.isFinite(num) ||
+          !Number.isFinite(den)
+        ) {
+          return null;
+        }
+
+        return den === 0 ? 0 : num / den;
+      },
+      cell: (row): ReactNode => {
+        const secondary = spec.secondary?.(row) ?? undefined;
+
+        return (
+          <DataTableText secondary={secondary}>
+            {formatRatioValue(spec.numerator(row), spec.denominator(row), fallback)}
+          </DataTableText>
+        );
+      },
+    };
+  },
+
+  duration<Row, CanSort extends boolean = false>(
+    spec: DurationColumnSpec<Row, CanSort>,
+  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+    const fallback = spec.fallback ?? '—';
+
+    return {
+      id: spec.id,
+      label: spec.label,
+      role: 'number',
+      ...(spec.minWidth !== undefined && { minimumWidth: spec.minWidth }),
+      ...baseColumnProps(spec),
+      sortValue: (row) => {
+        const ms = spec.ms(row);
+
+        return ms === null || ms === undefined || !Number.isFinite(ms) ? null : ms;
+      },
+      cell: (row): ReactNode => {
+        const secondary = spec.secondary?.(row) ?? undefined;
+
+        return <DataTableText secondary={secondary}>{formatDurationValue(spec.ms(row), fallback)}</DataTableText>;
+      },
+    };
+  },
+
+  currency<Row, CanSort extends boolean = false>(
+    spec: CurrencyColumnSpec<Row, CanSort>,
+  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+    const fallback = spec.fallback ?? '—';
+
+    function resolveUsd(row: Row): number | null {
+      if (spec.usd !== undefined) {
+        const amount = spec.usd(row);
+
+        return amount === null || amount === undefined || !Number.isFinite(amount) ? null : amount;
+      }
+
+      const micro = spec.microUsd(row);
+
+      return microUsdToUsd(micro);
+    }
+
+    return {
+      id: spec.id,
+      label: spec.label,
+      role: 'number',
+      ...(spec.minWidth !== undefined && { minimumWidth: spec.minWidth }),
+      ...baseColumnProps(spec),
+      sortValue: resolveUsd,
+      cell: (row): ReactNode => {
+        const secondary = spec.secondary?.(row) ?? undefined;
+
+        return (
+          <DataTableText secondary={secondary}>
+            {formatCurrencyValue(resolveUsd(row), { decimals: spec.decimals, locale: spec.locale, fallback })}
+          </DataTableText>
+        );
       },
     };
   },

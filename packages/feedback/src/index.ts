@@ -1,3 +1,10 @@
+export type {
+  MutationActionState,
+  MutationButtonConfirm,
+  MutationButtonProps,
+  UseMutationActionOptions,
+} from '../../core/src/mutation.tsx';
+export { MutationButton, useMutationAction } from '../../core/src/mutation.tsx';
 export type { NonLoadingLabel } from '../../foundations/src/labels.ts';
 export type { FieldPlaceholderProps } from './control-placeholders.tsx';
 export { FieldPlaceholder } from './control-placeholders.tsx';

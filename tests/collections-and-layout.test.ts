@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import {
+  formatCurrencyValue,
+  formatDurationValue,
+  formatPercentValue,
+  formatRatioValue,
+  microUsdToUsd,
+} from '../packages/collections/src/column-formatters.ts';
+import {
   computeColumnMinimumWidth,
   DEFAULT_METRIC_MIN_WIDTH,
   hasOpposingAlignGutter,
@@ -11,9 +18,20 @@ import {
   tableWidths,
 } from '../packages/collections/src/data-table-geometry.ts';
 import type { DataTableColumnLayout } from '../packages/collections/src/data-table-geometry.ts';
+import { normalizeFilterOptions } from '../packages/collections/src/filter-options.ts';
+import type { DetailsProps } from '../packages/collections/src/index.ts';
 import { tableCellAlign } from '../packages/collections/src/table-cell-align.ts';
+import type { MutationButtonProps, RouteLinkProps, UseMutationActionOptions } from '../packages/core/src/index.ts';
+import { isCurrentPageClick } from '../packages/foundations/src/current-page-click.ts';
 import type { NonLoadingLabel, NonLoadingNode } from '../packages/foundations/src/labels.ts';
-import type { SidebarSwitcherOption, SidebarSwitcherProps } from '../packages/layout/src/index.ts';
+import type { ThemeContextValue } from '../packages/foundations/src/theme.tsx';
+import type {
+  AppShellProps,
+  NavigationLinkProps,
+  PageAction,
+  SidebarSwitcherOption,
+  SidebarSwitcherProps,
+} from '../packages/layout/src/index.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -44,6 +62,18 @@ const sampleSwitcherProps: SidebarSwitcherProps<'alpha' | 'beta'> = {
   onSelect: () => undefined,
   footerActions: [{ id: 'manage', label: 'Manage divisions', onSelect: () => undefined }],
 };
+
+// Compile-time verification of v0.120 host-stamped ergonomics types.
+export type HostStampedTypeChecks = readonly [
+  MutationButtonProps<'Archive'>,
+  UseMutationActionOptions,
+  Extract<PageAction<'Archive'>, { readonly kind: 'mutate' }>,
+  RouteLinkProps,
+  NavigationLinkProps,
+  Pick<AppShellProps, 'mainId' | 'hideSkipLink' | 'skipLinkLabel'>,
+  DetailsProps,
+  ThemeContextValue | null,
+];
 
 await describe('DataTable geometry, alignment, and opposing-alignment gutter', async () => {
   await test('aligns number, timestamp, and actions to trailing end edge', () => {
@@ -233,5 +263,167 @@ await describe('Single-row PageToolbar, WorkspacePage breadcrumb, and SidebarSwi
     assert.match(source, /metric<Row, CanSort extends boolean = false>/);
     assert.match(source, /role:\s*'number'/);
     assert.match(source, /sortValue/);
+  });
+});
+
+await describe('v0.120 host-stamped ergonomics', async () => {
+  await test('quantitative column formatters handle percent, ratio, duration, currency, and unit-scale guards', () => {
+    // Percent: default scale '0-1'
+    assert.equal(formatPercentValue(0.425), '42.5%');
+    assert.equal(formatPercentValue(0.425, { decimals: 0 }), '43%');
+    assert.equal(formatPercentValue(1), '100.0%');
+    assert.equal(formatPercentValue(0), '0.0%');
+    assert.equal(formatPercentValue(-0), '0.0%');
+    assert.equal(formatPercentValue(null), '—');
+    assert.equal(formatPercentValue(undefined), '—');
+    assert.equal(formatPercentValue(Number.NaN), '—');
+
+    // Unit-scale guard throws RangeError outside production when |value| > 1
+    assert.throws(() => formatPercentValue(42.5, { columnId: 'passRate' }), RangeError);
+    assert.equal(formatPercentValue(42.5, { scale: '0-100' }), '42.5%');
+    assert.equal(formatPercentValue(1.5, { allowOver100: true }), '150.0%');
+
+    // Production logs console.error instead of throwing
+    const previousNodeEnv = process.env['NODE_ENV'];
+    const previousConsoleError = console.error;
+    const logged: string[] = [];
+
+    process.env['NODE_ENV'] = 'production';
+    console.error = (...args: unknown[]) => {
+      logged.push(args.map(String).join(' '));
+    };
+
+    try {
+      assert.equal(formatPercentValue(42.5, { columnId: 'passRate' }), '4250.0%');
+      assert.equal(logged.length, 1);
+      assert.match(logged[0] ?? '', /scale "0-1"/);
+    } finally {
+      process.env['NODE_ENV'] = previousNodeEnv;
+      console.error = previousConsoleError;
+    }
+
+    // Ratio
+    assert.equal(formatRatioValue(18, 18), '18 / 18');
+    assert.equal(formatRatioValue(1200, 1500), '1,200 / 1,500');
+    assert.equal(formatRatioValue(18, null), '—');
+    assert.equal(formatRatioValue(null, 18), '—');
+
+    // Duration
+    assert.equal(formatDurationValue(0), '0ms');
+    assert.equal(formatDurationValue(45), '45ms');
+    assert.equal(formatDurationValue(1200), '1.2s');
+    assert.equal(formatDurationValue(59_990), '1m');
+    assert.equal(formatDurationValue(192_000), '3m 12s');
+    assert.equal(formatDurationValue(180_000), '3m');
+    assert.equal(formatDurationValue(8_100_000), '2h 15m');
+    assert.equal(formatDurationValue(null), '—');
+
+    // Currency
+    assert.equal(formatCurrencyValue(0), '$0.00');
+    assert.equal(formatCurrencyValue(12.4), '$12.40');
+    assert.equal(formatCurrencyValue(1240), '$1,240.00');
+    assert.equal(formatCurrencyValue(microUsdToUsd(12_400_000)), '$12.40');
+    assert.equal(formatCurrencyValue(microUsdToUsd(null)), '—');
+  });
+
+  await test('normalizeFilterOptions guarantees a reset option matching defaultValue', () => {
+    const withoutDefault = normalizeFilterOptions({
+      defaultValue: '',
+      options: [
+        { value: 'running', label: 'Running' },
+        { value: 'failed', label: 'Failed' },
+      ],
+    });
+
+    assert.deepEqual(withoutDefault, [
+      { value: '', label: 'All' },
+      { value: 'running', label: 'Running' },
+      { value: 'failed', label: 'Failed' },
+    ]);
+
+    const original = [
+      { value: 'all', label: 'All statuses' },
+      { value: 'running', label: 'Running' },
+    ];
+    const withDefault = normalizeFilterOptions({ defaultValue: 'all', options: original });
+
+    assert.equal(withDefault, original);
+  });
+
+  await test('isCurrentPageClick guards modified, non-primary, download, and external target clicks', () => {
+    const makeAnchor = (attrs: Record<string, string>) =>
+      ({
+        hasAttribute: (name: string) => Object.hasOwn(attrs, name),
+        getAttribute: (name: string) => attrs[name] ?? null,
+        ownerDocument: { querySelector: () => null, defaultView: null },
+      }) as unknown as HTMLAnchorElement;
+
+    const makeEvent = (overrides: Record<string, unknown>, attrs: Record<string, string> = { href: '/runs' }) =>
+      ({
+        button: 0,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        currentTarget: makeAnchor(attrs),
+        ...overrides,
+      }) as unknown as Parameters<typeof isCurrentPageClick>[0];
+
+    assert.equal(isCurrentPageClick(makeEvent({})), true);
+    assert.equal(isCurrentPageClick(makeEvent({ metaKey: true })), false);
+    assert.equal(isCurrentPageClick(makeEvent({ ctrlKey: true })), false);
+    assert.equal(isCurrentPageClick(makeEvent({ shiftKey: true })), false);
+    assert.equal(isCurrentPageClick(makeEvent({ altKey: true })), false);
+    assert.equal(isCurrentPageClick(makeEvent({ button: 1 })), false);
+    assert.equal(isCurrentPageClick(makeEvent({}, { href: '/runs', download: '' })), false);
+    assert.equal(isCurrentPageClick(makeEvent({}, { href: '/runs', target: '_blank' })), false);
+  });
+
+  await test('wires MutationButton, PageAction mutate, auto filteredEmpty, Clear all, AppShell SkipLink, useOptionalTheme, and Details rawPayload', () => {
+    const mutationSource = readFileSync(resolve(REPO_ROOT, 'packages/core/src/mutation.tsx'), 'utf8');
+    const workspaceSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/workspace-page.tsx'), 'utf8');
+    const appShellSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/app-shell.tsx'), 'utf8');
+    const routeLinkSource = readFileSync(resolve(REPO_ROOT, 'packages/core/src/route-link.tsx'), 'utf8');
+    const sidebarSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/sidebar.tsx'), 'utf8');
+    const themeSource = readFileSync(resolve(REPO_ROOT, 'packages/foundations/src/theme.tsx'), 'utf8');
+    const collectionPageSource = readFileSync(
+      resolve(REPO_ROOT, 'packages/collections/src/collection-page.tsx'),
+      'utf8',
+    );
+    const collectionControlsSource = readFileSync(
+      resolve(REPO_ROOT, 'packages/collections/src/use-collection-controls.tsx'),
+      'utf8',
+    );
+    const inspectorSource = readFileSync(resolve(REPO_ROOT, 'packages/collections/src/inspector.tsx'), 'utf8');
+
+    assert.match(mutationSource, /export function useMutationAction/);
+    assert.match(mutationSource, /export function MutationButton/);
+    assert.match(mutationSource, /pendingRef\.current/);
+    assert.match(mutationSource, /<ConfirmDialog/);
+    assert.match(mutationSource, /toast\.success/);
+    assert.match(mutationSource, /toast\.error/);
+
+    assert.match(workspaceSource, /readonly kind:\s*'mutate'/);
+    assert.match(workspaceSource, /<MutationButton/);
+
+    assert.match(appShellSource, /mainId = 'app-content'/);
+    assert.match(appShellSource, /!hideSkipLink && <SkipLink href=\{`#\$\{mainId\}`\}>\{skipLinkLabel\}<\/SkipLink>/);
+
+    assert.match(routeLinkSource, /readonly onNavigate\?:\s*\(\(\) => void\) \| undefined/);
+    assert.match(routeLinkSource, /isCurrentPageClick\(event\)/);
+    assert.match(sidebarSource, /readonly onNavigate\?:\s*\(\(\) => void\) \| undefined/);
+
+    assert.match(themeSource, /export function useOptionalTheme\(\): ThemeContextValue \| null/);
+
+    assert.match(collectionPageSource, /title="No matching items"/);
+    assert.match(collectionPageSource, /Clear filters/);
+    assert.match(
+      collectionControlsSource,
+      /activeChips\.length >= 2 \|\| \(activeChips\.length >= 1 && hasActiveSearch\)/,
+    );
+
+    assert.match(inspectorSource, /readonly rawPayload\?:\s*JsonValue \| undefined/);
+    assert.match(inspectorSource, /rawPayloadLabel = 'View JSON'/);
+    assert.match(inspectorSource, /<JsonViewer value=\{rawPayload\} label=\{rawPayloadLabel\} allowRawToggle \/>/);
   });
 });

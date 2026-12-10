@@ -13,6 +13,14 @@ export type { FilterChipOption, FilterChipsProps } from './filter-chips.tsx';
 export { FilterChips } from './filter-chips.tsx';
 export type { LinkCardProps } from './link-card.tsx';
 export { LinkCard } from './link-card.tsx';
+export type {
+  MutationActionState,
+  MutationButtonConfirm,
+  MutationButtonProps,
+  UseMutationActionOptions,
+} from './mutation.tsx';
+export { MutationButton, useMutationAction } from './mutation.tsx';
+export type { RouteLinkProps } from './route-link.tsx';
 export { RouteLink } from './route-link.tsx';
 export { Accordion, Collapsible } from './disclosure.tsx';
 export { Row, Stack, Divider } from './surfaces.tsx';

@@ -16,6 +16,7 @@ import { mergeStyles } from '../../foundations/src/style-composition.ts';
 import type { PlacementStyle } from '../../foundations/src/style-composition.ts';
 import { colors, controls, typography } from '../../foundations/src/tokens.stylex.ts';
 import { Link, RouteLink } from './route-link.tsx';
+import type { RouteLinkProps } from './route-link.tsx';
 
 const styles = stylex.create({
   button: {
@@ -170,7 +171,7 @@ type IconLinkProps = Omit<PartProps<'a'>, 'aria-label' | 'children'> & {
   readonly 'xstyle'?: PlacementStyle;
 };
 
-type TextLinkProps = ComponentProps<'a'> & { readonly xstyle?: PlacementStyle };
+type TextLinkProps = RouteLinkProps & { readonly xstyle?: PlacementStyle };
 
 type ButtonLabelsProps = PendingProps & {
   readonly id: string;

@@ -9,6 +9,7 @@ import { Input } from '../../forms/src/index.ts';
 import { colors, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { Menu } from '../../overlays/src/index.ts';
 import { useToolbarButton } from './control-toolbar.tsx';
+import { normalizeFilterOptions as normalizeBaseFilterOptions } from './filter-options.ts';
 
 const styles = stylex.create({
   label: { paddingBlock: spacing.xs, paddingInline: spacing.sm },
@@ -65,6 +66,16 @@ export type CollectionFilter = {
   readonly options: ReadonlyArray<FilterOption>;
   readonly onChange: (value: string, details: CollectionFilterDetails) => void;
 };
+
+/**
+ * Ensures every `CollectionFilter` offers an explicit option matching `defaultValue` so no active filter can ever get
+ * stuck unclearable.
+ */
+export function normalizeFilterOptions(
+  group: Pick<CollectionFilter, 'defaultValue' | 'options'>,
+): ReadonlyArray<FilterOption> {
+  return normalizeBaseFilterOptions(group);
+}
 
 export function CollectionFilters({ groups }: { groups: ReadonlyArray<CollectionFilter> }) {
   const [query, setQuery] = useState('');
@@ -130,8 +141,8 @@ function MenuSearch({
 
 function FilterSubmenu({ group }: { group: CollectionFilter }) {
   const [query, setQuery] = useState('');
-
-  const visible = group.options.filter((option) => option.label.toLowerCase().includes(query.toLowerCase()));
+  const options = normalizeFilterOptions(group);
+  const visible = options.filter((option) => option.label.toLowerCase().includes(query.toLowerCase()));
 
   return (
     <Menu.SubmenuRoot
@@ -144,9 +155,7 @@ function FilterSubmenu({ group }: { group: CollectionFilter }) {
       <Menu.SubmenuTrigger>
         {group.icon ?? <ListFilter size={14} aria-hidden />}
         <span {...stylex.props(styles.optionLabel)}>{group.label}</span>
-        <span {...stylex.props(styles.selected)}>
-          {group.options.find((option) => option.value === group.value)?.label}
-        </span>
+        <span {...stylex.props(styles.selected)}>{options.find((option) => option.value === group.value)?.label}</span>
         <ChevronRight size={14} aria-hidden />
       </Menu.SubmenuTrigger>
       <Menu.Popup align="start" aria-label={group.label}>

@@ -26,6 +26,7 @@ export type { CardColumnsProps } from './card-columns.tsx';
 export { CardColumns } from './card-columns.tsx';
 export type { DetailsPlaceholderProps } from './details.tsx';
 export { DetailsPlaceholder } from './details.tsx';
+export type { DetailItem, DetailsProps } from './inspector.tsx';
 export { Details } from './inspector.tsx';
 export { MetricGrid, Metric } from './metrics.tsx';
 export type { MetricChange, MetricGridProps, MetricProps } from './metrics.tsx';
