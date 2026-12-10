@@ -165,7 +165,7 @@ function PendingContent({
         </div>
       </div>
       {isVisible && (
-        <span role="status" {...stylex.props(accessibility.hidden)}>
+        <span role="status" data-mechane-sr-only="" {...stylex.props(accessibility.hidden)}>
           {label}
         </span>
       )}

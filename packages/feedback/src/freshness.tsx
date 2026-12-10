@@ -43,13 +43,13 @@ export function Freshness({ state }: FreshnessProps): ReactNode {
   switch (state.state) {
     case 'live':
       return (
-        <span {...stylex.props(styles.root)}>
+        <span data-mechane-freshness="live" {...stylex.props(styles.root)}>
           <Status tone="positive">{state.label ?? 'Live'}</Status>
         </span>
       );
     case 'syncing':
       return (
-        <span {...stylex.props(styles.root)}>
+        <span data-mechane-freshness="syncing" {...stylex.props(styles.root)}>
           <Status tone="neutral">{state.label ?? 'Syncing'}</Status>
         </span>
       );
@@ -57,14 +57,14 @@ export function Freshness({ state }: FreshnessProps): ReactNode {
       const text = state.label ?? (state.attempt === undefined ? 'Reconnecting' : `Reconnecting (${state.attempt})`);
 
       return (
-        <span {...stylex.props(styles.root)}>
+        <span data-mechane-freshness="reconnecting" {...stylex.props(styles.root)}>
           <Status tone="warning">{text}</Status>
         </span>
       );
     }
     case 'stale':
       return (
-        <span {...stylex.props(styles.root)} title={state.message}>
+        <span data-mechane-freshness="stale" {...stylex.props(styles.root)} title={state.message}>
           <Status tone="warning">Stale</Status>
           <Button variant="outline" density="compact" onClick={() => state.onRetry()}>
             {state.retryLabel ?? 'Retry'}
@@ -73,7 +73,7 @@ export function Freshness({ state }: FreshnessProps): ReactNode {
       );
     case 'offline':
       return (
-        <span {...stylex.props(styles.root)} title={state.message}>
+        <span data-mechane-freshness="offline" {...stylex.props(styles.root)} title={state.message}>
           <Status tone="negative">Offline</Status>
           <Button variant="outline" density="compact" onClick={() => state.onRetry()}>
             {state.retryLabel ?? 'Retry'}

@@ -78,7 +78,7 @@ export function TabbedWorkspace({
               bleed: 'full',
               surface: (
                 <CollectionSection
-                  title="Activity"
+                  caption="Activity"
                   read={{ status: 'ready', data: events }}
                   columns={eventColumns}
                   getRowId={(event) => event.id}

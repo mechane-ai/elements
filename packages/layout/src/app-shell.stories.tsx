@@ -1,23 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import * as stylex from '@stylexjs/stylex';
-import {
-  Archive,
-  ChevronDown,
-  FileText,
-  Folder,
-  LayoutGrid,
-  LogOut,
-  Plus,
-  RefreshCw,
-  Server,
-  Settings,
-} from 'lucide-react';
+import { Archive, FileText, Folder, LayoutGrid, LogOut, Plus, RefreshCw, Server, Settings } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { expect, within } from 'storybook/test';
 import { Avatar, Button, Heading, Muted, Stack } from '../../core/src/index.ts';
 import { Panel } from '../../core/src/surfaces.tsx';
-import { Select } from '../../forms/src/select.tsx';
 import { isCurrentPageClick } from '../../navigation/src/index.ts';
 import { Menu } from '../../overlays/src/index.ts';
 import { AppShell } from './app-shell.tsx';
@@ -34,6 +21,7 @@ import {
   NavigationSection,
   SidebarFooter,
   SidebarLabel,
+  SidebarSwitcher,
 } from './sidebar.tsx';
 
 const meta = {
@@ -47,6 +35,7 @@ const meta = {
     NavigationItem,
     NavigationLink,
     NavigationSection,
+    SidebarSwitcher,
     SidebarLabel,
     SidebarFooter,
     NavigationRail,
@@ -56,7 +45,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Supported. AppShell owns the expanded sidebar, collapsed rail, and phone drawer. The sidebar header owns its inset. Put workspace controls in sidebarControls so the shell aligns their edges with page links. Its desktop collapsed state centres content, and the drawer restores the expanded inset. Supplying rail adds a permanent area rail beside the contextual sidebar. NavigationRail takes ordered links, the current area, and an optional action. The application owns URLs, selection, routing, preloading, and the action. A rail uses icon links with managed tooltips on desktop and visible labels in the drawer. The toolbar toggle hides the contextual sidebar while retaining the rail. Without rail, collapse shows each page icon. Focus mode hides navigation while retaining the expansion preference. Navigation groups NavigationLink destinations or NavigationItem actions; NavigationSection owns the label inset and spacing for related groups. SidebarLabel hides supporting text on the collapsed sidebar. SidebarFooter groups persistent controls in the contextual pane. PageToolbar owns its outer separator, optional leading control, and view choices. ToolbarAction supplies resource actions with concise labels. ReadingColumn centres a form or detail view; tables stay flush in the main area. Inspect the final item in a short viewport, use the phone examples to inspect dismissal and focus, and open the desktop icon tooltips with pointer and keyboard.',
+          'Supported. AppShell owns the expanded sidebar, collapsed rail, and phone drawer. Place a SidebarSwitcher in sidebarHeader for single-row workspace or scope switching, and pass sidebarFooter={{ menu }} for a rail-free account menu pinned at the bottom of the full-width 240px sidebar. Supplying rail adds a permanent area rail beside the contextual sidebar.',
       },
     },
   },
@@ -65,35 +54,24 @@ const meta = {
 export default meta;
 type Story = StoryObj;
 
-const styles = stylex.create({ headerControl: { width: '100%' } });
-
 const workspaceOptions = [
-  { value: 'example', label: 'Example collection' },
-  { value: 'personal', label: 'Personal collection' },
-];
+  { value: 'example', label: 'Example collection', detail: '18 collections' },
+  { value: 'personal', label: 'Personal collection', detail: '4 collections' },
+] as const;
 
 function WorkspaceHeader(): ReactNode {
+  const [workspace, setWorkspace] = useState<'example' | 'personal'>('example');
+  const current = workspaceOptions.find((option) => option.value === workspace) ?? workspaceOptions[0];
+
   return (
-    <Select.Root items={workspaceOptions} defaultValue="example">
-      <Select.Trigger variant="ghost" aria-label="Workspace" xstyle={styles.headerControl}>
-        <Avatar label="Example collection" fallback="EC" size="sm" />
-        <SidebarLabel shouldGrow>
-          <Select.Value />
-          <Select.Icon>
-            <ChevronDown size={16} aria-hidden />
-          </Select.Icon>
-        </SidebarLabel>
-      </Select.Trigger>
-      <Select.Popup>
-        <Select.List>
-          {workspaceOptions.map((workspace) => (
-            <Select.Item key={workspace.value} value={workspace.value}>
-              <Select.ItemText>{workspace.label}</Select.ItemText>
-            </Select.Item>
-          ))}
-        </Select.List>
-      </Select.Popup>
-    </Select.Root>
+    <SidebarSwitcher
+      label="Workspace"
+      title={current.label}
+      icon={<Avatar label={current.label} fallback="EC" size="sm" />}
+      value={workspace}
+      options={workspaceOptions}
+      onSelect={setWorkspace}
+    />
   );
 }
 
@@ -344,8 +322,7 @@ export const PersistentNavigation: Story = {
   tags: ['interaction'],
   render: () => (
     <AppShell
-      sidebarHeader={<SidebarLabel>Example workspace</SidebarLabel>}
-      sidebarControls={<WorkspaceHeader />}
+      sidebarHeader={<WorkspaceHeader />}
       sidebar={
         <Navigation label="Collections">
           {Array.from({ length: 18 }, (_, index) => `Collection ${index + 1}`).map((label) => (
@@ -355,20 +332,23 @@ export const PersistentNavigation: Story = {
           ))}
         </Navigation>
       }
-      footer={
-        <SidebarFooter layout="navigation">
-          <Navigation label="Account">
-            <NavigationLink icon={<Settings size={16} />} href="#account-settings">
-              Account settings
-            </NavigationLink>
-            <NavigationItem icon={<LogOut size={16} />}>Sign out</NavigationItem>
-          </Navigation>
-        </SidebarFooter>
-      }
+      sidebarFooter={{
+        menu: {
+          label: 'Account',
+          icon: <Avatar label="Alex Rivera" fallback="AR" size="sm" />,
+          children: (
+            <>
+              <Menu.LinkItem href="#account-settings">Account settings</Menu.LinkItem>
+              <Menu.Separator />
+              <Menu.Item>Sign out</Menu.Item>
+            </>
+          ),
+        },
+      }}
     >
       <PageLayout title="Collections">
         <ReadingColumn>
-          <Muted>The account controls remain below the scrolling collection list.</Muted>
+          <Muted>The switcher and rail-free account menu stay pinned while the collection list scrolls.</Muted>
         </ReadingColumn>
       </PageLayout>
     </AppShell>
@@ -383,22 +363,15 @@ export const PersistentNavigation: Story = {
     const navigation =
       phone === null ? canvas : within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
 
-    const controls = navigation.getByLabelText('Workspace');
-    const link = navigation.getByRole('link', { name: 'Collection 1' });
-    const region = navigation.getByRole('region', { name: 'Navigation links' }).getBoundingClientRect();
-    const bounds = controls.getBoundingClientRect();
-    const row = link.getBoundingClientRect();
+    const switcher = navigation.getByRole('button', { name: 'Workspace' });
+    const account = navigation.getByRole('button', { name: 'Account' });
 
-    await expect(bounds.left).toBeGreaterThan(region.left);
-    await expect(bounds.right).toBeLessThan(region.right);
-    await expect(bounds.left).toBeCloseTo(row.left, 0);
-    await expect(bounds.right).toBeCloseTo(row.right, 0);
+    await expect(switcher).toBeVisible();
+    await expect(account).toBeVisible();
 
     if (phone === null) {
       await userEvent.click(canvas.getByRole('button', { name: 'Collapse navigation' }));
-      await expect(controls).not.toBeVisible();
       await userEvent.click(canvas.getByRole('button', { name: 'Expand navigation' }));
-      await expect(controls).toBeVisible();
     } else {
       await userEvent.click(navigation.getByRole('button', { name: 'Close navigation' }));
     }

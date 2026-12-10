@@ -3,6 +3,7 @@ import { mergeProps } from '@ui-sdk/react/primitive';
 import { Box } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Muted, Subheading } from '../../core/src/index.ts';
+import type { NonLoadingLabel } from '../../foundations/src/labels.ts';
 import { colors, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 
 const styles = stylex.create({
@@ -34,9 +35,17 @@ const styles = stylex.create({
   },
 });
 
-type EmptyStateProps = Omit<ComponentProps<'div'>, 'title'> & { readonly title: string; readonly action?: ReactNode };
+export type EmptyStateProps<Title extends string = string> = Omit<ComponentProps<'div'>, 'title'> & {
+  readonly title: Title & NonLoadingLabel<Title>;
+  readonly action?: ReactNode;
+};
 
-export function EmptyState({ title, children, action, ...props }: EmptyStateProps): ReactNode {
+export function EmptyState<Title extends string = string>({
+  title,
+  children,
+  action,
+  ...props
+}: EmptyStateProps<Title>): ReactNode {
   return (
     <div {...mergeProps(stylex.props(styles.empty), props)}>
       <Box size={22} aria-hidden {...stylex.props(styles.emptyIcon)} />

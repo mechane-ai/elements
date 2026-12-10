@@ -138,7 +138,8 @@ and its readout.
 ## 9. Editorial restraint & layout defaults
 
 - **Automated gates first.** Run `pnpm exec mechane-elements-check src` (pass `--max-unsafe=<N>` during migration;
-  `oxc-parser` AST check covering 16 rules: `no-refresh-button` including `aria-label` / `title` / refresh icons,
+  `oxc-parser` AST check covering 22 rules: `no-refresh-button`, `no-visible-loading-copy`, `no-narrating-ui-copy`,
+  `no-header-badge-soup`, `max-table-columns` (`<= 7`), `max-metric-grid-items` (`<= 5`), `concise-ui-labels`,
   `max-blocks-per-view`, `no-detached-table-query`, `no-panel-card-bloat`, `no-prose-in-table-secondary`,
   `no-ephemeral-page-fetch`, `no-unsafe-import`, `no-unsafe-without-reason` >=10 chars + aliased imports,
   `no-inline-style`, `no-adhoc-layout-classname`, `no-raw-html-controls`, `no-segmented-control-overcrowded`,
@@ -146,19 +147,22 @@ and its readout.
   structural DOM invariants synchronously in Vitest/JSDOM with `verifyMechaneDocument(root?, options?)`, live browser
   geometry in Playwright with `verifyMechanePage(page, options?)` and `formatVerifyReport(report)`, and zero
   back-navigation skeleton flash with `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` from
-  `@mechane-ai/elements/verify` (covering `table-in-inset-bleed`, `chart-in-full-bleed`, `tab-bar-not-top-level`,
+  `@mechane-ai/elements/verify` (covering `toolbar-wrapped`, `toolbar-badge-soup`, `visible-loading-text`,
+  `raw-snake-case-label`, `table-too-many-columns`, `multiple-metric-grids`, `duplicate-tab-heading`,
+  `metric-detail-too-long`, `table-in-inset-bleed`, `chart-in-full-bleed`, `tab-bar-not-top-level`,
   `flush-tab-to-full-bleed-gap`, `cell-alignment-mismatch`, `table-secondary-too-long`, `too-many-toolbar-actions`,
   `segmented-control-overcrowded`, and `navigation-flash`).
-- **Zero manual Refresh buttons.** Reject any `Refresh`, `Reload`, or `Refetch` button, icon-only refresh trigger, or
-  toolbar action. Live reads update quietly while keeping authorized content mounted; show live/syncing/reconnecting
-  state with `Freshness` (which only renders `Retry` when `stale` or `offline`), and expose `Retry` only inside inline
-  failure states (`ReadView`, `EmptyState`, or a collection header failure popover).
+- **Single-row 48px navbar, zero badge soup & zero manual Refresh buttons.** Verify the top navbar never wraps past
+  `48px` and contains zero `<Badge>`, `<Status>`, or `meta` pills (record metadata lives in `Details` inside the body).
+  Reject any `Refresh`, `Reload`, or `Refetch` button, icon-only refresh trigger, or toolbar action. Live reads update
+  quietly while keeping authorized content mounted; `Freshness` stays silent while `live` and only renders `Retry` when
+  `stale` or `offline`.
 - **`<= 2` blocks per view & unified top full-width tabs.** Each screen or active tab renders at most 1 primary surface
-  (optionally paired with 1 summary strip). Require `WorkspacePage` or `RecordPage.View`
+  (optionally paired with 1 summary strip of `<= 5` `Metric` items). Require `WorkspacePage` or `RecordPage.View`
   `body={{ kind: 'tabs' | 'route-tabs', ... }}` (`>= 2` tabs) or separate sidebar routes whenever a view would otherwise
-  stack 3+ sections. Tabbed `RecordPage.View` renders zero `description`, `metrics`, or `hero` content above the tab bar
-  (compact identity metadata lives in `meta`; overview content moves into the first tab), and a hosted
-  `CollectionSection` hoists its controls into the tab bar automatically. Never nest page archetypes inside each other.
+  stack 3+ sections. Tabbed `RecordPage.View` renders zero `description`, `metrics`, or `hero` content above the tab bar,
+  a hosted `CollectionSection` hoists its controls into the tab bar automatically and omits `title` so panels do not
+  repeat the active tab label (or charts pass `hideTitle`). Never nest page archetypes inside each other.
 - **Header-fused queries, clickable rows & short aligned subtext.** Searchable or filterable lists must use
   `CollectionPage` or `CollectionSection` so search and filter controls sit inside the title header or parent tab bar —
   never a detached query toolbar above a `DataTable`. Standalone `DataTable` is strictly
@@ -177,11 +181,13 @@ and its readout.
   job. Full-page `RecordPage.View` drill-down is mandatory for collection rows: verify a user can open a record, copy
   its URL, and return to their place. Reject right-edge slide-out inspector drawers and list pop-out panels over
   collections; reserve `WorkbenchPage` / `Workbench` for genuine simultaneous-context workflows.
-- **Bounded scope controls.** Never render unbounded entity lists (worlds, apps, tenants) as `SegmentedControl` pills in
-  a page header (cap at 2–4 fixed options, no `.map`); require `Combobox`, `SelectControl`, `CollectionPage` filters,
-  `WorkspacePage` `scopeControl`, or `AppShell.sidebarControls` instead.
-- **Pinned shell & area-forking rail.** Scrolling `<main>` keeps the rail and sidebar fixed; rail icons fork top-level
-  areas rather than duplicating sidebar links; theme and environment controls live behind `railFooter` Settings.
+- **Bounded scope controls & rail-free single-area shells.** Never render unbounded entity lists (worlds, apps, tenants)
+  as `SegmentedControl` pills in a page header (cap at 2–4 fixed options, no `.map`); require `SidebarSwitcher` in
+  `AppShell.sidebarHeader`, `Combobox`, `SelectControl`, or `CollectionPage` filters instead. Use
+  `AppShell.sidebarFooter={{ menu }}` for single-area apps rather than a single-icon `NavigationRail`.
+- **Pinned shell & area-forking rail.** Scrolling `<main>` keeps the sidebar (and optional multi-area rail) fixed; rail
+  icons fork top-level areas rather than duplicating sidebar links; theme and environment controls live behind the
+  account/settings menu.
 
 Not covered by this review: a real screen reader, a physical touch device and right-to-left text. Say so in the report
 unless you ran them.

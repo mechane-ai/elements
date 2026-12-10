@@ -1,3 +1,4 @@
+export type { NonLoadingLabel } from '../../foundations/src/labels.ts';
 export { WorkspacePage, WorkspacePagePlaceholder } from './workspace-page.tsx';
 export type {
   ExclusivePageActions,
@@ -15,6 +16,7 @@ export type {
   WorkspaceTab,
 } from './workspace-page.tsx';
 export { DevToolsBar, useDevToolsBar } from './devtools-bar.tsx';
+export type { AppShellProps, AppShellSidebarFooter } from './app-shell.tsx';
 export { AppShell } from './app-shell.tsx';
 export { NavigationRail, NavigationRailPlaceholder } from './navigation-rail.tsx';
 export type { NavigationRailLink, NavigationRailProps } from './navigation-rail.tsx';
@@ -33,13 +35,14 @@ export type {
   RecordPageViewProps,
 } from './record-page.tsx';
 export { RecordPage } from './record-page.tsx';
-export type { SidebarBrandProps } from './sidebar.tsx';
+export type { SidebarBrandProps, SidebarSwitcherOption, SidebarSwitcherProps } from './sidebar.tsx';
 export {
   Navigation,
   NavigationSection,
   NavigationItem,
   NavigationLink,
   SidebarBrand,
+  SidebarSwitcher,
   SidebarLabel,
   SidebarFooter,
 } from './sidebar.tsx';

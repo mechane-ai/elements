@@ -6,10 +6,11 @@ application owns requests, URL state, permissions and saved preferences.
 ## Header-fused queries: `CollectionPage` and `CollectionSection`
 
 Every searchable or filterable list MUST use `CollectionPage` (for a full-width primary route, with optional `back`
-link) or `CollectionSection` (inside a record or a `WorkspacePage` tab; set `layout="fill"` to fill remaining viewport
-height inside tabbed shells). Both attach search and filter controls directly to the title header, accept typed `action`
-/ `actions` (1–3 `PageAction` items), `status`, `freshness`, and `selectionActions`, own pending geometry and focus, and
-expose scoped Find shortcuts automatically. When `CollectionSection` renders inside a tabbed `WorkspacePage` or
+link) or `CollectionSection` (inside a record or a `WorkspacePage` tab; omit `title` inside named tabs and set
+`layout="fill"` to fill remaining viewport height inside tabbed shells). Both attach search and filter controls directly
+to the single-row `48px` title header, accept typed `action` / `actions` (1–3 `PageAction` items), quiet non-live
+`freshness`, and `selectionActions`, own pending geometry and focus, and expose scoped Find shortcuts automatically.
+When `CollectionSection` renders inside a tabbed `WorkspacePage` (`single` or `summary-and-surface`) or
 `RecordPage.View`, it automatically hoists its search, filter, and action controls into the top tab-bar actions slot and
 suppresses a duplicate section header (pass `showHeader` only when a visible title row is needed). `read` accepts
 `ReadState<ReadonlyArray<Row>>` directly (with optional `errorTitle` / `retryLabel`) or `CollectionRead<Row>`. Start
@@ -62,9 +63,10 @@ sort field.
 ## Static breakdowns: `DataTable`
 
 Standalone `DataTable` is strictly static (`query={{ mode: 'static', reason: '…' }}`) for small finite breakdown or
-reference tables that do not need search or filters. Passing `local` or `controlled` queries to `DataTable` is a type
-error and is rejected by `mechane-elements-check` — use `CollectionPage` or `CollectionSection` instead so query
-controls never render as a detached toolbar.
+reference tables that do not need search or filters. Its `caption` is screen-reader-only by default (`hideCaption = true`;
+pass `showCaption` only if a visible caption bar is genuinely needed). Passing `local` or `controlled` queries to
+`DataTable` is a type error and is rejected by `mechane-elements-check` — use `CollectionPage` or `CollectionSection`
+instead so query controls never render as a detached toolbar.
 
 ## Columns and `tableColumns`
 
@@ -75,11 +77,19 @@ Prefer the declarative `tableColumns` factories from `/collections`:
   `mechane/no-prose-in-table-secondary` and in DOM checks by `table-secondary-too-long`) and `shouldTruncate`.
 - `status` — semantic `<Status>` dot by default (`variant: 'status' | 'badge'`), plus `badge` for `<Badge>` pills.
 - `identifier` / `copyId` — monospace identifiers and non-wrapping copyable IDs with optional per-row `copyLabel`.
-- `number` — right-aligned tabular numerals with `format` (`Intl.NumberFormatOptions` or formatter) and optional short
-  `secondary` line (headers and cells share alignment, verified by `cell-alignment-mismatch`).
+- `number` / `metric` — right-aligned tabular numerals (`number` formats raw numeric values with `Intl.NumberFormatOptions`
+  or custom formatter; `metric` renders pre-formatted quantitative strings like `"18 / 18"`, `"62.5% (±11%)"`, or `"42ms"`
+  with optional `sortValue`). Both support a short `secondary` line; headers and cells share trailing alignment
+  (verified by `cell-alignment-mismatch`) and any following start-aligned column receives an automatic `32px`
+  opposing-alignment gutter.
 - `timestamp` — right-aligned timestamps with `format: 'short' | 'relative'` (or custom formatter) and `tooltip`.
 - `link` — inline `TextLink` cell (`isExternal` supported).
 - `unsafeCell` — explicit escape hatch requiring a non-empty `reason` when no standard factory fits.
+
+Non-virtualized tables use intrinsic `tableLayout: 'auto'` with shrink-to-fit compact columns (`number`, `status`,
+`timestamp`, `actions`) and never truncate `<th>` headers; virtualized tables compute header-aware minimum widths. Cap
+primary visible columns at `<= 7` (`mechane/max-table-columns`, `table-too-many-columns`) and mark overflow columns
+`isSecondary: true`.
 
 For custom sortable columns, define `DataTableColumn<Row>` entries with a semantic `role` (`primary`, `text`, `status`,
 `number`, `timestamp`, or `actions`) and check the array with `satisfies`:

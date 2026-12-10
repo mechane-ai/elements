@@ -129,7 +129,7 @@ Every path below belongs to `@mechane-ai/elements`. There is one package, versio
 | `/feedback`              | `ReadView` (`ReadState`, `mapReadState`, `combineReadStates`), `Freshness`, `LoadingScope`, `EmptyState`, `Progress`, `Meter`, `Toaster`, and `toast`.                                                                                                                         |
 | `/navigation`            | `PageNavigation`, `PageNavigationPlaceholder`, `Breadcrumb`, `SkipLink`, `Kbd`, and `isCurrentPageClick`.                                                                                                                                                                      |
 | `/navigation/commands`   | `CommandPalette` and scoped application-owned `useCommandShortcuts`.                                                                                                                                                                                                           |
-| `/layout`                | `AppShell`, `NavigationRail`, `Sidebar` parts, `WorkspacePage`, `WorkspacePagePlaceholder`, `RecordPage.View`, `WorkbenchPage`, `Workbench`, `WorkbenchScroll`, `WorkbenchFooter`, `FocusPage`, `ReadingColumn`, and `DevToolsBar`.                                            |
+| `/layout`                | `AppShell`, `NavigationRail`, `SidebarSwitcher`, `Sidebar` parts, `WorkspacePage`, `WorkspacePagePlaceholder`, `RecordPage.View`, `WorkbenchPage`, `Workbench`, `WorkbenchScroll`, `WorkbenchFooter`, `FocusPage`, `ReadingColumn`, and `DevToolsBar`.                         |
 | `/collections`           | `CollectionPage`, `CollectionSection`, `DataTable`, `DataTablePlaceholder`, `tableColumns`, `DataTableText`, `CardColumns`, `Details`, `DetailsPlaceholder`, `MetricGrid`, `Metric`, `Timestamp`, and `Timeline`.                                                              |
 | `/content`               | `JsonViewer`, `LogViewer`, `MediaViewer`, `MediaViewerPlaceholder`, `PlaybackBar`, `StackTrace`, `TextMatch`, `TimelineScrubber`, `Trace`, and `ViewportFrame`.                                                                                                                |
 | `/content/link`          | Safe content links without a renderer dependency.                                                                                                                                                                                                                              |
@@ -181,44 +181,47 @@ initialize when used, without a consumer-managed worker pool or grammar CDN. The
 
 ## The 5 page archetypes & layout grammar
 
-elements `0.100.0` composes every route inside `AppShell` from **five closed page archetypes** so spacing, bleed, sticky
-headers, and keyboard focus are owned by the library rather than ad-hoc wrappers. Never nest page archetypes inside each
-other, and never wrap tables, metrics, or charts in bordered cards.
+elements `0.110.0` composes every route inside `AppShell` from **five closed page archetypes** with locked single-row
+`48px` top navbars (zero badge soup) so spacing, bleed, sticky headers, and keyboard focus are owned by the library
+rather than ad-hoc wrappers. Never nest page archetypes inside each other, and never wrap tables, metrics, or charts in
+bordered cards.
 
-| Archetype                     | Entry          | Use it for                                                                                                                                                                                                  |
-| ----------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CollectionPage`              | `/collections` | Full-width searchable/filterable entity list whose title header owns search, filters, `freshness`, bounded `actions`, and `selectionActions`.                                                               |
-| `RecordPage.View`             | `/layout`      | Full-page record detail with top breadcrumb toolbar (`backLabel / title`, `meta`, `status`, `freshness`, bounded `actions`), built-in `read`, optional `aside`, and `single`, `tabs`, or `route-tabs` body. |
-| `WorkspacePage`               | `/layout`      | Overview, analytics, or multi-view workspace capped at 1–2 blocks (`single`, `summary-and-surface`, `tabs`, or `route-tabs`), with `breadcrumbs`, `scopeControl`, `freshness`, and bounded `actions`.       |
-| `WorkbenchPage` / `Workbench` | `/layout`      | Full-height split-pane view strictly for simultaneous-context workflows (for example scrubbing a trace timeline beside its `Details` inspector).                                                            |
-| `FocusPage`                   | `/layout`      | Centered single-column task page (`maxWidth: 360px`) for sign-in, onboarding, or standalone confirmation.                                                                                                   |
+| Archetype                     | Entry          | Use it for                                                                                                                                                                                                 |
+| ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CollectionPage`              | `/collections` | Full-width searchable/filterable entity list whose single-row 48px title header owns search, filters, quiet non-live `freshness`, bounded `actions`, and `selectionActions`.                               |
+| `RecordPage.View`             | `/layout`      | Full-page record detail with single-row breadcrumb toolbar (`backLabel / title`, quiet non-live `freshness`, bounded `actions`), built-in `read`, optional `aside`, and `single`, `tabs`, or `route-tabs`. |
+| `WorkspacePage`               | `/layout`      | Overview, analytics, or multi-view workspace capped at 1–2 blocks (`single`, `summary-and-surface`, `tabs`, or `route-tabs`), with `/` `breadcrumbs`, quiet non-live `freshness`, and bounded `actions`.   |
+| `WorkbenchPage` / `Workbench` | `/layout`      | Full-height split-pane view strictly for simultaneous-context workflows (for example scrubbing a trace timeline beside its `Details` inspector).                                                           |
+| `FocusPage`                   | `/layout`      | Centered single-column task page (`maxWidth: 360px`) for sign-in, onboarding, or standalone confirmation.                                                                                                  |
 
 ### Unified sticky top full-width tabs
 
 Both `WorkspacePage` and `RecordPage.View` share the exact same full-width sticky top tab bar (`kind: 'tabs'` for local
 or linked tabs and `kind: 'route-tabs'` for router `<Outlet />` tabs; minimum 2 tabs):
 
-- **Zero content above tabs on `RecordPage.View`.** When `RecordPage.View` uses `tabs` or `route-tabs`, `description`,
-  `metrics`, and `hero` are disallowed at the type level so tabs sit flush below the top breadcrumb toolbar. Put compact
-  identity metadata (`Status`, `Badge`, `CopyValue`, `Timestamp`) in `meta`, and place overview metrics or media inside
-  the first tab.
+- **Zero content above tabs & zero navbar badge soup.** When `RecordPage.View` uses `tabs` or `route-tabs`,
+  `description`, `metrics`, and `hero` are disallowed at the type level so tabs sit flush below the single-row `48px`
+  breadcrumb toolbar. Never put `<Badge>`, `<Status>`, or `meta` pills in the top navbar—render record metadata in a
+  `Details` block inside the record body or first tab.
 - **Per-tab bleed (`inset` | `full` | `reading`).** Each surface or tab declares its bleed mode: `full` spans
   edge-to-edge for collections and tables, `inset` applies standard page padding for charts and grids, and `reading`
   constrains prose and forms to a `ReadingColumn`.
-- **Automatic collection control hoisting.** When a `CollectionSection` renders inside a tabbed `WorkspacePage` or
-  `RecordPage.View`, it automatically portals its Find, Filters, and action controls into the top tab-bar actions slot
-  and omits a duplicate sub-header (pass `showHeader` only when an explicit section title is needed).
+- **Automatic collection control hoisting & zero duplicate headings.** When a `CollectionSection` renders inside a
+  tabbed `WorkspacePage` (`single` or `summary-and-surface`) or `RecordPage.View`, it automatically portals its Find,
+  Filters, and action controls into the top tab-bar actions slot and allows omitting `title` to avoid repeating the tab
+  label. Charts hosted as a tab's sole surface support `hideTitle` for the same reason.
 
-### Bounded typed actions & zero manual Refresh buttons
+### Bounded typed actions, zero manual Refresh & zero `"Loading…"` copy
 
 Page headers on `WorkspacePage`, `RecordPage.View`, `CollectionPage`, `CollectionSection`, and `WorkbenchPage` accept a
 single `action` or a bounded 1–3 tuple `actions` of typed `PageAction` items (`create`, `navigate`, `export`, `copy`,
 `menu`, `action`, or `destructive`).
 
-- **No manual Refresh buttons.** `PageAction` rejects `Refresh`, `Reload`, and `Refetch` labels at compile time
-  (`NonRefreshLabel`) and runtime. Live reads refresh quietly in the background; surface subscription health with
-  `Freshness` (`freshness` prop: `live | syncing | reconnecting | stale(onRetry) | offline(onRetry)`), which exposes
-  `Retry` only when `stale` or `offline`.
+- **No manual Refresh buttons & no visible `"Loading…"` titles.** `PageAction` rejects `Refresh`, `Reload`, and
+  `Refetch` labels at compile time (`NonRefreshLabel`) and runtime, and page/placeholder/empty-state titles reject
+  visible `"Loading…"`, `"Checking…"`, and `"Fetching…"` strings at compile time (`NonLoadingLabel`). Live reads refresh
+  quietly in the background; `Freshness` (`freshness` prop) stays silent while `live` and exposes `Retry` only when
+  `stale` or `offline`.
 - **Built-in destructive confirmation.** `PageAction` `kind: 'destructive'` opens a `ConfirmDialog` automatically (with
   optional `requireTypedMatch`). For standalone confirmations, import `ConfirmDialog` from
   `@mechane-ai/elements/overlays` (`isOpen`, `onOpenChange`, `title`, `description`, `confirmLabel`, `tone`,
@@ -228,16 +231,17 @@ single `action` or a bounded 1–3 tuple `actions` of typed `PageAction` items (
 
 ### Shell & navigation
 
-Mount one `AppShell` around the router outlet. Supply `NavigationRail` in `rail` for persistent top-level area links
-(48px beside a 192px contextual sidebar; collapsing keeps the rail). Use `railFooter={{ navigation, menu }}` for
-persistent links such as Settings and the account menu, `sidebarControls` for the workspace picker, and `bottomBar` for
-workspace-wide controls such as `DevToolsBar` (`useDevToolsBar`). Navigation closes the phone drawer automatically; use
-`NavigationItem shouldCloseOnActivate={false}` for menu triggers.
+Mount one `AppShell` around the router outlet. For single-area apps, omit `rail` to keep the full `240px` sidebar width,
+place `SidebarSwitcher` directly in `sidebarHeader` (48px single-row workspace/scope switcher), and pass
+`sidebarFooter={{ menu }}` for a rail-free account menu pinned at the bottom. For multi-area apps, supply
+`NavigationRail` in `rail` (48px beside a 192px contextual sidebar) and `railFooter={{ navigation, menu }}`. Use
+`bottomBar` for workspace-wide controls such as `DevToolsBar` (`useDevToolsBar`). Navigation closes the phone drawer
+automatically; use `NavigationItem shouldCloseOnActivate={false}` for menu triggers.
 
 Use `SegmentedControl` from `/forms` strictly for 2–4 fixed views (never dynamic `.map` entity lists). Put global scope
-pickers in `AppShell.sidebarControls`, page scope pickers in `WorkspacePage` `scopeControl`, and filterable entity lists
-in `Combobox`, `SelectControl`, or `CollectionPage` filters. `Dialog.Popup` and `Popover.Popup` automatically reset
-`QueryFrameContext` so tables inside overlays never attach to an enclosing collection header.
+pickers in `SidebarSwitcher` (`AppShell.sidebarHeader`), and filterable entity lists in `Combobox`, `SelectControl`, or
+`CollectionPage` filters. `Dialog.Popup` and `Popover.Popup` automatically reset `QueryFrameContext` so tables inside
+overlays never attach to an enclosing collection header.
 
 Change callbacks pass the UI SDK change details after the value (`details.reason` and `details.source`) on `Input`,
 `Textarea`, collection `search` / `filters`, `FilterChips`, charts, and table `onSortChange` / `onSelectionChange`.
@@ -260,8 +264,10 @@ for small static breakdowns (`query={{ mode: 'static', reason }}`).
     `secondary` compact metadata or units — never multi-word prose sentences) and `shouldTruncate`.
   - `status` / `badge` — semantic `<Status>` dot (`variant: 'status' | 'badge'`) or `<Badge>` pill.
   - `identifier` / `copyId` — monospace identifiers and copyable IDs with optional per-row `copyLabel`.
-  - `number` — right-aligned tabular numerals with `format` (`Intl.NumberFormatOptions` or formatter) and optional short
-    `secondary` line.
+  - `number` / `metric` — right-aligned tabular numerals (`number` formats raw numbers with `Intl.NumberFormatOptions`;
+    `metric` renders pre-formatted quantitative ratios/units like `"18 / 18"` or `"62.5% (±11%)"` with optional
+    `sortValue`). Both support a short `secondary` line and automatic `32px` opposing-alignment gutters before adjacent
+    start-aligned text columns.
   - `timestamp` — right-aligned timestamps with `format: 'short' | 'relative'` and `tooltip`.
   - `link` — inline `TextLink` cell (`isExternal` supported).
   - `unsafeCell` — explicit escape hatch requiring a non-empty `reason`.
@@ -402,11 +408,13 @@ Use `ReadView` with `ReadState<T>` from `@mechane-ai/elements/feedback` (or pass
 
 elements ships two automated enforcement layers for CI and local development:
 
-1. **Static AST check (`mechane-elements-check`)** — powered by `oxc-parser`, checking 16 rules including
-   `no-refresh-button`, `max-blocks-per-view`, `no-detached-table-query`, `no-panel-card-bloat`,
-   `no-prose-in-table-secondary`, `no-ephemeral-page-fetch`, `no-unsafe-import`, `no-unsafe-without-reason`,
-   `no-inline-style`, `no-adhoc-layout-classname`, `no-raw-html-controls`, `no-segmented-control-overcrowded`,
-   `no-dual-controlled-props`, `no-nested-page-archetypes`, and `no-ui-sdk-alongside-elements`:
+1. **Static AST check (`mechane-elements-check`)** — powered by `oxc-parser`, checking 22 rules including
+   `no-refresh-button`, `no-visible-loading-copy`, `no-narrating-ui-copy`, `no-header-badge-soup`, `max-table-columns`,
+   `max-metric-grid-items`, `concise-ui-labels`, `max-blocks-per-view`, `no-detached-table-query`,
+   `no-panel-card-bloat`, `no-prose-in-table-secondary`, `no-ephemeral-page-fetch`, `no-unsafe-import`,
+   `no-unsafe-without-reason`, `no-inline-style`, `no-adhoc-layout-classname`, `no-raw-html-controls`,
+   `no-segmented-control-overcrowded`, `no-dual-controlled-props`, `no-nested-page-archetypes`, and
+   `no-ui-sdk-alongside-elements`:
 
    ```sh
    pnpm exec mechane-elements-check src
@@ -414,12 +422,15 @@ elements ships two automated enforcement layers for CI and local development:
    ```
 
 2. **DOM geometry & zero-flash verification (`@mechane-ai/elements/verify`)**:
-   - `verifyMechaneDocument(root?, options?)` — synchronous Vitest/JSDOM check covering full-bleed alignment,
-     `table-in-inset-bleed`, `chart-in-full-bleed`, `tab-bar-not-top-level`, `flush-tab-to-full-bleed-gap`,
-     `cell-alignment-mismatch`, `table-secondary-too-long`, `too-many-blocks`, `too-many-toolbar-actions`,
+   - `verifyMechaneDocument(root?, options?)` — synchronous Vitest/JSDOM check covering `toolbar-badge-soup`,
+     `visible-loading-text`, `raw-snake-case-label`, `table-too-many-columns`, `multiple-metric-grids`,
+     `duplicate-tab-heading`, `metric-detail-too-long`, `table-in-inset-bleed`, `chart-in-full-bleed`,
+     `tab-bar-not-top-level`, `table-secondary-too-long`, `too-many-blocks`, `too-many-toolbar-actions`,
      `refresh-button-in-toolbar`, `nested-page-archetype`, `panel-wrapping-data-surface`, and
      `segmented-control-overcrowded`.
-   - `verifyMechanePage(page, options?)` + `formatVerifyReport(report)` — Playwright browser geometry verification.
+   - `verifyMechanePage(page, options?)` + `formatVerifyReport(report)` — Playwright browser geometry verification
+     (adding `toolbar-wrapped`, `full-bleed-alignment`, `flush-tab-to-full-bleed-gap`, `cell-alignment-mismatch`,
+     `table-cell-overflow`, and `horizontal-overflow`).
    - `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` — asserts that revisiting a previously loaded
      route renders zero `[aria-busy="true"]` or placeholder/skeleton nodes on the first frame.
 

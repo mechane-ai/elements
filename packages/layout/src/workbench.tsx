@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { RouteLink } from '../../core/src/index.ts';
 import type { FreshnessState } from '../../feedback/src/index.ts';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
+import type { NonLoadingNode } from '../../foundations/src/labels.ts';
 import { colors, controls, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
 import { isCurrentPageClick } from '../../navigation/src/index.ts';
@@ -161,24 +162,22 @@ export function Workbench({ header, children, inspector }: WorkbenchProps): Reac
   );
 }
 
-export type WorkbenchPageProps<Label extends string = string> = WorkbenchProps & {
-  readonly title: ReactNode;
+export type WorkbenchPageProps<Label extends string = string, Title extends ReactNode = ReactNode> = WorkbenchProps & {
+  readonly title: Title & NonLoadingNode<Title>;
   readonly back?: WorkbenchBack | undefined;
   readonly banner?: ReactNode;
-  readonly status?: ReactNode;
   readonly freshness?: FreshnessState | undefined;
   readonly scrollRestorationId?: string | undefined;
 } & ExclusivePageActions<Label>;
 
 /**
  * Full-height page shell wrapping `Workbench` with standard top toolbar chrome (`title`, optional `back / title`
- * breadcrumb, optional `banner`, `status`, `freshness`, and bounded typed `actions`).
+ * breadcrumb, optional `banner`, quiet `freshness`, and bounded typed `actions`).
  */
-export function WorkbenchPage<Label extends string = string>({
+export function WorkbenchPage<Label extends string = string, Title extends ReactNode = ReactNode>({
   title,
   back,
   banner,
-  status,
   freshness,
   action,
   actions,
@@ -186,8 +185,8 @@ export function WorkbenchPage<Label extends string = string>({
   header,
   inspector,
   children,
-}: WorkbenchPageProps<Label>): ReactNode {
-  const headerActions = renderPageActions({ action, actions, status, freshness });
+}: WorkbenchPageProps<Label, Title>): ReactNode {
+  const headerActions = renderPageActions({ action, actions, freshness });
   const hasTitle = title !== undefined && title !== null;
 
   const toolbarTitle =

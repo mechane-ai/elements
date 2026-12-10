@@ -8,6 +8,7 @@ import { AsyncRegion } from '../../feedback/src/async-region.tsx';
 import { EmptyState } from '../../feedback/src/index.ts';
 import type { FreshnessState, ReadState } from '../../feedback/src/index.ts';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
+import type { NonLoadingLabel } from '../../foundations/src/labels.ts';
 import { useTabBarActionsSlot } from '../../foundations/src/tab-bar-actions-context.tsx';
 import { colors, controls, spacing } from '../../foundations/src/tokens.stylex.ts';
 import { CollectionLayout } from '../../layout/src/collection-layout.tsx';
@@ -70,7 +71,7 @@ type QueryProps<Row> =
   | { readonly query: LocalTableQuery<Row>; readonly pagination?: never; readonly onEndReached?: never }
   | ({ readonly query: ControlledTableQuery } & Pick<TableRowsProps<Row>, 'pagination' | 'onEndReached'>);
 
-type CollectionProps<Row> = SortProperties<Row> &
+type CollectionBaseProps<Row> = SortProperties<Row> &
   OptionalSelection<Row> &
   QueryProps<Row> &
   Pick<
@@ -88,15 +89,14 @@ type CollectionProps<Row> = SortProperties<Row> &
     | 'endContent'
   > & {
     readonly rowAction: RowInteraction<Row>;
-    readonly title: string;
-    readonly caption?: string;
+    /** Screen-reader table caption (always visually hidden). Never use for visible explanatory prose. */
+    readonly caption?: string | undefined;
     readonly read: CollectionReadInput<Row>;
     /** Inline error heading used when `read` is a `ReadState` in the `'failed'` state. */
     readonly errorTitle?: string | undefined;
     readonly retryLabel?: string | undefined;
     readonly action?: PageAction | undefined;
     readonly actions?: PageActions | undefined;
-    readonly status?: ReactNode;
     readonly freshness?: FreshnessState | undefined;
     /** Selection-scoped header actions displayed automatically when one or more rows are selected. */
     readonly selectionActions?: PageActions | undefined;
@@ -104,14 +104,19 @@ type CollectionProps<Row> = SortProperties<Row> &
     readonly placeholderRows?: number;
   };
 
-export type CollectionPageProps<Row> = CollectionProps<Row> & {
+type CollectionProps<Row, Title extends string = string> = CollectionBaseProps<Row> & {
+  readonly title?: (Title & NonLoadingLabel<Title>) | undefined;
+};
+
+export type CollectionPageProps<Row, Title extends string = string> = CollectionBaseProps<Row> & {
+  readonly title: Title & NonLoadingLabel<Title>;
   readonly back?: CollectionBack | undefined;
   readonly navigation?: ComponentProps<typeof PageLayout>['navigation'];
 };
 
-export type CollectionSectionProps<Row> = CollectionProps<Row> & {
+export type CollectionSectionProps<Row, Title extends string = string> = CollectionBaseProps<Row> & {
+  readonly title?: (Title & NonLoadingLabel<Title>) | undefined;
   readonly id?: string;
-  readonly meta?: ReactNode;
   /** `flow` (default) sizes to content inside a record/tab; `fill` stretches to the full remaining viewport height. */
   readonly layout?: 'flow' | 'fill' | undefined;
   /** Force rendering the section heading even when hosted in a tabbed view with a tab-bar actions slot. */
@@ -127,7 +132,6 @@ type Surface =
   | {
       readonly kind: 'section';
       readonly id: string | undefined;
-      readonly meta: ReactNode;
       readonly layout: 'flow' | 'fill';
       readonly showHeader: boolean | undefined;
     };
@@ -181,29 +185,34 @@ function normalizeCollectionRead<Row>(params: {
 }
 
 /** A full-width primary list with its query in the page title. Supply controlled values for server-paged data. */
-export function CollectionPage<Row extends object>({
+export function CollectionPage<Row extends object, Title extends string = string>({
   back,
   navigation,
   ...props
-}: CollectionPageProps<Row>): ReactNode {
+}: CollectionPageProps<Row, Title>): ReactNode {
   return <Collection {...props} surface={{ kind: 'page', back, navigation }} />;
 }
 
-/** A full-width collection within a record or tab. Its title, query controls and rows share one geometry owner. */
-export function CollectionSection<Row extends object>({
+/**
+ * A full-width collection within a record or tab. Omit `title` inside a named tab to avoid repeating the tab label;
+ * query controls hoist automatically into the top tab bar.
+ */
+export function CollectionSection<Row extends object, Title extends string = string>({
   id,
-  meta,
   layout = 'flow',
   showHeader,
   ...props
-}: CollectionSectionProps<Row>): ReactNode {
-  return <Collection {...props} surface={{ kind: 'section', id, meta, layout, showHeader }} />;
+}: CollectionSectionProps<Row, Title>): ReactNode {
+  return <Collection {...props} surface={{ kind: 'section', id, layout, showHeader }} />;
 }
 
-function Collection<Row extends object>(props: CollectionProps<Row> & { readonly surface: Surface }): ReactNode {
+function Collection<Row extends object, Title extends string = string>(
+  props: CollectionProps<Row, Title> & { readonly surface: Surface },
+): ReactNode {
+  const resolvedTitle = props.title ?? props.caption ?? 'Items';
   const normalizedRead = normalizeCollectionRead({
     input: props.read,
-    title: props.title,
+    title: resolvedTitle,
     errorTitle: props.errorTitle,
     retryLabel: props.retryLabel,
   });
@@ -258,13 +267,12 @@ function CollectionFrame<Row extends object>({
 }): ReactNode {
   const {
     title,
-    caption = title,
+    caption: suppliedCaption,
     read: _rawRead,
     errorTitle: _errorTitle,
     retryLabel: _retryLabel,
     action,
     actions,
-    status,
     freshness,
     selectionActions,
     placeholderRows,
@@ -275,6 +283,8 @@ function CollectionFrame<Row extends object>({
     ...table
   } = collection;
 
+  const resolvedTitle = title ?? suppliedCaption ?? 'Items';
+  const caption = suppliedCaption ?? resolvedTitle;
   const tabBarSlot = useTabBarActionsSlot();
   const isFillViewport = surface.kind === 'page' || surface.layout === 'fill';
   const window = suppliedWindow ?? (isFillViewport ? { height: 'fill' as const } : undefined);
@@ -284,7 +294,7 @@ function CollectionFrame<Row extends object>({
   const hasSelection = table.selectedIds !== undefined && table.selectedIds.size > 0;
 
   const collectionControls = useCollectionControls({
-    label: `${title} controls`,
+    label: `${resolvedTitle} controls`,
     ...(result.search !== undefined && { search: result.search }),
     filters: result.filters,
     ...(result.chips !== undefined && { chips: result.chips }),
@@ -297,17 +307,22 @@ function CollectionFrame<Row extends object>({
   const typedHeaderActions = renderPageActions({
     action: hasSelection && selectionActions !== undefined ? undefined : action,
     actions: activeActions,
-    status,
     freshness,
   });
 
-  const headerActions = (
+  const hasStaleRefreshFailure = hasRows && read.state === 'failed';
+  const hasHeaderActions =
+    collectionControls.actions !== undefined || typedHeaderActions !== undefined || hasStaleRefreshFailure;
+
+  const headerActions = hasHeaderActions ? (
     <>
-      <span data-mechane-collection-controls="">{collectionControls.actions}</span>
+      {collectionControls.actions !== undefined && (
+        <span data-mechane-collection-controls="">{collectionControls.actions}</span>
+      )}
       {typedHeaderActions}
-      {hasRows && read.state === 'failed' && (
+      {hasStaleRefreshFailure && (
         <Popover.Root>
-          <Popover.Trigger render={<IconButton aria-label={`Could not refresh ${title}`} />}>
+          <Popover.Trigger render={<IconButton aria-label={`Could not refresh ${resolvedTitle}`} />}>
             <CircleAlert size={16} aria-hidden />
           </Popover.Trigger>
           <Popover.Popup align="end">
@@ -317,7 +332,7 @@ function CollectionFrame<Row extends object>({
         </Popover.Root>
       )}
     </>
-  );
+  ) : undefined;
 
   const placeholder = (
     <DataTablePlaceholder
@@ -357,12 +372,12 @@ function CollectionFrame<Row extends object>({
     <CollectionToolbar label="Applied filters">{collectionControls.chips}</CollectionToolbar>
   );
 
-  const body = <AsyncRegion label={`Loading ${title}`} placeholder={placeholder} {...region} />;
+  const body = <AsyncRegion label={`Loading ${resolvedTitle}`} placeholder={placeholder} {...region} />;
 
   if (surface.kind === 'page') {
     const pageTitle =
       surface.back === undefined ? (
-        title
+        resolvedTitle
       ) : (
         <RouteLink
           href={surface.back.href}
@@ -407,6 +422,8 @@ function CollectionFrame<Row extends object>({
   }
 
   const shouldHoistActions = tabBarSlot !== null && surface.showHeader !== true;
+  const shouldRenderSectionHeading =
+    !shouldHoistActions && (surface.showHeader === true || title !== undefined || hasHeaderActions);
 
   return (
     <div
@@ -416,11 +433,11 @@ function CollectionFrame<Row extends object>({
       {...collectionControls.findRegion}
       {...stylex.props(surface.layout === 'fill' ? styles.sectionFill : styles.section)}
     >
-      {shouldHoistActions ? (
-        createPortal(headerActions, tabBarSlot)
-      ) : (
-        <SectionHeading id={surface.id} title={title} meta={surface.meta} actions={headerActions} />
-      )}
+      {shouldHoistActions
+        ? headerActions !== undefined && createPortal(headerActions, tabBarSlot)
+        : shouldRenderSectionHeading && (
+            <SectionHeading id={surface.id} title={resolvedTitle} actions={headerActions} />
+          )}
       {surface.layout === 'fill' ? (
         <CollectionLayout header={chips}>{body}</CollectionLayout>
       ) : (

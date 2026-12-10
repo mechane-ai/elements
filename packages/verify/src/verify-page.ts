@@ -12,6 +12,14 @@ export type VerifyViolationCode =
   | 'chart-in-full-bleed'
   | 'detached-query-controls'
   | 'refresh-button-in-toolbar'
+  | 'toolbar-wrapped'
+  | 'toolbar-badge-soup'
+  | 'visible-loading-text'
+  | 'raw-snake-case-label'
+  | 'table-too-many-columns'
+  | 'multiple-metric-grids'
+  | 'duplicate-tab-heading'
+  | 'metric-detail-too-long'
   | 'too-many-blocks'
   | 'segmented-control-overcrowded'
   | 'table-cell-overflow'
@@ -44,6 +52,10 @@ export type VerifyOptions = {
   readonly maxSecondaryLength?: number | undefined;
   /** Maximum `[data-mechane-page-action]` buttons allowed in one toolbar header (default: 3). */
   readonly maxToolbarActions?: number | undefined;
+  /** Maximum visible data columns (`<th>`) allowed in one table (default: 7). */
+  readonly maxTableColumns?: number | undefined;
+  /** Maximum character length allowed in `[data-mechane-metric-detail]` lines (default: 48). */
+  readonly maxMetricDetailLength?: number | undefined;
 };
 
 export type VerifyMechanePageOptions = VerifyOptions;
@@ -66,6 +78,9 @@ type BrowserCheckArgs = {
   readonly defaultMaxSecondaryLength: number;
   readonly defaultSentenceSecondaryLength: number;
   readonly maxToolbarActions: number;
+  readonly maxToolbarHeightPx: number;
+  readonly maxTableColumns: number;
+  readonly maxMetricDetailLength: number;
   readonly forbiddenRefreshWords: ReadonlyArray<string>;
   readonly refreshModifierWords: ReadonlyArray<string>;
   readonly forbiddenTableBleeds: ReadonlyArray<string>;
@@ -80,6 +95,9 @@ const DEFAULT_SEGMENTED_OPTIONS_MAX = 4;
 const DEFAULT_MAX_SECONDARY_LENGTH = 48;
 const DEFAULT_SENTENCE_SECONDARY_LENGTH = 36;
 const DEFAULT_MAX_TOOLBAR_ACTIONS = 3;
+const DEFAULT_MAX_TOOLBAR_HEIGHT_PX = 52;
+const DEFAULT_MAX_TABLE_COLUMNS = 7;
+const DEFAULT_MAX_METRIC_DETAIL_LENGTH = 48;
 const CELL_OVERFLOW_TOLERANCE_PX = 3;
 const PREVIEW_MAX_CHARS = 48;
 const REFRESH_WORDS_MAX = 3;
@@ -109,6 +127,9 @@ function buildBrowserCheckArgs(
     defaultMaxSecondaryLength: DEFAULT_MAX_SECONDARY_LENGTH,
     defaultSentenceSecondaryLength: DEFAULT_SENTENCE_SECONDARY_LENGTH,
     maxToolbarActions: options?.maxToolbarActions ?? DEFAULT_MAX_TOOLBAR_ACTIONS,
+    maxToolbarHeightPx: DEFAULT_MAX_TOOLBAR_HEIGHT_PX,
+    maxTableColumns: options?.maxTableColumns ?? DEFAULT_MAX_TABLE_COLUMNS,
+    maxMetricDetailLength: options?.maxMetricDetailLength ?? DEFAULT_MAX_METRIC_DETAIL_LENGTH,
     forbiddenRefreshWords: FORBIDDEN_REFRESH_WORDS,
     refreshModifierWords: REFRESH_MODIFIER_WORDS,
     forbiddenTableBleeds: FORBIDDEN_TABLE_BLEEDS,
@@ -221,6 +242,34 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
         },
       ];
     },
+  );
+
+  const toolbarWrappedViolations: ReadonlyArray<VerifyViolation> = args.isLayoutCheck
+    ? visibleToolbars.flatMap((toolbar): ReadonlyArray<VerifyViolation> => {
+        const rect = toolbar.getBoundingClientRect();
+
+        if (rect.height <= args.maxToolbarHeightPx) {
+          return [];
+        }
+
+        return [
+          {
+            code: 'toolbar-wrapped',
+            message: `Toolbar height is ${Math.round(rect.height)}px (max ${args.maxToolbarHeightPx}px). Keep the top navbar locked to a single 48px row.`,
+            selector: '[data-mechane-toolbar]',
+          },
+        ];
+      })
+    : [];
+
+  const toolbarBadgeSoupViolations: ReadonlyArray<VerifyViolation> = visibleToolbars.flatMap((toolbar) =>
+    Array.from(toolbar.querySelectorAll('[data-mechane-badge], [data-mechane-status]'))
+      .filter((node) => isVisible(node) && node.closest('[data-mechane-freshness]') === null)
+      .map((node): VerifyViolation => ({
+        code: 'toolbar-badge-soup',
+        message: `Toolbar contains forbidden badge/status pill "${node.textContent.trim().slice(0, args.snippetLimit)}". Keep the 48px top navbar free of status/badge soup; move metadata into Details inside the page body.`,
+        selector: '[data-mechane-toolbar]',
+      })),
   );
 
   const nestedPageViolations: ReadonlyArray<VerifyViolation> = Array.from(
@@ -579,10 +628,245 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
         )
     : [];
 
+  function isSrOnly(element: Element): boolean {
+    if (element.closest('[data-mechane-sr-only], [hidden], [aria-hidden="true"]') !== null) {
+      return true;
+    }
+
+    if (element.tagName.toLowerCase() === 'caption') {
+      return true;
+    }
+
+    if (args.isLayoutCheck) {
+      const computed = win.getComputedStyle(element);
+
+      if (computed.clipPath === 'inset(50%)' || (computed.width === '1px' && computed.height === '1px')) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  function ownVisibleText(element: Element): string {
+    const childElements = Array.from(element.children);
+
+    if (childElements.length === 0) {
+      return element.textContent.trim();
+    }
+
+    const hasNestedElementText = childElements.some((child) => child.textContent.trim().length > 0);
+
+    return hasNestedElementText ? '' : element.textContent.trim();
+  }
+
+  function collectVisibleElements(container: Element): ReadonlyArray<Element> {
+    const collected: Element[] = [];
+
+    function visit(parent: Element): void {
+      for (const child of Array.from(parent.children)) {
+        if (!isVisible(child) || isSrOnly(child)) {
+          continue;
+        }
+
+        collected.push(child);
+        visit(child);
+      }
+    }
+
+    visit(container);
+
+    return collected;
+  }
+
+  function textExcludingIdentifiers(element: Element): string {
+    if (element.matches('code, [data-mechane-identifier]') || isSrOnly(element)) {
+      return '';
+    }
+
+    const childElements = Array.from(element.children);
+
+    if (childElements.length === 0) {
+      return element.textContent;
+    }
+
+    const hasExcludedChild = childElements.some(
+      (child) =>
+        child.matches('code, [data-mechane-identifier]') ||
+        child.querySelector('code, [data-mechane-identifier]') !== null,
+    );
+
+    if (!hasExcludedChild) {
+      return element.textContent;
+    }
+
+    return childElements.map((child) => textExcludingIdentifiers(child)).join(' ');
+  }
+
+  const loadingTextPattern = /^(?:loading|checking|fetching)\b/i;
+
+  const pageContainers: ReadonlyArray<Element> = (() => {
+    const matched = Array.from(root.querySelectorAll('[data-mechane-page]')).filter(isVisible);
+
+    if (matched.length > 0) {
+      return matched;
+    }
+
+    return mainElement !== null && isVisible(mainElement) ? [mainElement] : [];
+  })();
+
+  const visibleLoadingViolations: ReadonlyArray<VerifyViolation> = pageContainers.flatMap((pageContainer) =>
+    collectVisibleElements(pageContainer).flatMap((element): ReadonlyArray<VerifyViolation> => {
+      const text = ownVisibleText(element);
+
+      if (text.length === 0 || !loadingTextPattern.test(text)) {
+        return [];
+      }
+
+      return [
+        {
+          code: 'visible-loading-text',
+          message: `Visible loading text "${text.slice(0, args.snippetLimit)}" rendered inside page. Use geometry-matching placeholders via ReadView instead.`,
+          selector: '[data-mechane-page]',
+        },
+      ];
+    }),
+  );
+
+  const snakeCasePattern = /\b[a-z]+_[a-z0-9_]+\b/;
+  const snakeCaseTargets = Array.from(
+    root.querySelectorAll('th, [role="tab"], [data-mechane-badge], [data-mechane-status], nav a, nav button'),
+  ).filter(
+    (element) =>
+      isVisible(element) && !isSrOnly(element) && element.closest('code, [data-mechane-identifier]') === null,
+  );
+
+  const rawSnakeCaseViolations: ReadonlyArray<VerifyViolation> = snakeCaseTargets.flatMap(
+    (element): ReadonlyArray<VerifyViolation> => {
+      const text = textExcludingIdentifiers(element).trim();
+      const match = snakeCasePattern.exec(text);
+
+      if (match === null) {
+        return [];
+      }
+
+      return [
+        {
+          code: 'raw-snake-case-label',
+          message: `Raw snake_case identifier "${match[0]}" rendered as a UI label. Format human-readable labels for headers, tabs, badges, statuses, and navigation.`,
+          selector: element.tagName.toLowerCase(),
+        },
+      ];
+    },
+  );
+
+  const tableColumnCountViolations: ReadonlyArray<VerifyViolation> =
+    scopeRoot === null
+      ? []
+      : Array.from(scopeRoot.querySelectorAll('[data-mechane-table]'))
+          .filter(isVisible)
+          .flatMap((table): ReadonlyArray<VerifyViolation> => {
+            const visibleHeaders = Array.from(table.querySelectorAll('thead th')).filter(
+              (th) => isVisible(th) && th.getAttribute('aria-label') !== 'Select',
+            );
+
+            if (visibleHeaders.length <= args.maxTableColumns) {
+              return [];
+            }
+
+            return [
+              {
+                code: 'table-too-many-columns',
+                message: `Table displays ${visibleHeaders.length} visible columns (max ${args.maxTableColumns}). Move secondary attributes to a detail view or hide them in compact viewports.`,
+                selector: '[data-mechane-table] thead th',
+              },
+            ];
+          });
+
+  const visibleMetricGrids =
+    scopeRoot === null
+      ? []
+      : Array.from(scopeRoot.querySelectorAll('[data-mechane-surface="metrics"]')).filter(isVisible);
+
+  const multipleMetricGridsViolations: ReadonlyArray<VerifyViolation> =
+    visibleMetricGrids.length > 1
+      ? [
+          {
+            code: 'multiple-metric-grids',
+            message: `Active view renders ${visibleMetricGrids.length} visible MetricGrid surfaces (max 1). Consolidate key numbers into a single summary MetricGrid.`,
+            selector: '[data-mechane-surface="metrics"]',
+          },
+        ]
+      : [];
+
+  const duplicateTabHeadingViolations: ReadonlyArray<VerifyViolation> = (() => {
+    const activeTab = Array.from(root.querySelectorAll('[role="tab"][aria-selected="true"]')).find(isVisible);
+    const activePanel = Array.from(root.querySelectorAll('[role="tabpanel"]')).find(isVisible);
+
+    if (activeTab === undefined || activePanel === undefined) {
+      return [];
+    }
+
+    const normalizedTab = activeTab.textContent
+      .trim()
+      .replace(/\s*\(\d[\d,.]*\)\s*$/, '')
+      .trim()
+      .toLowerCase();
+
+    if (normalizedTab.length === 0) {
+      return [];
+    }
+
+    const firstHeading = Array.from(activePanel.querySelectorAll('h1, h2, h3, h4, figcaption')).find(
+      (heading) => isVisible(heading) && !isSrOnly(heading) && heading.textContent.trim().length > 0,
+    );
+
+    if (firstHeading === undefined) {
+      return [];
+    }
+
+    const normalizedHeading = firstHeading.textContent.trim().toLowerCase();
+
+    if (normalizedHeading !== normalizedTab) {
+      return [];
+    }
+
+    return [
+      {
+        code: 'duplicate-tab-heading',
+        message: `Active tab "${activeTab.textContent.trim()}" repeats its title as the first visible heading inside the tab panel. Omit CollectionSection title or set hideTitle on the chart.`,
+        selector: '[role="tabpanel"]',
+      },
+    ];
+  })();
+
+  const metricDetailLengthViolations: ReadonlyArray<VerifyViolation> =
+    scopeRoot === null
+      ? []
+      : Array.from(scopeRoot.querySelectorAll('[data-mechane-metric-detail]'))
+          .filter(isVisible)
+          .flatMap((detail): ReadonlyArray<VerifyViolation> => {
+            const text = detail.textContent.trim();
+
+            if (text.length <= args.maxMetricDetailLength) {
+              return [];
+            }
+
+            return [
+              {
+                code: 'metric-detail-too-long',
+                message: `Metric detail is ${text.length} chars (max ${args.maxMetricDetailLength}): "${text.slice(0, args.snippetLimit)}". Keep metric details concise.`,
+                selector: '[data-mechane-metric-detail]',
+              },
+            ];
+          });
+
   return [
     ...horizontalViolations,
     ...toolbarRefreshViolations,
     ...toolbarActionCountViolations,
+    ...toolbarWrappedViolations,
+    ...toolbarBadgeSoupViolations,
     ...nestedPageViolations,
     ...panelSurfaceViolations,
     ...tablistInBodyViolations,
@@ -597,6 +881,12 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
     ...tableSecondaryViolations,
     ...cellAlignmentViolations,
     ...cellViolations,
+    ...visibleLoadingViolations,
+    ...rawSnakeCaseViolations,
+    ...tableColumnCountViolations,
+    ...multipleMetricGridsViolations,
+    ...duplicateTabHeadingViolations,
+    ...metricDetailLengthViolations,
   ];
 }
 

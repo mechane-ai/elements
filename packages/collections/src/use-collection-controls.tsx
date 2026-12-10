@@ -21,7 +21,8 @@ const styles = stylex.create({
   controls: {
     display: 'flex',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
+    flexShrink: 0,
     justifyContent: 'flex-end',
     gap: spacing.sm,
     minWidth: 0,

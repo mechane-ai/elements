@@ -1,7 +1,6 @@
 import { ActionCallout, Button, RouteLink, Stack, Status } from '@mechane-ai/elements';
 import { SmallMultiples } from '@mechane-ai/elements/charts/cartesian';
-import { CollectionSection, Details, Metric, MetricGrid } from '@mechane-ai/elements/collections';
-import type { DataTableColumn } from '@mechane-ai/elements/collections';
+import { CollectionSection, Details, Metric, MetricGrid, tableColumns } from '@mechane-ai/elements/collections';
 import type { FreshnessState } from '@mechane-ai/elements/feedback';
 import { RecordPage, WorkspacePage } from '@mechane-ai/elements/layout';
 
@@ -26,12 +25,22 @@ function duration(value: number | null): string {
 }
 
 const columns = [
-  { id: 'date', label: 'Day (UTC)', role: 'primary', cell: (day) => day.date },
-  { id: 'runs', label: 'Runs', role: 'number', cell: (day) => day.runs },
-  { id: 'failed', label: 'Failed', role: 'number', cell: (day) => day.failed },
-  { id: 'queue', label: 'Median queue', role: 'number', cell: (day) => duration(day.queueSeconds) },
-  { id: 'execution', label: 'Median execution', role: 'number', cell: (day) => duration(day.executionSeconds) },
-] satisfies ReadonlyArray<DataTableColumn<ReportDay>>;
+  tableColumns.primary<ReportDay>({ id: 'date', label: 'Day (UTC)', text: (day) => day.date }),
+  tableColumns.number<ReportDay>({ id: 'runs', label: 'Runs', value: (day) => day.runs }),
+  tableColumns.number<ReportDay>({ id: 'failed', label: 'Failed', value: (day) => day.failed }),
+  tableColumns.metric<ReportDay>({
+    id: 'queue',
+    label: 'Median queue',
+    value: (day) => duration(day.queueSeconds),
+    sortValue: (day) => day.queueSeconds,
+  }),
+  tableColumns.metric<ReportDay>({
+    id: 'execution',
+    label: 'Median execution',
+    value: (day) => duration(day.executionSeconds),
+    sortValue: (day) => day.executionSeconds,
+  }),
+];
 
 const measures = [
   { id: 'queueSeconds', title: 'Time in queue', tone: 'series1' },
@@ -56,11 +65,6 @@ export function WorkspaceReport({ days, selectedDay, dayHref, reportHref, freshn
         backLabel="Deployment timings"
         backHref={reportHref}
         title={selectedDay.date}
-        status={
-          <Status tone={selectedDay.failed > 0 ? 'warning' : 'positive'}>
-            {selectedDay.failed > 0 ? `${selectedDay.failed} failed` : 'All passed'}
-          </Status>
-        }
         freshness={freshness}
         description="Deployment timings · UTC"
         body={{
@@ -81,6 +85,14 @@ export function WorkspaceReport({ days, selectedDay, dayHref, reportHref, freshn
               )}
               <Details
                 items={[
+                  {
+                    label: 'Status',
+                    value: (
+                      <Status tone={selectedDay.failed > 0 ? 'warning' : 'positive'}>
+                        {selectedDay.failed > 0 ? `${selectedDay.failed} failed` : 'All passed'}
+                      </Status>
+                    ),
+                  },
                   { label: 'Completed runs', value: selectedDay.runs },
                   { label: 'Failed runs', value: selectedDay.failed },
                   { label: 'Median queue', value: duration(selectedDay.queueSeconds) },
@@ -152,7 +164,7 @@ export function WorkspaceReport({ days, selectedDay, dayHref, reportHref, freshn
               bleed: 'full',
               surface: (
                 <CollectionSection
-                  title="Daily timings"
+                  caption="Daily timings"
                   read={{ status: 'ready', data: days }}
                   columns={columns}
                   getRowId={(day) => day.date}

@@ -22,6 +22,8 @@ export type FigureStatus = 'ready' | 'loading' | 'refreshing';
  */
 export type FigureProps = {
   readonly title: string;
+  /** Hides the visible figure title (keeping it as the accessible figure label) when hosted in a named tab. */
+  readonly hideTitle?: boolean | undefined;
   /** One or two sentences under the title: what is measured and how to read it. */
   readonly description?: string | undefined;
   /** Sets the figure in a bordered report with its own heading, metadata and summary. */

@@ -1,6 +1,5 @@
 import type { WaterfallItem } from '@mechane-ai/elements/charts/timeline';
-import { Field, SelectControl } from '@mechane-ai/elements/forms';
-import { AppShell, Navigation, NavigationLink, NavigationRail, SidebarBrand } from '@mechane-ai/elements/layout';
+import { AppShell, Navigation, NavigationLink, NavigationRail, SidebarSwitcher } from '@mechane-ai/elements/layout';
 import { Activity, BarChart3, Files } from 'lucide-react';
 import { useState } from 'react';
 import { SessionTimeline } from '../../recipes/session-timeline.tsx';
@@ -136,23 +135,19 @@ export function WorkspaceGallery({
           ]}
         />
       }
-      sidebarHeader={<SidebarBrand title="Operations" />}
-      sidebarControls={
-        <Field.Root>
-          <Field.Label>Workspace</Field.Label>
-          <SelectControl
-            label="Workspace"
-            value={workspace}
-            items={workspaces}
-            onValueChange={(next) => {
-              if (next !== null) {
-                setWorkspace(next);
+      sidebarHeader={
+        <SidebarSwitcher
+          label="Switch workspace"
+          eyebrow="Operations"
+          title={workspaces.find((item) => item.value === workspace)?.label ?? 'Research'}
+          value={workspace}
+          options={workspaces}
+          onSelect={(next) => {
+            setWorkspace(next);
 
-                globalThis.location.hash = href(active);
-              }
-            }}
-          />
-        </Field.Root>
+            globalThis.location.hash = href(active);
+          }}
+        />
       }
       sidebar={
         <Navigation label="Workspace pages">

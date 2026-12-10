@@ -16,6 +16,8 @@ import {
   ColumnGroup,
   columnRoleStyles,
   frameStyles,
+  hasOpposingAlignGutter,
+  isCompactIntrinsicRole,
   isCompactTable,
   prepareColumns,
   subscribeToCompactTable,
@@ -158,7 +160,7 @@ export function TableRows<Row extends object>({
   activeRowId,
   focusRowId,
   onRowHighlightChange,
-  hideCaption = false,
+  hideCaption = true,
   hideHeaders = false,
   rowSizing = 'fixed',
   window,
@@ -170,7 +172,8 @@ export function TableRows<Row extends object>({
   isPlaceholder = false,
   hasSelectionColumn = selectedIds !== undefined,
 }: TableRowsProps<Row> & { isPlaceholder?: boolean; hasSelectionColumn?: boolean }): ReactNode {
-  const columns = useMemo(() => prepareColumns(suppliedColumns), [suppliedColumns]);
+  const isVirtualized = window !== undefined;
+  const columns = useMemo(() => prepareColumns(suppliedColumns, isVirtualized), [suppliedColumns, isVirtualized]);
   const isCompact = useSyncExternalStore(subscribeToCompactTable, isCompactTable, () => false);
 
   const model = useMemo(() => {
@@ -355,11 +358,12 @@ export function TableRows<Row extends object>({
         <caption
           ref={captionElement}
           aria-label={caption}
+          data-mechane-sr-only={hideCaption ? '' : undefined}
           {...stylex.props(styles.caption, hideCaption && accessibility.hidden)}
         >
           {caption}
         </caption>
-        <ColumnGroup columns={columns} canSelect={hasSelectionColumn} />
+        <ColumnGroup columns={columns} canSelect={hasSelectionColumn} isVirtualized={isVirtualized} />
         <thead ref={headerElement} {...stylex.props(hideHeaders && accessibility.hidden)}>
           <tr>
             {hasSelectionColumn && (
@@ -377,9 +381,10 @@ export function TableRows<Row extends object>({
                 )}
               </th>
             )}
-            {columns.map((column) => {
+            {columns.map((column, columnIndex) => {
               const direction = sort?.columnId === column.id ? sort.direction : undefined;
               const SortIcon = sortIcons[direction ?? 'none'];
+              const hasGutter = hasOpposingAlignGutter(columns, columnIndex, isCompact);
 
               return (
                 <th
@@ -390,7 +395,11 @@ export function TableRows<Row extends object>({
                   {...stylex.props(
                     styles.header,
                     columnRoleStyles[column.role],
+                    hasGutter && styles.opposingGutter,
                     column.width !== undefined && styles.width(column.width),
+                    !isVirtualized &&
+                      column.width === undefined &&
+                      (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleColumn),
                     column.isSecondary === true && styles.secondary,
                   )}
                 >
@@ -475,6 +484,7 @@ export function TableRows<Row extends object>({
                   </td>
                 )}
                 {columns.map((column, columnIndex) => {
+                  const hasGutter = hasOpposingAlignGutter(columns, columnIndex, isCompact);
                   const cell = (
                     <TableCellContent
                       role={column.role}
@@ -494,7 +504,11 @@ export function TableRows<Row extends object>({
                         styles.cell,
                         cellSizingStyles[rowSizing],
                         columnRoleStyles[column.role],
+                        hasGutter && styles.opposingGutter,
                         column.width !== undefined && styles.width(column.width),
+                        !isVirtualized &&
+                          column.width === undefined &&
+                          (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleColumn),
                         column.isSecondary === true && styles.secondary,
                       )}
                     >
@@ -539,7 +553,11 @@ export function TableRows<Row extends object>({
     'aria-busy': resultStatus === 'pending' || undefined,
     'aria-rowcount': window === undefined ? undefined : Math.max(1, rows.length) + 1,
     'data-mechane-table': '',
-    ...stylex.props(styles.table, styles.fixed, styles.minimumWidth(minimumWidth, compactWidth)),
+    ...stylex.props(
+      styles.table,
+      isVirtualized ? styles.fixed : styles.auto,
+      isVirtualized && styles.minimumWidth(minimumWidth, compactWidth),
+    ),
     'children': content(results),
   }));
 

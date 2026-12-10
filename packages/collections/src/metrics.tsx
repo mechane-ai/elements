@@ -19,21 +19,23 @@ const styles = stylex.create({
     flexWrap: 'wrap',
     gap: spacing.xs,
     minWidth: 0,
+    maxWidth: '100%',
     fontFamily: typography.fontFamily,
     WebkitFontSmoothing: 'antialiased',
     fontSize: typography.bodySize,
     lineHeight: typography.bodyLineHeight,
   },
-  label: { minWidth: 0, color: colors.muted, order: 1, overflowWrap: 'anywhere' },
+  label: { minWidth: 0, maxWidth: '100%', color: colors.muted, order: 1, overflowWrap: 'anywhere' },
   value: {
     minWidth: 0,
+    maxWidth: '100%',
     margin: 0,
     color: colors.ink,
     fontWeight: typography.mediumWeight,
     fontVariantNumeric: 'tabular-nums',
     overflowWrap: 'anywhere',
   },
-  statistic: { flexDirection: 'column', alignItems: 'flex-start' },
+  statistic: { display: 'flex', flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start', width: '100%' },
   stackedLabel: { order: 0 },
   statisticValue: {
     fontSize: typography.compactHeadingSize,
@@ -51,6 +53,7 @@ const styles = stylex.create({
   },
   detail: {
     minWidth: 0,
+    maxWidth: '100%',
     margin: 0,
     color: colors.muted,
     fontSize: typography.captionSize,
@@ -59,7 +62,14 @@ const styles = stylex.create({
     overflowWrap: 'anywhere',
   },
   inlineDetail: { flexBasis: '100%' },
-  valueRow: { display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: spacing.sm, minWidth: 0 },
+  valueRow: {
+    display: 'flex',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    minWidth: 0,
+    maxWidth: '100%',
+  },
   change: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -79,6 +89,7 @@ const styles = stylex.create({
   target: {
     margin: 0,
     minWidth: 0,
+    maxWidth: '100%',
     fontSize: typography.captionSize,
     lineHeight: typography.captionLineHeight,
     color: colors.muted,
@@ -167,7 +178,7 @@ export function Metric({
         </span>
       </dd>
       {shouldShowDetail && (
-        <dd {...stylex.props(styles.detail, appearance.detail)}>
+        <dd data-mechane-metric-detail="" {...stylex.props(styles.detail, appearance.detail)}>
           {isLoading ? <SkeletonText width="24ch" /> : detail}
         </dd>
       )}

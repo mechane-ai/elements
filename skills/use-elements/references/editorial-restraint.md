@@ -3,11 +3,12 @@
 ## 1–2 blocks per view
 
 Lead with the action the reader came to take. Cap every screen or active tab to **1–2 blocks**: one primary surface, or
-one inset summary strip paired with one primary surface. When a destination needs more views, put them into unified
-full-width sticky top tabs on `WorkspacePage` or `RecordPage.View` (`body={{ kind: 'tabs' | 'route-tabs', ... }}`,
-`>= 2` tabs) or separate sidebar routes — never stack three or more vertical sections down one scrolling page or nest
-page archetypes inside each other. Tabbed `RecordPage.View` allows zero `description`, `metrics`, or `hero` content
-above the tab bar; put compact metadata in `meta` and overview blocks inside the first tab.
+one inset summary strip (`<= 5` `Metric` items) paired with one primary surface. When a destination needs more views,
+put them into unified full-width sticky top tabs on `WorkspacePage` or `RecordPage.View`
+(`body={{ kind: 'tabs' | 'route-tabs', ... }}`, `>= 2` tabs) or separate sidebar routes — never stack three or more
+vertical sections down one scrolling page or nest page archetypes inside each other. Keep the `48px` top navbar
+single-row and completely free of `<Badge>`, `<Status>`, or `meta` pills; tabbed `RecordPage.View` allows zero
+`description`, `metrics`, or `hero` content above the tab bar—place record metadata in `Details` inside the first tab.
 
 Separate dashboards (KPIs and charts in `WorkspacePage`) from full collection lists (`CollectionPage`) so each route has
 one clear job. Full-page `RecordPage.View` drill-down is mandatory and `rowAction` is required on every table: link each
@@ -53,11 +54,12 @@ change must leave the row under the pointer in place.
 
 Never render unbounded entity lists (worlds, apps, tenants, projects) as `SegmentedControl` pills in a page header —
 `SegmentedControl` is strictly for 2–4 fixed views (never dynamic `.map` lists). Put global scope pickers in
-`AppShell.sidebarControls`, page scope pickers in `WorkspacePage` `scopeControl`, and filterable entity selectors in
-`Combobox`, `SelectControl`, or `CollectionPage` filters.
+`SidebarSwitcher` inside `AppShell.sidebarHeader`, and filterable entity selectors in `Combobox`, `SelectControl`, or
+`CollectionPage` filters.
 
-Never flash `"None"`, `0`, or `EmptyState` while async data is pending, and never flash skeletons on back-navigation to
-a previously visited route. Back reads with a persistent client cache (`@tanstack/db` or `@tanstack/query-core` /
+Never print visible `"Loading…"`, `"Checking…"`, or `"Fetching…"` text (`NonLoadingLabel`), narrating filler
+(`"Click any row…"` / `"Auto-updating every…"`), `"None"`, `0`, or `EmptyState` while async data is pending, and never
+flash skeletons on back-navigation to a previously visited route. Back reads with a persistent client cache (`@tanstack/db` or `@tanstack/query-core` /
 `@tanstack/react-query`) and wrap async surfaces in `ReadView` (from `/feedback`) — or pass `read` directly to
 `RecordPage.View` / `CollectionPage` / `CollectionSection` — with a placeholder matching the final rendered height
 (`WorkspacePagePlaceholder`, `DataTablePlaceholder`, `DetailsPlaceholder`, `ConversationPlaceholder`,
@@ -67,11 +69,12 @@ a previously visited route. Back reads with a persistent client cache (`@tanstac
 
 Enforce these defaults in CI and local checks:
 
-- Static `oxc-parser` AST check (16 semantic rules, plus `--max-unsafe=<N>` migration ratchet):
+- Static `oxc-parser` AST check (22 semantic rules, plus `--max-unsafe=<N>` migration ratchet):
   `pnpm exec mechane-elements-check src`
-- Synchronous Vitest/JSDOM DOM check (including `table-secondary-too-long`, `tab-bar-not-top-level`,
-  `flush-tab-to-full-bleed-gap`, and `cell-alignment-mismatch`): `verifyMechaneDocument(root?, options?)` from
-  `@mechane-ai/elements/verify`
+- Synchronous Vitest/JSDOM DOM check (including `toolbar-badge-soup`, `visible-loading-text`, `raw-snake-case-label`,
+  `table-too-many-columns`, `multiple-metric-grids`, `duplicate-tab-heading`, `metric-detail-too-long`,
+  `table-secondary-too-long`, `tab-bar-not-top-level`, `flush-tab-to-full-bleed-gap`, and `cell-alignment-mismatch`):
+  `verifyMechaneDocument(root?, options?)` from `@mechane-ai/elements/verify`
 - Live browser DOM geometry check: `verifyMechanePage(page, options?)` / `formatVerifyReport(report)` from
   `@mechane-ai/elements/verify`
 - Cached route revisit check: `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` from

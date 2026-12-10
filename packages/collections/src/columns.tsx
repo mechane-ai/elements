@@ -75,6 +75,14 @@ type NumberColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<Can
   readonly locale?: string | undefined;
 };
 
+type MetricColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+  /** Pre-formatted quantitative value (e.g. `"18 / 18"`, `"62.5% (±11%)"`, `"42ms"`). */
+  readonly value: (row: Row) => string | null | undefined;
+  readonly sortValue?: ((row: Row) => number | null | undefined) | undefined;
+  readonly secondary?: ((row: Row) => string | null | undefined) | undefined;
+  readonly fallback?: string | undefined;
+};
+
 type TimestampColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
   readonly ms: (row: Row) => number | null | undefined;
   readonly format?: 'short' | 'relative' | ((ms: number) => string) | undefined;
@@ -359,6 +367,27 @@ export const tableColumns = {
             {formatNumberCell({ value: spec.value(row), row, locale, format: spec.format, fallback })}
           </DataTableText>
         );
+      },
+    };
+  },
+
+  metric<Row, CanSort extends boolean = false>(
+    spec: MetricColumnSpec<Row, CanSort>,
+  ): DataTableColumn<Row> & { readonly canSort?: CanSort } {
+    const fallback = spec.fallback ?? '—';
+
+    return {
+      id: spec.id,
+      label: spec.label,
+      role: 'number',
+      ...baseColumnProps(spec),
+      ...(spec.sortValue !== undefined && { sortValue: spec.sortValue }),
+      cell: (row): ReactNode => {
+        const raw = spec.value(row);
+        const display = raw === null || raw === undefined || raw.length === 0 ? fallback : raw;
+        const secondary = spec.secondary?.(row) ?? undefined;
+
+        return <DataTableText secondary={secondary}>{display}</DataTableText>;
       },
     };
   },

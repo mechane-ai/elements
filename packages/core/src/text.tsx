@@ -159,7 +159,9 @@ export function Muted(props: MutedProps): ReactNode {
 }
 
 export function Identifier(props: IdentifierProps): ReactNode {
-  return <span {...mergeProps(stylex.props(styles.text, styles.mono, styles.muted), props)} />;
+  return (
+    <span data-mechane-identifier="" {...mergeProps(stylex.props(styles.text, styles.mono, styles.muted), props)} />
+  );
 }
 
 export function Prose(props: ProseProps): ReactNode {
@@ -168,7 +170,7 @@ export function Prose(props: ProseProps): ReactNode {
 
 export function Badge({ children, tone = 'neutral', ...props }: BadgeProps): ReactNode {
   return (
-    <span {...mergeProps(stylex.props(styles.badge, badgeTones[tone]), props)}>
+    <span data-mechane-badge="" {...mergeProps(stylex.props(styles.badge, badgeTones[tone]), props)}>
       <Circle size={5} fill="currentColor" aria-hidden {...stylex.props(styles.statusIcon)} />
       <span {...stylex.props(styles.label)}>{children}</span>
     </span>
@@ -179,7 +181,7 @@ export function Status({ children, tone = 'neutral', ...props }: StatusProps): R
   const Icon = statusIcons[tone];
 
   return (
-    <span {...mergeProps(stylex.props(styles.status), props)}>
+    <span data-mechane-status="" {...mergeProps(stylex.props(styles.status), props)}>
       <Icon size={14} aria-hidden {...stylex.props(styles.statusIcon, statusTones[tone])} />
       <span {...stylex.props(styles.label)}>{children}</span>
     </span>

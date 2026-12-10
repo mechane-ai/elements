@@ -8,7 +8,7 @@ export function useTableCellAlign(): TableCellAlign {
   return useContext(TableCellAlignContext);
 }
 
-const END_ALIGNED_ROLES: ReadonlySet<string> = new Set(['number', 'timestamp']);
+const END_ALIGNED_ROLES: ReadonlySet<string> = new Set(['number', 'timestamp', 'actions']);
 
 export function tableCellAlign(role: string): TableCellAlign {
   return END_ALIGNED_ROLES.has(role) ? 'end' : 'start';

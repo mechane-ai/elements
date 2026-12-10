@@ -67,21 +67,29 @@ export function DataTablePlaceholder({
 export type DataTableProps<Row> = TableRowsProps<Row> & {
   readonly query: StaticTableQuery;
   readonly rowAction: RowInteraction<Row>;
+  /** Opt-in to render a visible caption bar above headers (default: false; caption stays screen-reader accessible). */
+  readonly showCaption?: boolean | undefined;
 };
 
 /**
  * Full-width static breakdown table for small finite lists without search or filters. Searchable/filterable lists must
  * use `CollectionPage` or `CollectionSection`.
  */
-export function DataTable<Row extends object>({ query, ...table }: DataTableProps<Row>): ReactNode {
+export function DataTable<Row extends object>({
+  query,
+  showCaption = false,
+  hideCaption,
+  ...table
+}: DataTableProps<Row>): ReactNode {
   checkTableQueryException(query);
 
   const sizing = typeof table.window?.height === 'string' ? table.window.height : 'content';
+  const resolvedHideCaption = showCaption ? false : (hideCaption ?? true);
 
   return (
     <div data-mechane-surface="table" {...stylex.props(frameStyles[sizing])}>
       <TableQueryFrame>
-        <TableRows {...table} />
+        <TableRows {...table} hideCaption={resolvedHideCaption} />
       </TableQueryFrame>
     </div>
   );

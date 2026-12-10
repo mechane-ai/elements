@@ -2,7 +2,7 @@ import type { Meta as StoryMeta, StoryObj } from '@storybook/react-vite';
 import { FileText, Folder, Save } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CollectionSection, tableColumns, Timestamp } from '../../collections/src/index.ts';
+import { CollectionSection, Details, tableColumns, Timestamp } from '../../collections/src/index.ts';
 import { Badge, Button, CopyValue, Muted, Stack, Status, Subheading, Text } from '../../core/src/index.ts';
 import { AsyncRegion } from '../../feedback/src/async-region.tsx';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
@@ -277,7 +277,6 @@ export const TabbedRecordView: Story = {
       backLabel="Runs"
       backHref="#example-runs"
       title="Calibration sweep 42"
-      meta={<Status tone="positive">Completed</Status>}
       action={{ kind: 'copy', label: 'Copy run ID', value: 'run_01j9x7k2m4' }}
       body={{
         kind: 'tabs',
@@ -290,8 +289,12 @@ export const TabbedRecordView: Story = {
             bleed: 'inset',
             content: (
               <Stack isCompact>
-                <Subheading>Summary</Subheading>
-                <Text>All checkpoints cleared the latency and accuracy gates.</Text>
+                <Details
+                  items={[
+                    { label: 'Status', value: <Status tone="positive">Completed</Status> },
+                    { label: 'Outcome', value: 'All checkpoints cleared the latency and accuracy gates.' },
+                  ]}
+                />
               </Stack>
             ),
           },
@@ -301,7 +304,7 @@ export const TabbedRecordView: Story = {
             bleed: 'full',
             content: (
               <CollectionSection
-                title="Checkpoints"
+                caption="Checkpoints"
                 read={{ status: 'ready', data: runCheckpoints }}
                 getRowId={(row) => row.id}
                 rowAction={{ href: (row) => `#checkpoints/${row.id}`, label: (row) => `Open ${row.step}` }}

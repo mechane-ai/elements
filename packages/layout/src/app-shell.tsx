@@ -10,7 +10,7 @@ import type { NavigationRailMenuProps } from './navigation-rail-menu.tsx';
 import { NavigationRailContext, RailFooterGroup, RailGroup, RailPlaceholderItem } from './navigation-rail.tsx';
 import type { NavigationRailProps } from './navigation-rail.tsx';
 import { ShellBottomBar } from './shell-bottom-bar.tsx';
-import { Sidebar, SidebarClose, SidebarContext } from './sidebar.tsx';
+import { Sidebar, SidebarAccountMenu, SidebarClose, SidebarContext, SidebarFooter } from './sidebar.tsx';
 
 const styles = stylex.create({
   shell: {
@@ -88,13 +88,65 @@ function ShellRailFooter({ footer }: { readonly footer: RailFooter }): ReactNode
   );
 }
 
-type AppShellProps = {
+export type AppShellSidebarFooter = ReactNode | { readonly menu: NavigationRailMenuProps };
+
+function isSidebarFooterMenu(
+  value: AppShellSidebarFooter | undefined,
+): value is { readonly menu: NavigationRailMenuProps } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'menu' in value &&
+    typeof value.menu === 'object' &&
+    value.menu !== null &&
+    'label' in value.menu
+  );
+}
+
+function renderRailFreeFooter(
+  sidebarFooter: AppShellSidebarFooter | undefined,
+  footer: ReactNode,
+  railFooter: RailFooter | undefined,
+): ReactNode {
+  const sidebarFooterNode =
+    sidebarFooter === undefined || sidebarFooter === null ? null : isSidebarFooterMenu(sidebarFooter) ? (
+      <SidebarAccountMenu {...sidebarFooter.menu} />
+    ) : (
+      sidebarFooter
+    );
+
+  const fallbackRailFooterNode =
+    railFooter === undefined ? null : 'placeholder' in railFooter ? (
+      <SidebarFooter layout="navigation">
+        <RailPlaceholderItem>{railFooter.placeholder.menuIcon}</RailPlaceholderItem>
+      </SidebarFooter>
+    ) : (
+      <SidebarAccountMenu {...railFooter.menu} />
+    );
+
+  const hasContent =
+    sidebarFooterNode !== null || fallbackRailFooterNode !== null || (footer !== undefined && footer !== null);
+
+  if (!hasContent) {
+    return undefined;
+  }
+
+  return (
+    <>
+      {footer}
+      {sidebarFooterNode}
+      {fallbackRailFooterNode}
+    </>
+  );
+}
+
+export type AppShellProps = {
   readonly rail?: ReactNode;
   readonly railFooter?: RailFooter;
   readonly sidebarHeader?: ReactNode;
-  /** Workspace controls above the page links, visible in the expanded sidebar and phone drawer. */
-  readonly sidebarControls?: ReactNode;
   readonly sidebar: ReactNode;
+  /** Account menu or custom footer pinned to the bottom of the sidebar (works without a NavigationRail). */
+  readonly sidebarFooter?: AppShellSidebarFooter | undefined;
   readonly footer?: ReactNode;
   readonly bottomBar?: ReactNode;
   readonly children: ReactNode;
@@ -106,8 +158,8 @@ export function AppShell({
   rail,
   railFooter,
   sidebarHeader,
-  sidebarControls,
   sidebar,
+  sidebarFooter,
   footer,
   bottomBar,
   children,
@@ -180,7 +232,10 @@ export function AppShell({
               shouldHideSidebar && styles.hidden,
             )}
           >
-            <Sidebar header={sidebarHeader} controls={sidebarControls} footer={footer}>
+            <Sidebar
+              header={sidebarHeader}
+              footer={renderRailFreeFooter(sidebarFooter, footer, hasRail ? undefined : railFooter)}
+            >
               {sidebar}
             </Sidebar>
           </aside>
@@ -228,13 +283,12 @@ export function AppShell({
           <Drawer.Title isVisuallyHidden>Navigation</Drawer.Title>
           <Sidebar
             header={sidebarHeader}
-            controls={sidebarControls}
             navigationHeader={
               hasRail && <NavigationRailContext.Provider value="drawer">{rail}</NavigationRailContext.Provider>
             }
             footer={
               <>
-                {footer}
+                {renderRailFreeFooter(sidebarFooter, footer, hasRail ? undefined : railFooter)}
                 {hasRail && railFooter !== undefined && (
                   <NavigationRailContext.Provider value="drawer">
                     <ShellRailFooter footer={railFooter} />

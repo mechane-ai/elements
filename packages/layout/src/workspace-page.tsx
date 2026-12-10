@@ -1,57 +1,39 @@
 import * as stylex from '@stylexjs/stylex';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
-import { Children, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { Button, CopyValue, RouteLink } from '../../core/src/index.ts';
 import { Freshness } from '../../feedback/src/index.ts';
 import type { FreshnessState } from '../../feedback/src/index.ts';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
-import { colors, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
+import type { NonLoadingLabel, NonRefreshLabel } from '../../foundations/src/labels.ts';
+import { colors, spacing } from '../../foundations/src/tokens.stylex.ts';
 import { Breadcrumb, isCurrentPageClick } from '../../navigation/src/index.ts';
 import type { PageNavigationItem } from '../../navigation/src/index.ts';
 import { ConfirmDialog, Menu } from '../../overlays/src/index.ts';
+import type { PageActionMenuItem } from './page-action-types.ts';
 import { PageInset } from './page-inset.tsx';
 import { PageLayout } from './page-layout.tsx';
 import { ReadingColumn } from './reading-column.tsx';
+
+export type { NonRefreshLabel, PageActionMenuItem };
 
 const styles = stylex.create({
   body: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0, minHeight: 0 },
   block: { minWidth: 0 },
   tabPanel: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0, minHeight: 0, paddingTop: 0 },
-  actionRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
-  metaRow: {
+  actionRow: { display: 'flex', flexWrap: 'nowrap', flexShrink: 0, alignItems: 'center', gap: spacing.xs },
+  breadcrumbSeparator: {
     display: 'inline-flex',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.sm,
-    minWidth: 0,
-    color: colors.muted,
-    fontSize: typography.captionSize,
-    lineHeight: typography.captionLineHeight,
+    flexShrink: 0,
+    color: colors.faint,
+    userSelect: 'none',
   },
+  breadcrumbAncestor: { color: colors.muted, whiteSpace: 'nowrap' },
   actionButtonContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
   linkAction: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
 });
-
-type ForbiddenRefreshPrefix = 'refresh' | 'reload' | 'refetch' | 're-fetch' | 're-load';
-type RefreshModifierPrefix = 'force' | 'manual' | 'hard' | 'full' | 'auto' | 'quick';
-
-/** Compile-time guard forbidding manual Refresh / Reload / Refetch action labels on page headers. */
-export type NonRefreshLabel<Label extends string = string> =
-  Lowercase<Label> extends
-    | ForbiddenRefreshPrefix
-    | `${ForbiddenRefreshPrefix} ${string}`
-    | `${RefreshModifierPrefix} ${ForbiddenRefreshPrefix}`
-    | `${RefreshModifierPrefix} ${ForbiddenRefreshPrefix} ${string}`
-    ? never
-    : Label;
-
-export type PageActionMenuItem<Label extends string = string> = {
-  readonly id: string;
-  readonly label: Label & NonRefreshLabel<Label>;
-  readonly onSelect: () => void;
-  readonly isDisabled?: boolean | undefined;
-};
 
 /**
  * Typed page-header action for `WorkspacePage`, `RecordPage.View`, `CollectionPage`, `CollectionSection`, and
@@ -196,14 +178,15 @@ export type WorkspaceBody<TabId extends string = string> =
       readonly bleed?: SurfaceBleed | undefined;
     };
 
-export type WorkspacePageProps<TabId extends string = string, Label extends string = string> = {
-  readonly title: string;
+export type WorkspacePageProps<
+  TabId extends string = string,
+  Label extends string = string,
+  Title extends string = string,
+> = {
+  readonly title: Title & NonLoadingLabel<Title>;
   readonly breadcrumbs?: ReadonlyArray<WorkspaceBreadcrumb> | undefined;
   readonly body: WorkspaceBody<TabId>;
-  readonly status?: ReactNode;
   readonly freshness?: FreshnessState | undefined;
-  /** Non-button view scope picker (e.g. world combobox or time window segmented control) mounted in the header. */
-  readonly scopeControl?: ReactNode;
   readonly scrollRestorationId?: string | undefined;
 } & ExclusivePageActions<Label>;
 
@@ -446,10 +429,13 @@ function SinglePageAction({ action }: { readonly action: PageAction }): ReactNod
     return (
       <CopyValue
         data-mechane-page-action=""
+        render={<Button variant="outline" density="compact" />}
         value={action.value}
         label={action.label}
         {...(action.copiedLabel !== undefined && { copiedLabel: action.copiedLabel })}
-      />
+      >
+        {action.label}
+      </CopyValue>
     );
   }
 
@@ -510,34 +496,22 @@ function SinglePageAction({ action }: { readonly action: PageAction }): ReactNod
   );
 }
 
-/** Renders header metadata (`freshness`, `status`, `meta`, `scopeControl`) and up to 3 typed `PageAction` controls. */
+/** Renders quiet non-live `freshness` and up to 3 typed `PageAction` controls in the single-row 48px toolbar. */
 export function renderPageActions(options: {
   readonly action?: PageAction | undefined;
   readonly actions?: PageActions | undefined;
-  readonly status?: ReactNode;
-  readonly meta?: ReactNode;
   readonly freshness?: FreshnessState | undefined;
-  readonly scopeControl?: ReactNode;
 }): ReactNode {
   const list = normalizePageActions(options.action, options.actions);
-  const hasStatus = options.status !== undefined && options.status !== null;
-  const hasMeta = Children.toArray(options.meta).length > 0;
-  const hasScope = options.scopeControl !== undefined && options.scopeControl !== null;
-  const hasFreshness = options.freshness !== undefined;
+  const showFreshness = options.freshness !== undefined && options.freshness.state !== 'live';
 
-  const hasBadges = hasStatus || hasMeta;
-  const hasLeading = hasBadges || hasScope || hasFreshness;
-
-  if (list.length === 0 && !hasLeading) {
+  if (list.length === 0 && !showFreshness) {
     return undefined;
   }
 
   return (
     <div {...stylex.props(styles.actionRow)}>
-      {hasFreshness && <Freshness state={options.freshness} />}
-      {hasStatus && options.status}
-      {hasMeta && <div {...stylex.props(styles.metaRow)}>{options.meta}</div>}
-      {hasScope && options.scopeControl}
+      {showFreshness && <Freshness state={options.freshness} />}
       {list.map((item) => (
         <SinglePageAction key={`${item.kind}-${item.label}`} action={item} />
       ))}
@@ -587,12 +561,12 @@ function renderWorkspaceTitle(title: string, breadcrumbs: ReadonlyArray<Workspac
   }
 
   return (
-    <Breadcrumb.Root aria-label="Breadcrumb">
-      <Breadcrumb.List>
-        {breadcrumbs.map((crumb) => (
-          <Breadcrumb.Item key={`${crumb.href ?? 'crumb'}-${crumb.label}`}>
+    <Breadcrumb.List>
+      {breadcrumbs.map((crumb) => (
+        <Fragment key={`${crumb.href ?? 'crumb'}-${crumb.label}`}>
+          <Breadcrumb.Item>
             {crumb.href === undefined ? (
-              <Breadcrumb.Current>{crumb.label}</Breadcrumb.Current>
+              <span {...stylex.props(styles.breadcrumbAncestor)}>{crumb.label}</span>
             ) : (
               <Breadcrumb.Link
                 href={crumb.href}
@@ -609,12 +583,15 @@ function renderWorkspaceTitle(title: string, breadcrumbs: ReadonlyArray<Workspac
               </Breadcrumb.Link>
             )}
           </Breadcrumb.Item>
-        ))}
-        <Breadcrumb.Item>
-          <Breadcrumb.Current>{title}</Breadcrumb.Current>
-        </Breadcrumb.Item>
-      </Breadcrumb.List>
-    </Breadcrumb.Root>
+          <li role="presentation" aria-hidden {...stylex.props(styles.breadcrumbSeparator)}>
+            /
+          </li>
+        </Fragment>
+      ))}
+      <Breadcrumb.Item>
+        <Breadcrumb.Current>{title}</Breadcrumb.Current>
+      </Breadcrumb.Item>
+    </Breadcrumb.List>
   );
 }
 
@@ -622,17 +599,19 @@ function renderWorkspaceTitle(title: string, breadcrumbs: ReadonlyArray<Workspac
  * Primary shell for overviews, analytics, and multi-view workspaces. Enforces editorial restraint structurally: at most
  * 1 primary surface (optionally paired with 1 summary strip), or a built-in tab bar (`tabs` or `route-tabs`, `>= 2`).
  */
-export function WorkspacePage<TabId extends string = string, Label extends string = string>({
+export function WorkspacePage<
+  TabId extends string = string,
+  Label extends string = string,
+  Title extends string = string,
+>({
   title,
   breadcrumbs,
   body,
   action,
   actions,
-  status,
   freshness,
-  scopeControl,
   scrollRestorationId,
-}: WorkspacePageProps<TabId, Label>): ReactNode {
+}: WorkspacePageProps<TabId, Label, Title>): ReactNode {
   const tabsId = useId();
   const firstTabId = body.kind === 'tabs' ? body.tabs[0].id : undefined;
 
@@ -640,7 +619,7 @@ export function WorkspacePage<TabId extends string = string, Label extends strin
     body.kind === 'tabs' ? (body.defaultSelectedId ?? firstTabId) : undefined,
   );
 
-  const headerActions = renderPageActions({ action, actions, status, freshness, scopeControl });
+  const headerActions = renderPageActions({ action, actions, freshness });
   const headerTitle = renderWorkspaceTitle(title, breadcrumbs);
   const hasBreadcrumbs = breadcrumbs !== undefined && breadcrumbs.length > 0;
 
@@ -696,7 +675,8 @@ export function WorkspacePage<TabId extends string = string, Label extends strin
   const activeId = body.selectedId ?? localTabId ?? body.tabs[0].id;
   const activeTab = body.tabs.find((tab) => tab.id === activeId) ?? body.tabs[0];
   const hasRouteTabs = body.tabs.every((tab) => tab.href !== undefined);
-  const hasTabActionsSlot = activeTab.content.kind === 'single' && (activeTab.content.bleed ?? 'inset') === 'full';
+  const hasTabActionsSlot =
+    activeTab.content.kind === 'summary-and-surface' || (activeTab.content.bleed ?? 'inset') === 'full';
 
   if (hasRouteTabs) {
     const items: ReadonlyArray<PageNavigationItem<TabId>> = body.tabs.map((tab) => ({

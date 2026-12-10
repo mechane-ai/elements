@@ -1,4 +1,3 @@
-import { Badge } from '@mechane-ai/elements';
 import { CollectionPage, Details } from '@mechane-ai/elements/collections';
 import type { DataTableColumn } from '@mechane-ai/elements/collections';
 import type { ReadState } from '@mechane-ai/elements/feedback';
@@ -56,7 +55,6 @@ export function WorkspaceFiles({ read, fileHref, folderHref, selectedFile }: Fil
         backLabel="Files"
         backHref={folderHref}
         title={selectedFile.name}
-        meta={<Badge>{selectedFile.kind}</Badge>}
         action={{ kind: 'copy', label: 'Copy path', value: selectedFile.path }}
         body={{
           kind: 'single',

@@ -259,4 +259,208 @@ await describe('mechane-elements-check AST checker', async () => {
       `Expected refresh-button error on action spec, got: ${JSON.stringify(badReport.errors)}`,
     );
   });
+
+  await test('catches no-visible-loading-copy while allowing aria-label and ReadView.label', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'loading.tsx': [
+        "import { Text } from '@mechane-ai/elements';",
+        "import { ReadView } from '@mechane-ai/elements/feedback';",
+        "import { WorkspacePage } from '@mechane-ai/elements/layout';",
+        'export function LoadingAudit({ read }: { readonly read: never }) {',
+        '  return (',
+        '    <WorkspacePage',
+        '      title="Loading…"',
+        '      body={{',
+        '        kind: "single",',
+        '        surface: (',
+        '          <div>',
+        '            <Text>Checking session…</Text>',
+        '            <span aria-label="Loading status">Runs</span>',
+        '            <ReadView label="Loading runs" read={read} placeholder={<div />} render={() => <div />} />',
+        '          </div>',
+        '        ),',
+        '      }}',
+        '    />',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['loading.tsx'], { cwd: directory });
+    const loadingErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-visible-loading-copy');
+
+    assert.equal(
+      loadingErrors.length,
+      EXPECTED_TWO_FINDINGS,
+      `Expected 2 visible-loading-copy errors (excluding aria-label and ReadView.label), got: ${JSON.stringify(loadingErrors)}`,
+    );
+  });
+
+  await test('catches no-narrating-ui-copy in caption, detail, description, and EmptyState', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'narrating.tsx': [
+        "import { Metric, MetricGrid } from '@mechane-ai/elements/collections';",
+        "import { EmptyState } from '@mechane-ai/elements/feedback';",
+        'export function NarratingView() {',
+        '  return (',
+        '    <div>',
+        '      <MetricGrid>',
+        '        <Metric label="Latency" value="42ms" detail="Auto-updating every 30s" />',
+        '        <Metric label="Throughput" value="120/s" detail="Median over 1h" />',
+        '      </MetricGrid>',
+        '      <EmptyState title="No runs yet">Click any row to inspect execution details.</EmptyState>',
+        '    </div>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['narrating.tsx'], { cwd: directory });
+    const narratingErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-narrating-ui-copy');
+
+    assert.equal(
+      narratingErrors.length,
+      EXPECTED_TWO_FINDINGS,
+      `Expected 2 narrating copy errors, got: ${JSON.stringify(narratingErrors)}`,
+    );
+  });
+
+  await test('catches no-header-badge-soup in toolbar slots while allowing Badge/Status in body', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'header-badges.tsx': [
+        "import { Badge, Status } from '@mechane-ai/elements';",
+        "import { WorkspacePage } from '@mechane-ai/elements/layout';",
+        'export function HeaderBadgesView() {',
+        '  return (',
+        '    <WorkspacePage',
+        '      title="Runs"',
+        '      status={<Status tone="positive">Healthy</Status>}',
+        '      actions={<Badge>v2</Badge>}',
+        '      body={{ kind: "single", surface: <Status tone="positive">Completed</Status> }}',
+        '    />',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['header-badges.tsx'], { cwd: directory });
+    const badgeErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-header-badge-soup');
+
+    assert.equal(
+      badgeErrors.length,
+      EXPECTED_TWO_FINDINGS,
+      `Expected 2 header-badge-soup errors (body Status allowed), got: ${JSON.stringify(badgeErrors)}`,
+    );
+  });
+
+  await test('catches max-table-columns (>7 non-secondary) and allows secondary overflow columns', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'tables.tsx': [
+        "import { tableColumns } from '@mechane-ai/elements/collections';",
+        'type Row = { readonly id: string; readonly name: string; readonly n: number };',
+        'export const tooManyColumns = [',
+        "  tableColumns.primary<Row>({ id: 'c1', label: 'Model', text: (r) => r.name }),",
+        "  tableColumns.number<Row>({ id: 'c2', label: 'A', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c3', label: 'B', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c4', label: 'C', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c5', label: 'D', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c6', label: 'E', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c7', label: 'F', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c8', label: 'G', value: (r) => r.n }),",
+        '];',
+        'export const withinBudgetColumns = [',
+        "  tableColumns.primary<Row>({ id: 'c1', label: 'Model', text: (r) => r.name }),",
+        "  tableColumns.number<Row>({ id: 'c2', label: 'A', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c3', label: 'B', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c4', label: 'C', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c5', label: 'D', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c6', label: 'E', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c7', label: 'F', value: (r) => r.n }),",
+        "  tableColumns.number<Row>({ id: 'c8', label: 'G', value: (r) => r.n, isSecondary: true }),",
+        '];',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['tables.tsx'], { cwd: directory });
+    const colErrors = report.errors.filter((finding) => finding.rule === 'mechane/max-table-columns');
+
+    assert.equal(colErrors.length, 1, `Expected 1 max-table-columns error, got: ${JSON.stringify(colErrors)}`);
+  });
+
+  await test('catches max-metric-grid-items (>5 metrics in one MetricGrid)', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'metrics.tsx': [
+        "import { Metric, MetricGrid } from '@mechane-ai/elements/collections';",
+        'export function TooManyMetrics() {',
+        '  return (',
+        '    <MetricGrid>',
+        '      <Metric label="A" value="1" />',
+        '      <Metric label="B" value="2" />',
+        '      <Metric label="C" value="3" />',
+        '      <Metric label="D" value="4" />',
+        '      <Metric label="E" value="5" />',
+        '      <Metric label="F" value="6" />',
+        '    </MetricGrid>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['metrics.tsx'], { cwd: directory });
+    const metricErrors = report.errors.filter((finding) => finding.rule === 'mechane/max-metric-grid-items');
+
+    assert.equal(
+      metricErrors.length,
+      1,
+      `Expected 1 max-metric-grid-items error, got: ${JSON.stringify(metricErrors)}`,
+    );
+  });
+
+  await test('catches concise-ui-labels on bloated tab, nav, column, metric detail, and EmptyState body', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'labels.tsx': [
+        "import { Metric, MetricGrid, tableColumns } from '@mechane-ai/elements/collections';",
+        "import { EmptyState } from '@mechane-ai/elements/feedback';",
+        "import { NavigationLink, WorkspacePage } from '@mechane-ai/elements/layout';",
+        'type Row = { readonly id: string; readonly name: string };',
+        'export const cols = [',
+        "  tableColumns.primary<Row>({ id: 'name', label: 'Primary Evaluation Benchmark Model Name', text: (r) => r.name }),",
+        '];',
+        'export function BloatedLabels() {',
+        '  return (',
+        '    <div>',
+        '      <NavigationLink href="/evals">Comprehensive Evaluation Leaderboard Results</NavigationLink>',
+        '      <WorkspacePage',
+        '        title="Evals"',
+        '        body={{',
+        '          kind: "tabs",',
+        '          label: "Views",',
+        '          tabs: [',
+        '            { id: "a", label: "Detailed Benchmark Performance Breakdown Across Regions", content: { kind: "single", surface: <div /> } },',
+        '            { id: "b", label: "Runs", content: { kind: "single", surface: <div /> } },',
+        '          ],',
+        '        }}',
+        '      />',
+        '      <MetricGrid>',
+        '        <Metric label="Score" value="94%" detail="This metric detail line is deliberately much longer than forty-eight characters." />',
+        '      </MetricGrid>',
+        '      <EmptyState title="No benchmarks">',
+        '        This empty state body paragraph is deliberately padded past one hundred and sixty characters so that the concise UI labels rule catches overly verbose instructional essays inside empty state surfaces.',
+        '      </EmptyState>',
+        '    </div>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['labels.tsx'], { cwd: directory });
+    const conciseErrors = report.errors.filter((finding) => finding.rule === 'mechane/concise-ui-labels');
+    const EXPECTED_FIVE_CONCISE_FINDINGS = 5;
+
+    assert.equal(
+      conciseErrors.length,
+      EXPECTED_FIVE_CONCISE_FINDINGS,
+      `Expected 5 concise-ui-labels errors, got: ${JSON.stringify(conciseErrors)}`,
+    );
+  });
 });

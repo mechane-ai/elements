@@ -4,8 +4,10 @@ import {
   assertNoNavigationFlash,
   formatVerifyReport,
   verifyMechaneDocument,
+  verifyMechanePage,
   verifyNavigationNoFlash,
 } from '../packages/verify/src/index.ts';
+import type { VerifyPageLike } from '../packages/verify/src/index.ts';
 
 type AttrMap = Readonly<Record<string, string>>;
 
@@ -290,5 +292,162 @@ await describe('@mechane-ai/elements/verify synchronous DOM verifiers', async ()
     assert.throws(() => {
       assertNoNavigationFlash(asParentNode(flashingRoot));
     }, /navigation-flash/);
+  });
+
+  await test('verifyMechaneDocument detects v0.110 grammar violations with zero false positives on compliant markup', () => {
+    const violationsRoot = el('div', {}, [
+      el('nav', {}, [el('a', { href: '/runs' }, [], 'eval_runs_list')]),
+      el('main', { 'data-mechane-page': 'workspace', 'data-page-viewport': '' }, [
+        el('header', { 'data-mechane-toolbar': '' }, [
+          el('span', { 'data-mechane-badge': '' }, [], 'Beta'),
+          el('span', { 'data-mechane-status': '' }, [], 'raw_status_key'),
+        ]),
+        el('div', { 'data-mechane-tab-bar': 'top' }, [
+          el('div', { role: 'tablist' }, [
+            el('button', { 'role': 'tab', 'aria-selected': 'true' }, [], 'Checkpoints (12)'),
+          ]),
+        ]),
+        el('div', { role: 'tabpanel' }, [
+          el('h2', {}, [], 'Checkpoints'),
+          el('p', {}, [], 'Loading checkpoints…'),
+          el('dl', { 'data-mechane-surface': 'metrics' }, [
+            el(
+              'dd',
+              { 'data-mechane-metric-detail': '' },
+              [],
+              'This metric detail exceeds forty-eight characters cleanly.',
+            ),
+          ]),
+          el('dl', { 'data-mechane-surface': 'metrics' }, []),
+          el('div', { 'data-mechane-bleed': 'full' }, [
+            el('table', { 'data-mechane-table': '' }, [
+              el('thead', {}, [
+                el('tr', {}, [
+                  el('th', {}, [], 'Model'),
+                  el('th', {}, [], 'Score'),
+                  el('th', {}, [], 'Pass'),
+                  el('th', {}, [], 'Fail'),
+                  el('th', {}, [], 'Latency'),
+                  el('th', {}, [], 'Cost'),
+                  el('th', {}, [], 'Tokens'),
+                  el('th', {}, [], 'Updated'),
+                ]),
+              ]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ]);
+
+    const report = verifyMechaneDocument(asParentNode(violationsRoot));
+    const codes = new Set(report.violations.map((violation) => violation.code));
+
+    assert.equal(report.isPassed, false);
+    assert.ok(codes.has('toolbar-badge-soup'), `Expected toolbar-badge-soup in ${JSON.stringify([...codes])}`);
+    assert.ok(codes.has('visible-loading-text'), `Expected visible-loading-text in ${JSON.stringify([...codes])}`);
+    assert.ok(codes.has('raw-snake-case-label'), `Expected raw-snake-case-label in ${JSON.stringify([...codes])}`);
+    assert.ok(codes.has('table-too-many-columns'), `Expected table-too-many-columns in ${JSON.stringify([...codes])}`);
+    assert.ok(codes.has('multiple-metric-grids'), `Expected multiple-metric-grids in ${JSON.stringify([...codes])}`);
+    assert.ok(codes.has('duplicate-tab-heading'), `Expected duplicate-tab-heading in ${JSON.stringify([...codes])}`);
+    assert.ok(codes.has('metric-detail-too-long'), `Expected metric-detail-too-long in ${JSON.stringify([...codes])}`);
+
+    // Clean markup with Freshness in toolbar, sr-only loading text, code identifier, and 7 data cols + Select passes.
+    const cleanRoot = el('div', {}, [
+      el('nav', {}, [el('a', { href: '/runs' }, [], 'Evaluation runs')]),
+      el('main', { 'data-mechane-page': 'workspace', 'data-page-viewport': '' }, [
+        el('header', { 'data-mechane-toolbar': '' }, [
+          el('span', { 'data-mechane-freshness': 'stale' }, [el('span', { 'data-mechane-status': '' }, [], 'Stale')]),
+          el('button', { 'data-mechane-page-action': '' }, [], 'New run'),
+        ]),
+        el('div', { 'data-mechane-tab-bar': 'top' }, [
+          el('div', { role: 'tablist' }, [
+            el('button', { 'role': 'tab', 'aria-selected': 'true' }, [], 'Checkpoints (12)'),
+          ]),
+        ]),
+        el('div', { role: 'tabpanel' }, [
+          el('span', { 'data-mechane-sr-only': '' }, [], 'Loading checkpoints'),
+          el('dl', { 'data-mechane-surface': 'metrics' }, [
+            el('dd', { 'data-mechane-metric-detail': '' }, [], 'Median across 12 runs'),
+          ]),
+          el('div', { 'data-mechane-bleed': 'full' }, [
+            el('table', { 'data-mechane-table': '' }, [
+              el('caption', { 'data-mechane-sr-only': '' }, [], 'Loading caption ignored'),
+              el('thead', {}, [
+                el('tr', {}, [
+                  el('th', { 'aria-label': 'Select' }, []),
+                  el('th', {}, [el('code', {}, [], 'model_id')]),
+                  el('th', {}, [], 'Score'),
+                  el('th', {}, [], 'Pass'),
+                  el('th', {}, [], 'Fail'),
+                  el('th', {}, [], 'Latency'),
+                  el('th', {}, [], 'Cost'),
+                  el('th', {}, [], 'Updated'),
+                ]),
+              ]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ]);
+
+    const cleanReport = verifyMechaneDocument(asParentNode(cleanRoot));
+
+    assert.equal(cleanReport.isPassed, true, formatVerifyReport(cleanReport));
+  });
+
+  await test('verifyMechanePage detects toolbar-wrapped when toolbar height exceeds 52px', async () => {
+    const fakeToolbar = {
+      tagName: 'div',
+      children: [],
+      textContent: 'Runs',
+      getAttribute: () => null,
+      matches: (selector: string) => selector.includes('data-mechane-toolbar'),
+      closest: () => null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      getBoundingClientRect: () => ({ width: 800, height: 96, top: 0, bottom: 96, left: 0, right: 800 }),
+    };
+
+    const fakePage: VerifyPageLike = {
+      evaluate: async (fn, arg) => {
+        const previousDoc = globalThis.document;
+        const previousWin = globalThis.window;
+
+        const fakeDoc = {
+          documentElement: { scrollWidth: 800 },
+          querySelectorAll: (selector: string) => (selector === '[data-mechane-toolbar]' ? [fakeToolbar] : []),
+          querySelector: () => null,
+        };
+
+        const fakeWin = {
+          innerWidth: 1024,
+          getComputedStyle: () => ({
+            display: 'flex',
+            visibility: 'visible',
+            clipPath: 'none',
+            width: '800px',
+            height: '96px',
+          }),
+        };
+
+        Object.defineProperty(globalThis, 'document', { value: fakeDoc, configurable: true });
+        Object.defineProperty(globalThis, 'window', { value: fakeWin, configurable: true });
+
+        try {
+          return fn(arg);
+        } finally {
+          Object.defineProperty(globalThis, 'document', { value: previousDoc, configurable: true });
+          Object.defineProperty(globalThis, 'window', { value: previousWin, configurable: true });
+        }
+      },
+    };
+
+    const report = await verifyMechanePage(fakePage);
+
+    assert.equal(report.isPassed, false);
+    assert.ok(
+      report.violations.some((violation) => violation.code === 'toolbar-wrapped'),
+      `Expected toolbar-wrapped violation, got: ${JSON.stringify(report.violations)}`,
+    );
   });
 });

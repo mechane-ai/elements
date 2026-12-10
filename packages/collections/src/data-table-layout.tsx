@@ -1,27 +1,26 @@
 import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
+import {
+  columnGeometry,
+  computeColumnMinimumWidth,
+  hasOpposingAlignGutter,
+  isCompactIntrinsicRole,
+  prepareColumns,
+  tableWidths,
+} from './data-table-geometry.ts';
+import type { DataTableColumnLayout, DataTableColumnRole } from './data-table-geometry.ts';
 import { tableStyles as styles } from './data-table-styles.ts';
 import { tableCellAlign, TableCellAlignContext } from './table-cell-align.ts';
+
+export { computeColumnMinimumWidth, hasOpposingAlignGutter, isCompactIntrinsicRole, prepareColumns, tableWidths };
+export type { DataTableColumnLayout, DataTableColumnRole };
 
 const compactTableQuery = conditions.compactTable.slice('@media '.length);
 const recordTextTypes: ReadonlySet<string> = new Set(['string', 'number']);
 
 export type TableSizing = 'content' | 'fill';
 export type RowSizing = 'fixed' | 'content';
-
-export type DataTableColumnRole = 'primary' | 'text' | 'status' | 'number' | 'timestamp' | 'actions';
-
-type ColumnGeometry = { readonly minimumWidth: number; readonly isFlexible: boolean; readonly shouldTruncate: boolean };
-
-const columnGeometry = {
-  primary: { minimumWidth: 240, isFlexible: true, shouldTruncate: true },
-  text: { minimumWidth: 160, isFlexible: false, shouldTruncate: true },
-  status: { minimumWidth: 160, isFlexible: false, shouldTruncate: false },
-  number: { minimumWidth: 112, isFlexible: false, shouldTruncate: false },
-  timestamp: { minimumWidth: 160, isFlexible: false, shouldTruncate: false },
-  actions: { minimumWidth: 112, isFlexible: false, shouldTruncate: false },
-} satisfies Record<DataTableColumnRole, ColumnGeometry>;
 
 export const cellSizingStyles = { fixed: styles.content, content: styles.contentCell } satisfies Record<
   RowSizing,
@@ -47,43 +46,12 @@ export const viewportStyles = { content: styles.content, fill: styles.fillViewpo
   stylex.StyleXStyles
 >;
 
-export type DataTableColumnLayout = {
-  readonly id: string;
-  readonly label: string;
-  readonly role: DataTableColumnRole;
-  readonly width?: number;
-  readonly isSecondary?: boolean;
-  /** Match rich cell geometry on the first read, such as a label with a second line. */
-  readonly placeholder?: ReactNode;
-};
-
 export type DataTableColumn<Row> = DataTableColumnLayout & {
   readonly cell: (row: Row) => ReactNode;
   readonly shouldTruncate?: boolean;
   readonly canSort?: boolean;
+  readonly sortValue?: ((row: Row) => number | null | undefined) | undefined;
 };
-
-export function prepareColumns<Column extends DataTableColumnLayout>(columns: ReadonlyArray<Column>) {
-  return columns.map((column) => {
-    const geometry = columnGeometry[column.role];
-    const width = column.width ?? (geometry.isFlexible ? undefined : geometry.minimumWidth);
-
-    return { ...column, ...(width === undefined ? {} : { width }) };
-  });
-}
-
-export function tableWidths(columns: ReadonlyArray<DataTableColumnLayout>, selectionWidth = 0) {
-  const minimumWidth = columns.reduce(
-    (total, column) => total + (column.width ?? columnGeometry[column.role].minimumWidth),
-    selectionWidth,
-  );
-
-  const compactWidth = columns
-    .filter((column) => column.isSecondary !== true)
-    .reduce((total, column) => total + (column.width ?? columnGeometry[column.role].minimumWidth), selectionWidth);
-
-  return { minimumWidth, compactWidth };
-}
 
 export function subscribeToCompactTable(onChange: () => void): () => void {
   const query = globalThis.matchMedia(compactTableQuery);
@@ -100,9 +68,11 @@ export function isCompactTable(): boolean {
 export function ColumnGroup({
   columns,
   canSelect = false,
+  isVirtualized = true,
 }: {
   readonly columns: ReadonlyArray<DataTableColumnLayout>;
   readonly canSelect?: boolean;
+  readonly isVirtualized?: boolean;
 }): ReactNode {
   return (
     <colgroup>
@@ -112,6 +82,9 @@ export function ColumnGroup({
           key={column.id}
           {...stylex.props(
             column.width !== undefined && styles.width(column.width),
+            !isVirtualized &&
+              column.width === undefined &&
+              (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleColumn),
             column.isSecondary === true && styles.secondary,
           )}
         />

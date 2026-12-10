@@ -2,6 +2,41 @@
 
 Newest first. Each section lists what an application must change, then what it may adopt.
 
+## 0.110.0
+
+elements locks top page toolbars to a single `48px` row with zero navbar badge soup, adds `SidebarSwitcher` and
+rail-free `AppShell.sidebarFooter={{ menu }}`, switches non-virtualized tables to intrinsic header-fitting layout with
+automatic opposing-alignment gutters and `tableColumns.metric`, fixes `MetricGrid` detail clipping, adds compile-time
+`NonLoadingLabel` guards, and expands `mechane-elements-check` (22 rules) and `@mechane-ai/elements/verify`.
+
+### Breaking changes
+
+- **Removed `status`, `meta`, and `scopeControl` from page top navbars.** `WorkspacePage`, `CollectionPage`,
+  `CollectionSection`, `RecordPage.View`, and `WorkbenchPage` no longer accept `status`, `meta`, or `scopeControl` in
+  the sticky `48px` toolbar. Move record metadata (`Status`, `Badge`, `Timestamp`, `CopyValue`) into a `Details` block
+  inside the record body or first tab, and move global scope pickers into `SidebarSwitcher` inside
+  `AppShell.sidebarHeader`. `Freshness` stays silent while `state: 'live'` and surfaces quietly when degraded.
+- **Removed `AppShell.sidebarControls`.** Replace `SidebarBrand` + `sidebarControls` select stacks with
+  `SidebarSwitcher` in `AppShell.sidebarHeader`.
+- **Compile-time `NonLoadingLabel` guard on titles.** `WorkspacePage.title`, `CollectionPage.title`,
+  `CollectionSection.title`, `RecordPage.View` `title`, `ChartPlaceholder.title`, and `EmptyState.title` reject literal
+  `"Loading…"`, `"Checking…"`, and `"Fetching…"` strings at compile time.
+- **Bare `<DataTable>` defaults to `hideCaption = true`.** Pass `showCaption` to opt into a visible caption bar.
+
+### Adopt
+
+- **`SidebarSwitcher` and rail-free `AppShell.sidebarFooter={{ menu }}`** from `@mechane-ai/elements/layout` so
+  single-area apps keep the full `240px` sidebar width without a 1-icon `NavigationRail`.
+- **`tableColumns.metric`** from `@mechane-ai/elements/collections` for pre-formatted quantitative ratios/units
+  (`"18 / 18"`, `"62.5% (±11%)"`, `"42ms"`) with right-aligned tabular numerals and optional `sortValue`.
+- **Optional `CollectionSection.title` & chart `hideTitle`** inside named tabs so tab panels never repeat the tab label,
+  plus automatic control hoisting in `summary-and-surface` tabs.
+- **New AST & DOM guardrails:** `mechane/no-visible-loading-copy`, `mechane/no-narrating-ui-copy`,
+  `mechane/no-header-badge-soup`, `mechane/max-table-columns`, `mechane/max-metric-grid-items`, and
+  `mechane/concise-ui-labels`, plus `toolbar-wrapped`, `toolbar-badge-soup`, `visible-loading-text`,
+  `raw-snake-case-label`, `table-too-many-columns`, `multiple-metric-grids`, `duplicate-tab-heading`, and
+  `metric-detail-too-long` in `@mechane-ai/elements/verify`.
+
 ## 0.100.0
 
 elements unifies top full-width sticky tabs across `WorkspacePage` and `RecordPage.View`, makes entity table rows

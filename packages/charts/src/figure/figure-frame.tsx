@@ -5,6 +5,7 @@ import { Badge, Status } from '../../../core/src/index.ts';
 import { Skeleton } from '../../../feedback/src/skeleton.tsx';
 import { accessibility } from '../../../foundations/src/accessibility.ts';
 import { conditions } from '../../../foundations/src/constants.stylex.ts';
+import type { NonLoadingLabel } from '../../../foundations/src/labels.ts';
 import { colors, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartFrame } from '../chart-frame.tsx';
 import type { ChartLegendItem } from '../chart-frame.tsx';
@@ -74,6 +75,7 @@ export type FigureFrameProps = FigureFrameInput & {
  */
 export function FigureFrame({
   title,
+  hideTitle = false,
   description,
   report,
   actions,
@@ -91,10 +93,11 @@ export function FigureFrame({
   children,
 }: FigureFrameProps): ReactNode {
   const isCaptioned = useIsCaptioned();
+  const isTitleHidden = isCaptioned || hideTitle;
   const isPartial = coverage !== undefined && coverage.shown < coverage.total;
   const partial = isPartial ? coverageText(coverage, locale) : undefined;
-  const notes = [isCaptioned ? partial : undefined, source, ...transforms].filter((note) => note !== undefined);
-  const detail = isCaptioned ? titleDetail : undefined;
+  const notes = [isTitleHidden ? partial : undefined, source, ...transforms].filter((note) => note !== undefined);
+  const detail = isTitleHidden ? titleDetail : undefined;
   const hasFooter = footer !== undefined || detail !== undefined || notes.length > 0;
   const heading = <ChartInspectionTitle title={title} detail={titleDetail} />;
   const reportMark = report === undefined ? {} : { 'data-figure-report': '' };
@@ -112,7 +115,8 @@ export function FigureFrame({
   return (
     <ChartFrame
       figure={{ ...figure, ...reportMark, 'aria-busy': status === 'ready' ? undefined : true }}
-      title={isCaptioned ? <span {...stylex.props(accessibility.hidden)}>{title}</span> : shownTitle}
+      title={isTitleHidden ? title : shownTitle}
+      hideTitle={isTitleHidden}
       description={isCaptioned ? undefined : description}
       report={report}
       actions={actions}
@@ -133,7 +137,11 @@ export function FigureFrame({
         ) : undefined
       }
     >
-      {isCaptioned && description !== undefined && <p {...stylex.props(accessibility.hidden)}>{description}</p>}
+      {isCaptioned && description !== undefined && (
+        <p data-mechane-sr-only="" {...stylex.props(accessibility.hidden)}>
+          {description}
+        </p>
+      )}
       {children}
     </ChartFrame>
   );
@@ -176,8 +184,11 @@ export function FigureLoading({
   );
 }
 
-export type ChartPlaceholderProps = Omit<FigureFrameInput, 'title' | 'locale' | 'status'> & {
-  readonly title?: string | undefined;
+export type ChartPlaceholderProps<Title extends string = string> = Omit<
+  FigureFrameInput,
+  'title' | 'locale' | 'status'
+> & {
+  readonly title?: (Title & NonLoadingLabel<Title>) | undefined;
   readonly locale?: string | undefined;
   /** Matches the loaded chart's named plot height: `compact` (160px), `regular` (260px), or `tall` (380px). */
   readonly height?: PlotHeight | undefined;
@@ -189,12 +200,12 @@ export type ChartPlaceholderProps = Omit<FigureFrameInput, 'title' | 'locale' | 
  * A zero-CLS loading placeholder for any chart inside an `AsyncRegion`. It reserves the figure frame, optional legend
  * row, and named plot height (`compact`, `regular`, or `tall`).
  */
-export function ChartPlaceholder({
-  title = 'Loading chart',
+export function ChartPlaceholder<Title extends string = string>({
+  title,
   locale = 'en-US',
   height = 'regular',
   hasLegend = false,
   ...frame
-}: ChartPlaceholderProps): ReactNode {
-  return <FigureLoading {...frame} title={title} locale={locale} height={height} hasLegend={hasLegend} />;
+}: ChartPlaceholderProps<Title>): ReactNode {
+  return <FigureLoading {...frame} title={title ?? 'Chart'} locale={locale} height={height} hasLegend={hasLegend} />;
 }

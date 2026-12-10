@@ -74,6 +74,7 @@ const copiedVisibility = {
 type CopyValueProps = Omit<ComponentProps<typeof SdkButton>, 'value' | 'children'> & {
   readonly value: CopySource;
   readonly label: string;
+  readonly copiedLabel?: string | undefined;
   readonly children?: ReactNode;
   readonly display?: 'value' | 'icon';
 };
@@ -81,6 +82,7 @@ type CopyValueProps = Omit<ComponentProps<typeof SdkButton>, 'value' | 'children
 export function CopyValue({
   value,
   label,
+  copiedLabel = 'Copied',
   display = 'value',
   children,
   className,
@@ -168,17 +170,17 @@ export function CopyValue({
             {children ?? (typeof value === 'string' ? value : label)}
           </span>
           <span aria-hidden={status !== 'copied'} {...stylex.props(styles.value, copiedVisibility[status])}>
-            Copied
+            {copiedLabel}
           </span>
         </span>
       )}
       {display === 'value' && (
-        <span id={`${id}-action`} {...stylex.props(accessibility.hidden)}>
+        <span id={`${id}-action`} data-mechane-sr-only="" {...stylex.props(accessibility.hidden)}>
           {actionLabel}
         </span>
       )}
       <Icon size={display === 'icon' ? 16 : 12} aria-hidden {...stylex.props(styles.icon)} />
-      <span role="status" {...stylex.props(accessibility.hidden)}>
+      <span role="status" data-mechane-sr-only="" {...stylex.props(accessibility.hidden)}>
         {messages[status]}
       </span>
     </SdkButton>

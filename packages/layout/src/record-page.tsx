@@ -7,6 +7,7 @@ import { ReadView } from '../../feedback/src/index.ts';
 import type { FreshnessState, ReadState } from '../../feedback/src/index.ts';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
+import type { NonLoadingNode } from '../../foundations/src/labels.ts';
 import { colors, controls, pageGeometry, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { isCurrentPageClick } from '../../navigation/src/index.ts';
 import type { PageNavigationItem } from '../../navigation/src/index.ts';
@@ -394,13 +395,10 @@ export type RecordPageViewBody<TabId extends string = string> =
       readonly bleed?: SurfaceBleed | undefined;
     };
 
-type RecordPageViewBase<Label extends string = string> = {
-  readonly title: ReactNode;
-  /** Compact inline metadata (e.g. `Status`, `Badge`, `CopyValue`, `Timestamp`) rendered in the top toolbar. */
-  readonly meta?: ReactNode;
+type RecordPageViewBase<Label extends string = string, Title extends ReactNode = ReactNode> = {
+  readonly title: Title & NonLoadingNode<Title>;
   readonly icon?: ReactNode;
   readonly titleRef?: Ref<HTMLHeadingElement> | undefined;
-  readonly status?: ReactNode;
   readonly freshness?: FreshnessState | undefined;
 } & ExclusivePageActions<Label>;
 
@@ -410,7 +408,8 @@ type RecordPageViewTabbedBody<TabId extends string> = Exclude<RecordPageViewBody
 export type RecordPageViewLoaded<
   TabId extends string = string,
   Label extends string = string,
-> = RecordPageViewBase<Label> &
+  Title extends ReactNode = ReactNode,
+> = RecordPageViewBase<Label, Title> &
   (
     | {
         readonly body: RecordPageViewSingleBody;
@@ -429,18 +428,20 @@ export type RecordPageViewLoaded<
       }
   );
 
-export type RecordPageViewProps<Data = never, TabId extends string = string, Label extends string = string> = Omit<
-  RecordBackProps,
-  'actions'
-> & { readonly scrollRestorationId?: string | undefined } & (
-    | (RecordPageViewLoaded<TabId, Label> & { readonly read?: never })
+export type RecordPageViewProps<
+  Data = never,
+  TabId extends string = string,
+  Label extends string = string,
+  Title extends ReactNode = ReactNode,
+> = Omit<RecordBackProps, 'actions'> & { readonly scrollRestorationId?: string | undefined } & (
+    | (RecordPageViewLoaded<TabId, Label, Title> & { readonly read?: never })
     | {
         readonly read: ReadState<Data>;
         readonly label?: string | undefined;
         readonly placeholder: ReactNode;
         readonly errorTitle?: string | undefined;
         readonly retryLabel?: string | undefined;
-        readonly render: (data: Data) => RecordPageViewLoaded<TabId, Label>;
+        readonly render: (data: Data) => RecordPageViewLoaded<TabId, Label, Title>;
       }
   );
 
@@ -567,13 +568,16 @@ function renderSingleBody(
 }
 
 /**
- * Primary record detail view with unified top breadcrumb toolbar (`backLabel / title`, `meta`, `status`, `freshness`,
- * bounded typed actions), full-width sticky header tabs (`tabs` / `route-tabs`), per-tab bleed modes, and built-in
- * async `read` handling.
+ * Primary record detail view with unified top breadcrumb toolbar (`backLabel / title`, quiet `freshness`, bounded typed
+ * actions), full-width sticky header tabs (`tabs` / `route-tabs`), per-tab bleed modes, and built-in async `read`
+ * handling. Place record metadata (`Status`, `Badge`, `CopyValue`, `Timestamp`) in a `Details` block inside the body.
  */
-function RecordPageView<Data = never, TabId extends string = string, Label extends string = string>(
-  props: RecordPageViewProps<Data, TabId, Label>,
-): ReactNode {
+function RecordPageView<
+  Data = never,
+  TabId extends string = string,
+  Label extends string = string,
+  Title extends ReactNode = ReactNode,
+>(props: RecordPageViewProps<Data, TabId, Label, Title>): ReactNode {
   const { backLabel, backHref, onBack, scrollRestorationId } = props;
   const tabsId = useId();
 
@@ -584,7 +588,7 @@ function RecordPageView<Data = never, TabId extends string = string, Label exten
 
   const [localTabId, setLocalTabId] = useState<TabId | undefined>(initialTabId);
 
-  function resolveLoadedRecord(): RecordPageViewLoaded<TabId, Label> | undefined {
+  function resolveLoadedRecord(): RecordPageViewLoaded<TabId, Label, Title> | undefined {
     if (props.read === undefined) {
       return props;
     }
@@ -632,8 +636,6 @@ function RecordPageView<Data = never, TabId extends string = string, Label exten
   const headerActions = renderPageActions({
     action: loaded.action,
     actions: loaded.actions,
-    status: loaded.status,
-    meta: loaded.meta,
     freshness: loaded.freshness,
   });
 

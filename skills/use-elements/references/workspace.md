@@ -3,12 +3,14 @@
 ## AppShell
 
 Mount one `AppShell` around the router outlet. `AppShell` locks the viewport at `100dvh` with an independent scrolling
-`<main>` column so the rail and sidebar stay pinned without custom CSS. Put top-level areas in `rail`, swap `sidebar` to
-show only the active area's pages, and put Settings and account controls in `railFooter.navigation` and
-`railFooter.menu`. On a phone, `AppShell` owns the left-edge navigation drawer and its navigation callback. Put the
-workspace selector in `sidebarControls` so the shell aligns it with navigation rows and hides it in icon-only
-navigation. For a custom internal route adapter, use `isCurrentPageClick` from `/navigation` before intercepting an
-anchor activation; leave modified clicks, downloads and other browsing contexts to the browser.
+`<main>` column so the sidebar stays pinned without custom CSS. For single-area apps, omit `rail` to retain the full
+`240px` sidebar width, mount `SidebarSwitcher` in `sidebarHeader` (48px single-row workspace/scope picker with popup
+details and optional `footerActions`), and pass `sidebarFooter={{ menu }}` for a rail-free account menu pinned at the
+bottom. Reserve `rail` (`NavigationRail`) and `railFooter` for genuine multi-area apps where each rail icon switches a
+distinct sidebar area—never add a single-icon `NavigationRail` just to host an account button. `NavigationSection` labels
+stay single-line with ellipsis truncation. On a phone, `AppShell` owns the left-edge navigation drawer and its navigation
+callback. For a custom internal route adapter, use `isCurrentPageClick` from `/navigation` before intercepting an anchor
+activation; leave modified clicks, downloads and other browsing contexts to the browser.
 
 Place workspace-wide bottom controls in `AppShell.bottomBar`. The row takes its content's actual height, including the
 bottom safe area. Nested pages fill the remaining space, and bottom toasts clear the row even when its height changes.
@@ -20,15 +22,16 @@ For DevTools, call `useDevToolsBar` once in the signed-in shell with an app-spec
 
 Every route inside `AppShell` uses one of five closed archetypes (never nest page archetypes inside each other):
 
-- **`CollectionPage` (`/collections`)** — A pure full-width primary list. Its title header owns search, filter controls,
-  optional `back` navigation, `status`, `freshness`, bounded typed `action` / `actions` (1–3 `PageAction` items), and
-  `selectionActions` when rows are selected. Pass `read` directly as `ReadState<ReadonlyArray<Row>>` (or
-  `CollectionRead<Row>`), supply a `local` or `controlled` query, and link every row to a full-page `RecordPage.View`
-  via `rowAction={{ href }}`. Use `CollectionSection` (with `layout="fill"` inside tabbed shells) when a searchable list
-  sits inside a record or a `WorkspacePage` tab.
-- **`RecordPage.View` (`/layout`)** — Sole primary full-page record detail archetype with a unified top breadcrumb
-  toolbar (`backLabel / title`, compact `meta` for `Status` / `Badge` / `CopyValue` / `Timestamp`, `status`,
-  `freshness`, bounded typed `action` / `actions`), shareable URL, and intrinsic bleed (`inset` | `full` | `reading`).
+- **`CollectionPage` (`/collections`)** — A pure full-width primary list. Its single-row `48px` title header owns search,
+  filter controls, optional `back` navigation, quiet non-live `freshness`, bounded typed `action` / `actions` (1–3
+  `PageAction` items), and `selectionActions` when rows are selected. Pass `read` directly as
+  `ReadState<ReadonlyArray<Row>>` (or `CollectionRead<Row>`), supply a `local` or `controlled` query, and link every row
+  to a full-page `RecordPage.View` via `rowAction={{ href }}`. Use `CollectionSection` (omitting `title` inside named
+  tabs, with `layout="fill"` inside tabbed shells) when a searchable list sits inside a record or a `WorkspacePage` tab.
+- **`RecordPage.View` (`/layout`)** — Sole primary full-page record detail archetype with a locked single-row `48px`
+  breadcrumb toolbar (`backLabel / title`, quiet non-live `freshness`, bounded typed `action` / `actions`—zero `<Badge>`,
+  `<Status>`, or `meta` pills in the navbar), shareable URL, and intrinsic bleed (`inset` | `full` | `reading`). Place
+  record metadata (`Status`, `Badge`, `CopyValue`, `Timestamp`) in a `Details` block inside the body or first tab.
   Supports direct async `read: ReadState<Data>` + `placeholder` + `render`, optional `aside` properties column
   (`{ label?, content }`), and `body`:
   - `{ kind: 'single', content, bleed?: 'inset' | 'full' | 'reading' }` — single primary body (optionally with
@@ -43,8 +46,8 @@ Every route inside `AppShell` uses one of five closed archetypes (never nest pag
     action controls into the tab-bar actions slot and suppresses a redundant sub-header (override with `showHeader`).
   - Legacy compound parts (`Layout`, `Body`, `Content`, `Header`, `Aside`) live only in `@mechane-ai/elements/unsafe` as
     `UnsafeRecordPage`.
-- **`WorkspacePage` (`/layout`)** — Primary shell for overviews, analytics, and multi-view destinations. Supports
-  `breadcrumbs`, `scopeControl`, `status`, `freshness`, and bounded typed `action` / `actions` (1–3 `PageAction` items:
+- **`WorkspacePage` (`/layout`)** — Primary shell for overviews, analytics, and multi-view destinations. Supports `/`
+  `breadcrumbs`, quiet non-live `freshness`, and bounded typed `action` / `actions` (1–3 `PageAction` items:
   `create | navigate | export | copy | menu | action | destructive`, where `destructive` opens a built-in
   `ConfirmDialog`). Use `WorkspacePagePlaceholder` for zero-CLS cold shells before routes resolve. Its `body` union caps
   each active view to **1–2 blocks**:
@@ -55,14 +58,14 @@ Every route inside `AppShell` uses one of five closed archetypes (never nest pag
   - `{ kind: 'tabs', label, tabs, selectedId?, defaultSelectedId?, onSelectTab? }` — `>= 2` unified full-width sticky
     top tabs (pass `href` on every tab for route-backed `PageNavigation` tabs, or omit for local tabs), where each tab
     holds one `single` or `summary-and-surface` view and a hosted `CollectionSection` automatically hoists its controls
-    into the tab bar.
+    into the tab bar in both `single` and `summary-and-surface` tabs.
   - `{ kind: 'route-tabs', label, tabs, selectedId, onNavigate?, outlet, bleed? }` — `>= 2` unified full-width sticky
     top route tabs wrapping a router `<Outlet />`.
 - **`WorkbenchPage` / `Workbench` (`/layout`)** — Dedicated full-height split-pane surface strictly for
   simultaneous-context tasks, such as inspecting a span while scrubbing a trace timeline. Use `WorkbenchPage` for
-  standard page toolbar chrome (`title`, optional `back`, `status`, `freshness`, typed `action` / `actions`). Place
-  scrollable content in `WorkbenchScroll` (`bleed="full" | "inset"`) and fixed bottom controls in `WorkbenchFooter`.
-  Right-edge slide-out drawers and list pop-out panels over collections are forbidden.
+  standard single-row page toolbar chrome (`title`, optional `back`, quiet non-live `freshness`, typed `action` /
+  `actions`). Place scrollable content in `WorkbenchScroll` (`bleed="full" | "inset"`) and fixed bottom controls in
+  `WorkbenchFooter`. Right-edge slide-out drawers and list pop-out panels over collections are forbidden.
 - **`FocusPage` (`/layout`)** — Centered single-column task page (`maxWidth: 360px`) for sign-in, onboarding, or
   standalone confirmations outside `AppShell`.
 
@@ -91,8 +94,8 @@ Every route inside `AppShell` uses one of five closed archetypes (never nest pag
 
 Use `SegmentedControl` from `/forms` only to switch between a small fixed set of views (2–4 options, never dynamic
 `.map` lists); one item is always checked. Never render unbounded entity lists (worlds, apps, tenants) as
-`SegmentedControl` pills in a page header — use `Combobox`, `SelectControl`, `CollectionPage` filters, `WorkspacePage`
-`scopeControl`, or `AppShell.sidebarControls` instead. Use `ToggleGroup` for independent pressed choices. Both size to
+`SegmentedControl` pills in a page header — use `SidebarSwitcher` in `AppShell.sidebarHeader`, `Combobox`,
+`SelectControl`, or `CollectionPage` filters instead. Use `ToggleGroup` for independent pressed choices. Both size to
 their content; compare their outer heights beside elements fields and selects with fine and coarse pointers, and check
 wrapping at phone width.
 

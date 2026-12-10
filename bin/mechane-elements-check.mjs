@@ -13,6 +13,44 @@ const UNSAFE_REASON_CHARS_MIN = 10;
 const REFRESH_WORDS_MAX = 3;
 const REFRESH_MODIFIER_WORDS_MIN = 2;
 const DECIMAL_RADIX = 10;
+const MAX_TABLE_COLUMNS = 7;
+const MAX_METRIC_GRID_ITEMS = 5;
+const MAX_TAB_LABEL_CHARS = 36;
+const MAX_NAV_LABEL_CHARS = 28;
+const MAX_COLUMN_LABEL_CHARS = 28;
+const MAX_METRIC_DETAIL_CHARS = 48;
+const MAX_EMPTY_STATE_BODY_CHARS = 160;
+const MIN_COLUMN_ARRAY_MATCHES = 2;
+
+const VISIBLE_LOADING_COPY_RE = /^(?:loading|checking|fetching)(?:$|[\s.…])/i;
+const NARRATING_UI_COPY_RE =
+  /\b(?:(?:click|select|tap|hover(?:\s+over)?)\s+(?:any|a)\s+(?:row|cell|bar|point|item|card|column|tab|node|entry)|auto-(?:revalidating|updating|refreshing|polling|syncing)|updates?\s+automatically\s+every|use\s+the\s+(?:filters?|search|controls?|buttons?|dropdown|tabs?)\s+(?:above|below|to))\b/i;
+const VISIBLE_LOADING_PROPS = new Set([
+  'title',
+  'heading',
+  'description',
+  'detail',
+  'caption',
+  'empty',
+  'filteredEmpty',
+  'subtitle',
+  'eyebrow',
+]);
+const NARRATING_COPY_PROPS = new Set(['caption', 'detail', 'description']);
+const HEADER_BADGE_COMPONENTS = new Set(['Badge', 'Status']);
+const PAGE_HEADER_HOST_COMPONENTS = new Set([
+  'WorkspacePage',
+  'CollectionPage',
+  'RecordPage.View',
+  'WorkbenchPage',
+  'PageToolbar',
+  'PageLayout',
+  'UnsafePageLayout',
+]);
+const PAGE_HEADER_SLOTS = new Set(['status', 'meta', 'title', 'action', 'actions', 'leading', 'scopeControl']);
+const TABLE_HOST_COMPONENTS = new Set(['DataTable', 'CollectionPage', 'CollectionSection', 'UnsafeDataTable']);
+const NAV_TEXT_COMPONENTS = new Set(['NavigationLink', 'NavigationItem']);
+const COLUMN_OBJECT_IDENTIFYING_KEYS = new Set(['cell', 'role', 'value']);
 
 const FORBIDDEN_REFRESH_WORDS = new Set(['refresh', 'reload', 'refetch']);
 const REFRESH_MODIFIER_WORDS = new Set(['force', 'manual', 'hard', 'full']);
@@ -168,6 +206,7 @@ const USAGE = [
  * @typedef {{
  *   readonly ancestors: ReadonlyArray<string>;
  *   readonly inActionProp: boolean;
+ *   readonly inHeaderSlot: boolean;
  *   readonly blockScope: BlockScope;
  * }} WalkContext
  */
@@ -906,6 +945,10 @@ function checkFile(filePath, cwd) {
   /** @type {Set<number>} */
   const checkedSecondaryOffsets = new Set();
   /** @type {Set<number>} */
+  const checkedColumnArrayOffsets = new Set();
+  /** @type {Set<number>} */
+  const checkedColumnLabelOffsets = new Set();
+  /** @type {Set<number>} */
   const reportedBlockLines = new Set();
 
   for (const parseError of parsed.errors) {
@@ -1083,6 +1126,220 @@ function checkFile(filePath, cwd) {
   }
 
   /**
+   * Unwraps a TypeScript assertion expression (`as const`, `satisfies ...`, parenthesized expression) to its inner AST
+   * node.
+   *
+   * @param {unknown} rawExpr Expression AST node.
+   * @returns {AstNode | null} Inner expression AST node or null.
+   */
+  function unwrapExpression(rawExpr) {
+    let current = toNode(rawExpr);
+
+    while (
+      current !== null &&
+      (current.type === 'TSAsExpression' ||
+        current.type === 'TSSatisfiesExpression' ||
+        current.type === 'TSTypeAssertion' ||
+        current.type === 'ParenthesizedExpression')
+    ) {
+      current = toNode(current.expression);
+    }
+
+    return current;
+  }
+
+  /**
+   * Extracts the column spec `ObjectExpression` from a `tableColumns.*(...)` call or plain column object literal.
+   *
+   * @param {unknown} rawElement Array element AST node.
+   * @returns {AstNode | null} Column spec object expression or null when not a column definition.
+   */
+  function extractColumnSpecObject(rawElement) {
+    const node = unwrapExpression(rawElement);
+
+    if (node === null) {
+      return null;
+    }
+
+    if (node.type === 'CallExpression') {
+      const { objectName } = readCalleeName(node.callee);
+
+      if (objectName.length > 0 && resolveTag(objectName).canonical === 'tableColumns') {
+        return unwrapExpression(toNodeArray(node.arguments).at(0));
+      }
+
+      return null;
+    }
+
+    if (
+      node.type === 'ObjectExpression' &&
+      objectPropertyNode(node, 'id') !== null &&
+      objectPropertyNode(node, 'label') !== null &&
+      objectHasAnyKey(node, COLUMN_OBJECT_IDENTIFYING_KEYS)
+    ) {
+      return node;
+    }
+
+    return null;
+  }
+
+  /**
+   * Checks a static column label for conciseness (`<= MAX_COLUMN_LABEL_CHARS`).
+   *
+   * @param {AstNode} specObj Column spec `ObjectExpression`.
+   * @param {number} fallbackOffset Fallback source offset for diagnostics.
+   */
+  function checkColumnLabelLength(specObj, fallbackOffset) {
+    const labelProp = objectPropertyNode(specObj, 'label');
+
+    if (labelProp === null) {
+      return;
+    }
+
+    const labelOffset = typeof labelProp.start === 'number' ? labelProp.start : fallbackOffset;
+
+    if (checkedColumnLabelOffsets.has(labelOffset)) {
+      return;
+    }
+
+    checkedColumnLabelOffsets.add(labelOffset);
+    const label = staticStringOf(labelProp.value);
+
+    if (label !== null && label.trim().length > MAX_COLUMN_LABEL_CHARS) {
+      errors.push({
+        file: rel,
+        line: lineOf(source, labelOffset),
+        rule: 'mechane/concise-ui-labels',
+        message: `Column label "${label.trim()}" is ${label.trim().length} chars (max ${MAX_COLUMN_LABEL_CHARS}). Keep table headers short so they never wrap or truncate.`,
+      });
+    }
+  }
+
+  /**
+   * Checks a static array of column definitions against `MAX_TABLE_COLUMNS` (excluding `isSecondary: true` columns).
+   *
+   * @param {unknown} rawArrayExpr Candidate `ArrayExpression` (optionally wrapped in `as const` / `satisfies`).
+   * @param {boolean} isExplicitColumnsProp True when passed directly via a `columns={...}` prop.
+   */
+  function checkColumnArray(rawArrayExpr, isExplicitColumnsProp) {
+    const arrayNode = unwrapExpression(rawArrayExpr);
+
+    if (arrayNode === null || arrayNode.type !== 'ArrayExpression') {
+      return;
+    }
+
+    const arrayStart = typeof arrayNode.start === 'number' ? arrayNode.start : 0;
+
+    if (checkedColumnArrayOffsets.has(arrayStart)) {
+      return;
+    }
+
+    const elements = toNodeArray(arrayNode.elements);
+    const columnSpecs = elements.map((element) => extractColumnSpecObject(element)).filter((spec) => spec !== null);
+
+    if (!isExplicitColumnsProp && columnSpecs.length < MIN_COLUMN_ARRAY_MATCHES) {
+      return;
+    }
+
+    checkedColumnArrayOffsets.add(arrayStart);
+
+    let primaryCount = 0;
+
+    for (const spec of columnSpecs) {
+      checkColumnLabelLength(spec, arrayStart);
+      const secondaryProp = objectPropertyNode(spec, 'isSecondary');
+      const secondaryVal = unwrapExpression(secondaryProp?.value);
+      const isSecondary = secondaryVal?.type === 'Literal' && secondaryVal.value === true;
+
+      if (!isSecondary) {
+        primaryCount += 1;
+      }
+    }
+
+    if (primaryCount > MAX_TABLE_COLUMNS) {
+      errors.push({
+        file: rel,
+        line: lineOf(source, arrayStart),
+        rule: 'mechane/max-table-columns',
+        message: `Table defines ${primaryCount} non-secondary columns (max ${MAX_TABLE_COLUMNS}). Move secondary attributes to a detail view or mark overflow columns isSecondary: true.`,
+      });
+    }
+  }
+
+  /**
+   * Checks tab descriptor arrays (`tabs: [...]` or `items: [...]`) for bloated labels (`> MAX_TAB_LABEL_CHARS`).
+   *
+   * @param {unknown} rawArrayExpr Candidate `ArrayExpression` containing tab objects.
+   */
+  function checkTabLabels(rawArrayExpr) {
+    const arrayNode = unwrapExpression(rawArrayExpr);
+
+    if (arrayNode === null || arrayNode.type !== 'ArrayExpression') {
+      return;
+    }
+
+    for (const element of toNodeArray(arrayNode.elements)) {
+      const obj = unwrapExpression(element);
+
+      if (obj === null || obj.type !== 'ObjectExpression') {
+        continue;
+      }
+
+      const labelProp = objectPropertyNode(obj, 'label');
+      const label = labelProp === null ? null : staticStringOf(labelProp.value);
+
+      if (label !== null && label.trim().length > MAX_TAB_LABEL_CHARS) {
+        const offset = typeof labelProp?.start === 'number' ? labelProp.start : 0;
+
+        errors.push({
+          file: rel,
+          line: lineOf(source, offset),
+          rule: 'mechane/concise-ui-labels',
+          message: `Tab label "${label.trim()}" is ${label.trim().length} chars (max ${MAX_TAB_LABEL_CHARS}). Keep tab labels concise.`,
+        });
+      }
+    }
+  }
+
+  /**
+   * Emits `mechane/no-visible-loading-copy` if a static visible string starts with Loading / Checking / Fetching.
+   *
+   * @param {string} text Static visible text.
+   * @param {number} offset Source offset for diagnostics.
+   */
+  function checkVisibleLoadingCopy(text, offset) {
+    const trimmed = text.trim();
+
+    if (trimmed.length > 0 && VISIBLE_LOADING_COPY_RE.test(trimmed)) {
+      errors.push({
+        file: rel,
+        line: lineOf(source, offset),
+        rule: 'mechane/no-visible-loading-copy',
+        message: `Visible loading copy "${trimmed}" is forbidden. Use geometry-matching skeletons/placeholders via ReadView instead of printing "Loading…"/"Checking…"/"Fetching…" text.`,
+      });
+    }
+  }
+
+  /**
+   * Emits `mechane/no-narrating-ui-copy` if static copy contains instructional filler like "Click any row…".
+   *
+   * @param {string} text Static copy string.
+   * @param {number} offset Source offset for diagnostics.
+   */
+  function checkNarratingCopy(text, offset) {
+    const trimmed = text.trim();
+
+    if (trimmed.length > 0 && NARRATING_UI_COPY_RE.test(trimmed)) {
+      errors.push({
+        file: rel,
+        line: lineOf(source, offset),
+        rule: 'mechane/no-narrating-ui-copy',
+        message: `Remove instructional UI filler "${trimmed.slice(0, 64)}". Let clear affordances and Freshness speak without narrating clicks or auto-updates.`,
+      });
+    }
+  }
+
+  /**
    * Checks a `secondary` prop/property AST value for direct prose field accesses.
    *
    * @param {unknown} rawValue Expression AST node for `secondary`.
@@ -1204,10 +1461,14 @@ function checkFile(filePath, cwd) {
 
       const fnScope = createBlockScope();
 
-      walk(namedFn.fnNode.body, { ancestors: [], inActionProp: false, blockScope: fnScope });
+      walk(namedFn.fnNode.body, { ancestors: [], inActionProp: false, inHeaderSlot: false, blockScope: fnScope });
       flushBlockScope(fnScope);
 
       return;
+    }
+
+    if (record.type === 'ArrayExpression') {
+      checkColumnArray(record, false);
     }
 
     if (record.type === 'ReturnStatement' && context.ancestors.length === 0) {
@@ -1225,6 +1486,8 @@ function checkFile(filePath, cwd) {
       const valueNode = toNode(record.value);
 
       if (keyName === 'tabs' && valueNode?.type === 'ArrayExpression') {
+        checkTabLabels(valueNode);
+
         for (const tabElement of toNodeArray(valueNode.elements)) {
           const tabScope = createBlockScope();
 
@@ -1233,6 +1496,27 @@ function checkFile(filePath, cwd) {
         }
 
         return;
+      }
+
+      if (keyName === 'items' && valueNode?.type === 'ArrayExpression') {
+        const items = toNodeArray(valueNode.elements);
+        const looksLikeTabs =
+          items.length > 0 &&
+          items.every((item) => {
+            const obj = unwrapExpression(item);
+
+            return (
+              obj !== null &&
+              obj.type === 'ObjectExpression' &&
+              objectPropertyNode(obj, 'id') !== null &&
+              objectPropertyNode(obj, 'label') !== null &&
+              (objectPropertyNode(obj, 'content') !== null || objectPropertyNode(obj, 'href') !== null)
+            );
+          });
+
+        if (looksLikeTabs) {
+          checkTabLabels(valueNode);
+        }
       }
     }
 
@@ -1250,6 +1534,14 @@ function checkFile(filePath, cwd) {
           const secStart = typeof secondaryProp.start === 'number' ? secondaryProp.start : startOffset;
 
           checkSecondaryProse(secondaryProp.value, secStart);
+        }
+
+        if (
+          objectPropertyNode(record, 'id') !== null &&
+          objectPropertyNode(record, 'label') !== null &&
+          objectHasAnyKey(record, COLUMN_OBJECT_IDENTIFYING_KEYS)
+        ) {
+          checkColumnLabelLength(record, startOffset);
         }
       }
     }
@@ -1282,6 +1574,12 @@ function checkFile(filePath, cwd) {
 
           checkSecondaryProse(secondaryProp.value, secStart);
         }
+
+        const specObj = unwrapExpression(firstArg);
+
+        if (specObj !== null && specObj.type === 'ObjectExpression') {
+          checkColumnLabelLength(specObj, startOffset);
+        }
       }
     }
 
@@ -1289,8 +1587,11 @@ function checkFile(filePath, cwd) {
       const nameRecord = toNode(record.name);
       const attrName = typeof nameRecord?.name === 'string' ? nameRecord.name : '';
       const nextInActionProp = context.inActionProp || ACTION_PROP_NAMES.has(attrName);
+      const hostTag = context.ancestors.at(-1) ?? '';
+      const nextInHeaderSlot =
+        context.inHeaderSlot || (PAGE_HEADER_HOST_COMPONENTS.has(hostTag) && PAGE_HEADER_SLOTS.has(attrName));
 
-      walk(record.value, { ...context, inActionProp: nextInActionProp });
+      walk(record.value, { ...context, inActionProp: nextInActionProp, inHeaderSlot: nextInHeaderSlot });
 
       return;
     }
@@ -1457,6 +1758,187 @@ function checkFile(filePath, cwd) {
         }
       }
 
+      if (context.inHeaderSlot && HEADER_BADGE_COMPONENTS.has(canonical)) {
+        errors.push({
+          file: rel,
+          line: lineOf(source, startOffset),
+          rule: 'mechane/no-header-badge-soup',
+          message: `Do not render <${canonical}> inside the top page navbar/toolbar. Keep the 48px navbar free of status/badge pills; move metadata into Details inside the page body.`,
+        });
+      }
+
+      if (TABLE_HOST_COMPONENTS.has(canonical)) {
+        const columnsAttr = getJsxAttr(opening, 'columns');
+        const columnsVal = toNode(columnsAttr?.value);
+
+        if (columnsVal?.type === 'JSXExpressionContainer') {
+          checkColumnArray(columnsVal.expression, true);
+        }
+      }
+
+      if (canonical === 'MetricGrid') {
+        const metricCount = countMatchingJsx(children, (tag) => resolveTag(tag).canonical === 'Metric');
+
+        if (metricCount > MAX_METRIC_GRID_ITEMS) {
+          errors.push({
+            file: rel,
+            line: lineOf(source, startOffset),
+            rule: 'mechane/max-metric-grid-items',
+            message: `MetricGrid renders ${metricCount} <Metric> items (max ${MAX_METRIC_GRID_ITEMS}). Keep top summary strips to 3–5 scannable metrics.`,
+          });
+        }
+      }
+
+      if (canonical === 'Metric') {
+        const detailAttr = getJsxAttr(opening, 'detail');
+        const detailVal = detailAttr === undefined ? null : staticStringOf(detailAttr.value);
+
+        if (detailVal !== null && detailVal.trim().length > MAX_METRIC_DETAIL_CHARS) {
+          const detailStart = typeof detailAttr?.start === 'number' ? detailAttr.start : startOffset;
+
+          errors.push({
+            file: rel,
+            line: lineOf(source, detailStart),
+            rule: 'mechane/concise-ui-labels',
+            message: `Metric detail "${detailVal.trim().slice(0, 48)}" is ${detailVal.trim().length} chars (max ${MAX_METRIC_DETAIL_CHARS}). Keep metric details concise.`,
+          });
+        }
+      }
+
+      if (canonical === 'EmptyState') {
+        const bodyText = jsxStaticText(children);
+
+        if (bodyText.length > 0) {
+          checkNarratingCopy(bodyText, startOffset);
+
+          if (bodyText.length > MAX_EMPTY_STATE_BODY_CHARS) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/concise-ui-labels',
+              message: `EmptyState body is ${bodyText.length} chars (max ${MAX_EMPTY_STATE_BODY_CHARS}). Keep empty-state descriptions concise.`,
+            });
+          }
+        }
+      }
+
+      if (NAV_TEXT_COMPONENTS.has(canonical)) {
+        const navText = jsxStaticText(children);
+
+        if (navText.length > MAX_NAV_LABEL_CHARS) {
+          errors.push({
+            file: rel,
+            line: lineOf(source, startOffset),
+            rule: 'mechane/concise-ui-labels',
+            message: `Navigation label "${navText}" is ${navText.length} chars (max ${MAX_NAV_LABEL_CHARS}). Keep sidebar labels short so they fit on one line.`,
+          });
+        }
+      }
+
+      if (canonical === 'NavigationSection') {
+        const labelAttr = getJsxAttr(opening, 'label');
+        const sectionLabel = labelAttr === undefined ? null : staticStringOf(labelAttr.value);
+
+        if (sectionLabel !== null && sectionLabel.trim().length > MAX_NAV_LABEL_CHARS) {
+          const labelStart = typeof labelAttr?.start === 'number' ? labelAttr.start : startOffset;
+
+          errors.push({
+            file: rel,
+            line: lineOf(source, labelStart),
+            rule: 'mechane/concise-ui-labels',
+            message: `NavigationSection label "${sectionLabel.trim()}" is ${sectionLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Keep section headings short.`,
+          });
+        }
+      }
+
+      if (canonical === 'NavigationRail') {
+        const linksAttr = getJsxAttr(opening, 'links');
+        const linksVal = toNode(linksAttr?.value);
+        const linksExpr = linksVal?.type === 'JSXExpressionContainer' ? unwrapExpression(linksVal.expression) : null;
+
+        if (linksExpr?.type === 'ArrayExpression') {
+          for (const element of toNodeArray(linksExpr.elements)) {
+            const obj = unwrapExpression(element);
+            const labelProp = obj === null ? null : objectPropertyNode(obj, 'label');
+            const navLabel = labelProp === null ? null : staticStringOf(labelProp.value);
+
+            if (navLabel !== null && navLabel.trim().length > MAX_NAV_LABEL_CHARS) {
+              const offset = typeof labelProp?.start === 'number' ? labelProp.start : startOffset;
+
+              errors.push({
+                file: rel,
+                line: lineOf(source, offset),
+                rule: 'mechane/concise-ui-labels',
+                message: `NavigationRail link label "${navLabel.trim()}" is ${navLabel.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Keep navigation labels short.`,
+              });
+            }
+          }
+        }
+      }
+
+      if (canonical === 'PageTabBar' || canonical === 'PageNavigation') {
+        const itemsAttr = getJsxAttr(opening, 'items');
+        const itemsVal = toNode(itemsAttr?.value);
+
+        if (itemsVal?.type === 'JSXExpressionContainer') {
+          checkTabLabels(itemsVal.expression);
+        }
+      }
+
+      if (isJsxFile) {
+        const isElementHidden =
+          getJsxAttr(opening, 'aria-hidden') !== undefined ||
+          getJsxAttr(opening, 'hidden') !== undefined ||
+          getJsxAttr(opening, 'data-mechane-sr-only') !== undefined;
+
+        for (const attr of toNodeArray(opening.attributes)) {
+          if (attr.type !== 'JSXAttribute') {
+            continue;
+          }
+
+          const attrNameRecord = toNode(attr.name);
+          const attrName = typeof attrNameRecord?.name === 'string' ? attrNameRecord.name : '';
+
+          if (attrName === 'aria-label') {
+            continue;
+          }
+
+          const attrStr = staticStringOf(attr.value);
+
+          if (attrStr === null) {
+            continue;
+          }
+
+          const attrStart = typeof attr.start === 'number' ? attr.start : startOffset;
+
+          if (!isElementHidden && VISIBLE_LOADING_PROPS.has(attrName)) {
+            checkVisibleLoadingCopy(attrStr, attrStart);
+          }
+
+          if (NARRATING_COPY_PROPS.has(attrName)) {
+            checkNarratingCopy(attrStr, attrStart);
+          }
+        }
+
+        if (!isElementHidden) {
+          for (const child of children) {
+            if (child.type === 'JSXText' && typeof child.value === 'string') {
+              const childOffset = typeof child.start === 'number' ? child.start : startOffset;
+
+              checkVisibleLoadingCopy(child.value, childOffset);
+            } else if (child.type === 'JSXExpressionContainer') {
+              const staticChild = staticStringOf(child.expression);
+
+              if (staticChild !== null) {
+                const childOffset = typeof child.start === 'number' ? child.start : startOffset;
+
+                checkVisibleLoadingCopy(staticChild, childOffset);
+              }
+            }
+          }
+        }
+      }
+
       if (isJsxFile) {
         const classAttr = getJsxAttr(opening, 'className');
         const classText = classAttr === undefined ? null : staticStringOf(classAttr.value);
@@ -1511,9 +1993,13 @@ function checkFile(filePath, cwd) {
         }
       }
 
-      const nextContext = { ...context, ancestors: [...context.ancestors, canonical] };
+      const nextContext = {
+        ...context,
+        ancestors: [...context.ancestors, canonical],
+        inHeaderSlot: context.inHeaderSlot || canonical === 'PageToolbar',
+      };
 
-      walk(opening, context);
+      walk(opening, { ...context, ancestors: [...context.ancestors, canonical] });
 
       for (const child of children) {
         walk(child, nextContext);
@@ -1531,7 +2017,7 @@ function checkFile(filePath, cwd) {
 
   const rootScope = createBlockScope();
 
-  walk(parsed.program, { ancestors: [], inActionProp: false, blockScope: rootScope });
+  walk(parsed.program, { ancestors: [], inActionProp: false, inHeaderSlot: false, blockScope: rootScope });
   flushBlockScope(rootScope);
 
   return { errors, unsafeRefs };

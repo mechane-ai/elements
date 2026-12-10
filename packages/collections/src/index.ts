@@ -1,3 +1,4 @@
+export type { NonLoadingLabel } from '../../foundations/src/labels.ts';
 export type {
   CollectionBack,
   CollectionPageProps,

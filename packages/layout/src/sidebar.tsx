@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { Button as SdkButton } from '@ui-sdk/react/button';
 import type { ButtonState } from '@ui-sdk/react/button';
-import { PanelLeft, X } from 'lucide-react';
+import { ChevronsUpDown, PanelLeft, X } from 'lucide-react';
 import { createContext, useContext, useId } from 'react';
 import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { IconButton, RouteLink } from '../../core/src/index.ts';
@@ -12,7 +12,9 @@ import { mergeStyles } from '../../foundations/src/style-composition.ts';
 import { colors, controls, pageGeometry, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { isCurrentPageClick } from '../../navigation/src/index.ts';
 import { Drawer } from '../../overlays/src/drawer.tsx';
+import { Menu, Tooltip } from '../../overlays/src/index.ts';
 import { frame, frameConditions } from './frame.stylex.ts';
+import type { PageActionMenuItem } from './page-action-types.ts';
 
 type SidebarState = {
   readonly isFocusMode: boolean;
@@ -73,7 +75,9 @@ const styles = stylex.create({
     fontSize: typography.captionSize,
     lineHeight: typography.captionLineHeight,
     fontWeight: typography.mediumWeight,
-    overflowWrap: 'anywhere',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
   collapsedNavigation: { paddingInline: { default: frame.navigationPadding, [frameConditions.sidebarCoarse]: 0 } },
   selected: { backgroundColor: colors.canvas },
@@ -143,6 +147,52 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  switcherTrigger: {
+    'boxSizing': 'border-box',
+    'display': 'flex',
+    'alignItems': 'center',
+    'gap': spacing.sm,
+    'width': '100%',
+    'minWidth': 0,
+    'height': { default: controls.height, [conditions.coarsePointer]: controls.coarseTarget },
+    'paddingBlock': 0,
+    'paddingInline': spacing.xs,
+    'borderWidth': 0,
+    'borderRadius': radii.sm,
+    'backgroundColor': 'transparent',
+    'color': colors.ink,
+    'fontFamily': typography.fontFamily,
+    'textAlign': 'left',
+    'cursor': 'pointer',
+    ':hover:not(:active)': { backgroundColor: { [conditions.hoverPointer]: colors.canvas } },
+    ':active': { backgroundColor: colors.line },
+    ':focus-visible': {
+      outlineWidth: controls.focusWidth,
+      outlineStyle: 'solid',
+      outlineColor: colors.focus,
+      outlineOffset: -2,
+    },
+  },
+  switcherChevron: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    marginInlineStart: 'auto',
+    flexShrink: 0,
+    color: colors.muted,
+  },
+  switcherPopup: { minWidth: 224 },
+  switcherOption: { display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, flex: 1 },
+  switcherOptionText: { display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 },
+  switcherOptionLabel: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  switcherOptionDetail: {
+    color: colors.muted,
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  accountPopup: { width: 224 },
   grow: { display: 'flex', alignItems: 'center', gap: spacing.sm, flex: 1 },
   collapsedLabel: { display: { default: 'none', [frameConditions.sidebarMobile]: 'inline-flex' } },
   footer: {
@@ -293,7 +343,7 @@ export function NavigationSection({
 
   return (
     <section aria-labelledby={labelId} {...stylex.props(styles.section)}>
-      <div id={labelId} {...stylex.props(styles.sectionTitle, isCollapsed && styles.collapsedLabel)}>
+      <div id={labelId} title={label} {...stylex.props(styles.sectionTitle, isCollapsed && styles.collapsedLabel)}>
         {label}
       </div>
       {children}
@@ -432,6 +482,200 @@ export function SidebarBrand({ title, subtitle, icon }: SidebarBrandProps): Reac
         {subtitle !== undefined && <span {...stylex.props(styles.brandSubtitle)}>{subtitle}</span>}
       </div>
     </div>
+  );
+}
+
+export type SidebarSwitcherOption<Value extends string = string> = {
+  readonly value: Value;
+  readonly label: string;
+  /** Shown inside the switcher popup menu only — never crammed into the 48px sidebar header. */
+  readonly detail?: string | undefined;
+  readonly icon?: ReactNode;
+};
+
+export type SidebarSwitcherProps<Value extends string = string> = {
+  /** Accessible menu label (e.g. "Switch workspace" or "Switch division"). */
+  readonly label: string;
+  /** Active scope or product name displayed in the 48px sidebar header. */
+  readonly title: string;
+  /** Optional tiny static product label above the active scope name (e.g. "Arena"). */
+  readonly eyebrow?: string | undefined;
+  readonly icon?: ReactNode;
+  readonly value: Value;
+  readonly options: ReadonlyArray<SidebarSwitcherOption<Value>>;
+  readonly onSelect: (value: Value) => void;
+  readonly footerActions?: ReadonlyArray<PageActionMenuItem> | undefined;
+};
+
+/**
+ * Single-row workspace/scope switcher for the 48px `AppShell.sidebarHeader`, replacing a static `SidebarBrand` plus a
+ * stacked select control. Falls back to non-interactive brand styling when only one option exists and no footer actions
+ * are supplied.
+ */
+export function SidebarSwitcher<Value extends string = string>({
+  label,
+  title,
+  eyebrow,
+  icon,
+  value,
+  options,
+  onSelect,
+  footerActions,
+}: SidebarSwitcherProps<Value>): ReactNode {
+  const sidebar = useContext(SidebarContext);
+  const isCollapsed = sidebar !== null && !sidebar.isExpanded;
+  const hasFooterActions = footerActions !== undefined && footerActions.length > 0;
+  const isInteractive = options.length > 1 || hasFooterActions;
+
+  const brandContent = (
+    <>
+      {icon !== undefined && icon !== null && (
+        <span aria-hidden {...stylex.props(styles.icon)}>
+          {icon}
+        </span>
+      )}
+      <div {...stylex.props(styles.brandText, isCollapsed && styles.collapsedLabel)}>
+        {eyebrow !== undefined && <span {...stylex.props(styles.brandSubtitle)}>{eyebrow}</span>}
+        <span {...stylex.props(styles.brandTitle)}>{title}</span>
+      </div>
+    </>
+  );
+
+  if (!isInteractive) {
+    return (
+      <div data-mechane-sidebar-switcher="static" {...stylex.props(styles.brand)}>
+        {brandContent}
+      </div>
+    );
+  }
+
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        render={
+          <button
+            type="button"
+            data-mechane-sidebar-switcher=""
+            aria-label={label}
+            title={title}
+            {...stylex.props(styles.switcherTrigger, isCollapsed && styles.collapsedButton)}
+          />
+        }
+      >
+        {brandContent}
+        <span aria-hidden {...stylex.props(styles.switcherChevron, isCollapsed && styles.collapsedLabel)}>
+          <ChevronsUpDown size={14} />
+        </span>
+      </Menu.Trigger>
+      <Menu.Popup side="bottom" align="start" sideOffset={4} aria-label={label} {...stylex.props(styles.switcherPopup)}>
+        {options.length > 0 && (
+          <Menu.RadioGroup
+            value={value}
+            onValueChange={(nextValue) => {
+              onSelect(nextValue);
+              sidebar?.onNavigate();
+            }}
+          >
+            {options.map((option) => (
+              <Menu.RadioItem key={option.value} value={option.value}>
+                <span {...stylex.props(styles.switcherOption)}>
+                  {option.icon !== undefined && option.icon !== null && (
+                    <span aria-hidden {...stylex.props(styles.icon)}>
+                      {option.icon}
+                    </span>
+                  )}
+                  <span {...stylex.props(styles.switcherOptionText)}>
+                    <span {...stylex.props(styles.switcherOptionLabel)}>{option.label}</span>
+                    {option.detail !== undefined && (
+                      <span {...stylex.props(styles.switcherOptionDetail)}>{option.detail}</span>
+                    )}
+                  </span>
+                </span>
+              </Menu.RadioItem>
+            ))}
+          </Menu.RadioGroup>
+        )}
+        {hasFooterActions && options.length > 0 && <Menu.Separator />}
+        {hasFooterActions &&
+          footerActions.map((item) => (
+            <Menu.Item
+              key={item.id}
+              {...(item.isDisabled !== undefined && { disabled: item.isDisabled })}
+              onSelect={() => {
+                item.onSelect();
+                sidebar?.onNavigate();
+              }}
+            >
+              {item.label}
+            </Menu.Item>
+          ))}
+      </Menu.Popup>
+    </Menu.Root>
+  );
+}
+
+/** Account or settings menu button placed at the bottom of a rail-free sidebar. */
+export function SidebarAccountMenu({
+  label,
+  icon,
+  children,
+}: {
+  readonly label: string;
+  readonly icon: ReactNode;
+  readonly children: ReactNode;
+}): ReactNode {
+  const sidebar = useContext(SidebarContext);
+  const isCollapsed = sidebar !== null && !sidebar.isExpanded;
+
+  const trigger = (
+    <Menu.Trigger
+      render={
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          {...stylex.props(
+            styles.navigationLink,
+            styles.navigationButton,
+            styles.navigationControl,
+            isCollapsed && styles.collapsedButton,
+          )}
+        />
+      }
+    >
+      <span aria-hidden {...stylex.props(styles.icon)}>
+        {icon}
+      </span>
+      <span {...stylex.props(styles.label, isCollapsed && styles.collapsedLabel)}>{label}</span>
+      <span aria-hidden {...stylex.props(styles.switcherChevron, isCollapsed && styles.collapsedLabel)}>
+        <ChevronsUpDown size={14} />
+      </span>
+    </Menu.Trigger>
+  );
+
+  return (
+    <SidebarFooter layout="navigation">
+      <Menu.Root modal={false}>
+        {isCollapsed ? (
+          <Tooltip.Root>
+            <Tooltip.Trigger render={trigger} />
+            <Tooltip.Popup side="right">{label}</Tooltip.Popup>
+          </Tooltip.Root>
+        ) : (
+          trigger
+        )}
+        <Menu.Popup
+          side={isCollapsed ? 'right' : 'top'}
+          align={isCollapsed ? 'end' : 'start'}
+          sideOffset={4}
+          collisionPadding={8}
+          aria-label={label}
+          {...stylex.props(styles.accountPopup)}
+        >
+          {children}
+        </Menu.Popup>
+      </Menu.Root>
+    </SidebarFooter>
   );
 }
 

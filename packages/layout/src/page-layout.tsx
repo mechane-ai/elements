@@ -40,6 +40,7 @@ const styles = stylex.create({
     minWidth: 0,
     minHeight: 0,
     display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
     gridTemplateRows: 'auto minmax(0, 1fr)',
   },
   header: { minWidth: 0 },
