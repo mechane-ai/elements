@@ -1,21 +1,38 @@
 import * as stylex from '@stylexjs/stylex';
-import { ArrowLeft } from 'lucide-react';
-import { isValidElement, useEffect, useId, useRef } from 'react';
+import { ArrowLeft, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../../core/src/index.ts';
-import { StyledRouteLink } from '../../core/src/route-link.tsx';
-import type { FreshnessState } from '../../feedback/src/index.ts';
-import { conditions } from '../../foundations/src/constants.stylex.ts';
-import type { NonLoadingNode } from '../../foundations/src/labels.ts';
+import type { FreshnessState } from '../../feedback/src/freshness.tsx';
+import type { PageRead } from '../../feedback/src/read-view.tsx';
+import type { SyncVoid } from '../../foundations/src/action.ts';
+import type {
+  AlertSpec,
+  BoundedPageActions,
+  PageBody,
+  RemovedPageSlots,
+  SingleBody,
+  StatusSpec,
+  TabbedBody,
+  Value,
+} from '../../foundations/src/page-types.ts';
+import { createSurface, resolveSurfaceRecord } from '../../foundations/src/surface-descriptor.ts';
+import type { Surface, SurfaceBleed, SurfaceHostContext } from '../../foundations/src/surface-descriptor.ts';
 import { colors, controls, pageGeometry, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
-import { isCurrentPageClick } from '../../navigation/src/index.ts';
+import { Tabs } from '../../navigation/src/tabs.tsx';
 import { frameConditions } from './frame.stylex.ts';
-import { PageTitle } from './page-context.tsx';
-import { PageLayout } from './page-layout.tsx';
+import { PageHost, wrapSurfaceBleed } from './page-host.tsx';
+import type { PageBack } from './page-host.tsx';
 import { Resizable } from './resizable.tsx';
-import { renderPageActions, wrapSurface } from './workspace-page.tsx';
-import type { ExclusivePageActions, SurfaceBleed } from './workspace-page.tsx';
+import type { PageReadInput } from './workspace-page.tsx';
+
+/** Internal context signaling that a surface (such as `Conversation`) is hosted inside a compact 360px workbench rail. */
+export const InspectorRailContext = createContext<boolean>(false);
+
+export function useIsInspectorRail(): boolean {
+  return useContext(InspectorRailContext);
+}
 
 const styles = stylex.create({
   root: {
@@ -35,17 +52,20 @@ const styles = stylex.create({
     fontWeight: typography.regularWeight,
     WebkitFontSmoothing: 'antialiased',
   },
-  banner: { flexShrink: 0, minWidth: 0 },
-  header: {
-    minWidth: 0,
+  body: { display: 'flex', flex: 1, minWidth: 0, minHeight: 0, overflow: 'clip', position: 'relative' },
+  toolbarRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.xs,
     flexShrink: 0,
-    paddingBlock: spacing.lg,
-    paddingInline: spacing.xl,
+    paddingBlock: spacing.xs,
+    paddingInline: pageGeometry.inset,
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',
     borderBottomColor: colors.line,
+    backgroundColor: colors.surface,
   },
-  body: { display: 'flex', flex: 1, minWidth: 0, minHeight: 0, overflow: 'clip' },
   scroll: {
     'overflowY': 'auto',
     'overscrollBehaviorY': 'contain',
@@ -83,8 +103,9 @@ const styles = stylex.create({
     backgroundColor: colors.surface,
   },
   inspectorHeader: {
-    display: { default: 'none', [frameConditions.workbenchCompact]: 'flex' },
+    display: 'flex',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.xs,
     flexShrink: 0,
     minHeight: pageGeometry.toolbarHeight,
@@ -94,268 +115,350 @@ const styles = stylex.create({
     borderBottomColor: colors.line,
     backgroundColor: colors.surface,
   },
-  inspectorBackContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
-  inspectorBody: { flex: 1, minHeight: 0, minWidth: 0, overflow: 'auto' },
-  mainPaneContent: { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 },
-  breadcrumb: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, minWidth: 0, maxWidth: '100%' },
-  breadcrumbSeparator: { color: colors.faint, flexShrink: 0, userSelect: 'none' },
-  breadcrumbCurrent: {
-    margin: 0,
-    fontSize: 'inherit',
+  inspectorTitle: {
+    fontSize: typography.bodySize,
     fontWeight: typography.mediumWeight,
     color: colors.ink,
     minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    outlineStyle: 'none',
   },
-  back: {
-    'display': 'inline-flex',
-    'alignItems': 'center',
-    'gap': spacing.sm,
-    'minHeight': controls.coarseTarget,
-    'minWidth': 0,
-    'maxWidth': '100%',
-    'flexShrink': 0,
-    'color': colors.muted,
-    'textDecorationLine': 'none',
-    ':hover': {
-      color: { [conditions.hoverPointer]: colors.ink },
-      textDecorationLine: { [conditions.hoverPointer]: 'underline' },
-    },
-    ':focus-visible': {
-      outlineWidth: controls.focusWidth,
-      outlineStyle: 'solid',
-      outlineColor: colors.focus,
-      outlineOffset: -2,
-    },
-  },
-  backIcon: { flexShrink: 0 },
-  backLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  inspectorBackContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
+  inspectorBody: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, overflow: 'auto' },
+  inspectorTabs: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 },
+  inspectorTabList: { flexShrink: 0 },
+  inspectorTabPanel: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, overflow: 'auto' },
+  mainPaneContent: { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 },
+  toggleContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
 });
 
-export type WorkbenchBack = {
+export type WorkbenchBack = PageBack;
+
+/** Controlled or uncontrolled disclosure state for the workbench inspector rail (defaults to closed). */
+export type DisclosureState =
+  | { readonly open: boolean; readonly onOpenChange: (open: boolean) => SyncVoid; readonly defaultOpen?: never }
+  | {
+      readonly open?: never;
+      readonly onOpenChange?: ((open: boolean) => SyncVoid) | undefined;
+      readonly defaultOpen?: boolean | undefined;
+    };
+
+export type InspectorSurfaceKind = 'detail' | 'conversation' | 'collection' | 'reading';
+
+export type InspectorBody<Data = void> =
+  | SingleBody<Data, InspectorSurfaceKind>
+  | TabbedBody<Data, InspectorSurfaceKind>;
+
+export type WorkbenchPrimaryKind = 'viewport' | 'chart' | 'collection' | 'reading';
+
+export type WorkbenchInspectorSpec<Data = void> = DisclosureState & {
   readonly label: string;
-  readonly href: string;
-  readonly onBack?: (() => void) | undefined;
-};
-
-export type WorkbenchInspector = {
-  readonly label?: string | undefined;
-  readonly selectedId?: string | undefined;
-  readonly onClose?: (() => void) | undefined;
   readonly backLabel?: string | undefined;
-  readonly content: ReactNode;
+  readonly body: InspectorBody<Data>;
 };
 
-export type WorkbenchProps = {
-  readonly header?: ReactNode;
-  readonly children: ReactNode;
-  readonly inspector?: WorkbenchInspector | ReactNode;
+export type WorkbenchSurfaceSpec<Data = void> = {
+  readonly surface: Surface<WorkbenchPrimaryKind, Data>;
+  readonly inspector?: WorkbenchInspectorSpec<Data> | undefined;
 };
 
-function isWorkbenchInspectorConfig(value: WorkbenchInspector | ReactNode): value is WorkbenchInspector {
-  return typeof value === 'object' && value !== null && !isValidElement(value) && 'content' in value;
-}
+type InternalWorkbenchHostProps<Data> = {
+  readonly spec: WorkbenchSurfaceSpec<Data>;
+  readonly data: Data | undefined;
+  readonly isPlaceholder: boolean;
+  readonly host: SurfaceHostContext;
+};
 
-function normalizeWorkbenchInspector(inspector: WorkbenchInspector | ReactNode): WorkbenchInspector | undefined {
-  if (inspector === undefined || inspector === null || typeof inspector === 'boolean') {
-    return undefined;
+function InspectorBodyView<Data>({
+  body,
+  data,
+  isPlaceholder,
+  baseId,
+}: {
+  readonly body: InspectorBody<Data>;
+  readonly data: Data | undefined;
+  readonly isPlaceholder: boolean;
+  readonly baseId: string;
+}): ReactNode {
+  const initialTabId = body.kind === 'tabs' ? (body.defaultSelectedId ?? body.tabs[0].id) : undefined;
+  const [uncontrolledTabId, setUncontrolledTabId] = useState<string | undefined>(initialTabId);
+
+  if (body.kind === 'single') {
+    const record = resolveSurfaceRecord(body.surface);
+    const inspectorHost: SurfaceHostContext = {
+      surfaceId: `${baseId}-inspector`,
+      owner: 'inspector',
+      isTabSoleSurface: false,
+      isInspectorRail: true,
+    };
+
+    return (
+      <div
+        data-mechane-surface-owner="inspector"
+        data-mechane-surface-kind={record.kind}
+        {...stylex.props(styles.mainPaneContent)}
+      >
+        {isPlaceholder ? record.renderPlaceholder(inspectorHost) : record.render(data as Data, inspectorHost)}
+      </div>
+    );
   }
 
-  if (isWorkbenchInspectorConfig(inspector)) {
-    return inspector;
-  }
-
-  return { label: 'Inspector', content: inspector };
-}
-
-export function Workbench({ header, children, inspector }: WorkbenchProps): ReactNode {
-  const id = useId();
-  const normalizedInspector = normalizeWorkbenchInspector(inspector);
-  const hasInspector = normalizedInspector !== undefined;
-  const inspectorLabel = normalizedInspector?.label ?? 'Inspector';
-  const inspectorBackLabel = normalizedInspector?.backLabel ?? 'Back';
-  const mainPaneRef = useRef<HTMLDivElement>(null);
-  const inspectorAsideRef = useRef<HTMLElement>(null);
-  const lastMainFocusRef = useRef<HTMLElement | null>(null);
-  const invokerRef = useRef<HTMLElement | null>(null);
-  const prevHasInspectorRef = useRef(false);
-
-  useEffect(() => {
-    const wasOpen = prevHasInspectorRef.current;
-    prevHasInspectorRef.current = hasInspector;
-
-    if (!wasOpen && hasInspector) {
-      const active = document.activeElement;
-
-      if (active instanceof HTMLElement && mainPaneRef.current?.contains(active)) {
-        invokerRef.current = active;
-      } else if (lastMainFocusRef.current !== null && lastMainFocusRef.current.isConnected) {
-        invokerRef.current = lastMainFocusRef.current;
-      } else if (
-        active instanceof HTMLElement &&
-        active !== document.body &&
-        !inspectorAsideRef.current?.contains(active)
-      ) {
-        invokerRef.current = active;
-      }
-    } else if (wasOpen && !hasInspector) {
-      const invoker = invokerRef.current;
-      invokerRef.current = null;
-
-      if (invoker !== null && invoker.isConnected) {
-        invoker.focus();
-      }
-    }
-  }, [hasInspector]);
+  const requestedTabId = body.selectedId ?? uncontrolledTabId ?? body.tabs[0].id;
+  const activeTab = body.tabs.find((tab) => tab.id === requestedTabId) ?? body.tabs[0];
 
   return (
-    <div {...stylex.props(styles.root)}>
-      {header !== undefined && header !== null && <div {...stylex.props(styles.header)}>{header}</div>}
+    <Tabs.Root<string>
+      value={activeTab.id}
+      onValueChange={(nextValue) => {
+        if (nextValue === null) {
+          return;
+        }
+
+        if (body.selectedId === undefined) {
+          setUncontrolledTabId(nextValue);
+        }
+
+        body.onSelect?.(nextValue);
+      }}
+      {...stylex.props(styles.inspectorTabs)}
+    >
+      <Tabs.List aria-label={body.label} {...stylex.props(styles.inspectorTabList)}>
+        {body.tabs.map((tab) => (
+          <Tabs.Tab key={tab.id} value={tab.id}>
+            {tab.label}
+          </Tabs.Tab>
+        ))}
+      </Tabs.List>
+      {body.tabs.map((tab) => {
+        const isSelected = tab.id === activeTab.id;
+        const record = resolveSurfaceRecord(tab.body.surface);
+        const inspectorHost: SurfaceHostContext = {
+          surfaceId: `${baseId}-inspector-${tab.id}`,
+          owner: 'inspector',
+          isTabSoleSurface: true,
+          isInspectorRail: true,
+        };
+
+        return (
+          <Tabs.Panel key={tab.id} value={tab.id} {...stylex.props(styles.inspectorTabPanel)}>
+            {isSelected ? (
+              <div
+                data-mechane-surface-owner="inspector"
+                data-mechane-surface-kind={record.kind}
+                {...stylex.props(styles.mainPaneContent)}
+              >
+                {isPlaceholder ? record.renderPlaceholder(inspectorHost) : record.render(data as Data, inspectorHost)}
+              </div>
+            ) : null}
+          </Tabs.Panel>
+        );
+      })}
+    </Tabs.Root>
+  );
+}
+
+function WorkbenchSurfaceHost<Data>({ spec, data, isPlaceholder, host }: InternalWorkbenchHostProps<Data>): ReactNode {
+  const id = useId();
+  const inspectorSpec = spec.inspector;
+  const isControlled = inspectorSpec !== undefined && inspectorSpec.open !== undefined;
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(inspectorSpec?.defaultOpen === true);
+  const isInspectorOpen =
+    inspectorSpec !== undefined && (isControlled ? inspectorSpec.open === true : uncontrolledOpen);
+
+  const mainPaneRef = useRef<HTMLDivElement>(null);
+  const toggleButtonRef = useRef<HTMLButtonElement>(null);
+  const inspectorAsideRef = useRef<HTMLElement>(null);
+  const invokerRef = useRef<HTMLElement | null>(null);
+  const prevOpenRef = useRef(isInspectorOpen);
+
+  function setInspectorOpen(next: boolean): void {
+    if (!isControlled) {
+      setUncontrolledOpen(next);
+    }
+
+    inspectorSpec?.onOpenChange?.(next);
+  }
+
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = isInspectorOpen;
+
+    if (!wasOpen && isInspectorOpen) {
+      const active = document.activeElement;
+
+      if (active instanceof HTMLElement && !inspectorAsideRef.current?.contains(active)) {
+        invokerRef.current = active;
+      }
+    } else if (wasOpen && !isInspectorOpen) {
+      const target = invokerRef.current?.isConnected === true ? invokerRef.current : toggleButtonRef.current;
+      invokerRef.current = null;
+      target?.focus();
+    }
+  }, [isInspectorOpen]);
+
+  const primaryRecord = resolveSurfaceRecord(spec.surface);
+  const primaryHost: SurfaceHostContext = {
+    surfaceId: `${host.surfaceId}-primary`,
+    owner: 'workbench',
+    isTabSoleSurface: false,
+  };
+
+  const primaryNode = (
+    <div
+      data-mechane-surface-owner="workbench"
+      data-mechane-surface-kind={primaryRecord.kind}
+      {...stylex.props(styles.mainPaneContent)}
+    >
+      {isPlaceholder ? primaryRecord.renderPlaceholder(primaryHost) : primaryRecord.render(data as Data, primaryHost)}
+    </div>
+  );
+
+  return (
+    <div data-mechane-workbench="" {...stylex.props(styles.root)}>
+      {inspectorSpec !== undefined ? (
+        <div {...stylex.props(styles.toolbarRow)}>
+          <Button
+            ref={toggleButtonRef}
+            type="button"
+            variant="outline"
+            density="compact"
+            aria-expanded={isInspectorOpen}
+            data-mechane-inspector-toggle=""
+            onClick={() => setInspectorOpen(!isInspectorOpen)}
+          >
+            <span {...stylex.props(styles.toggleContent)}>
+              {isInspectorOpen ? <PanelRightClose size={14} aria-hidden /> : <PanelRightOpen size={14} aria-hidden />}
+              <span>{inspectorSpec.label}</span>
+            </span>
+          </Button>
+        </div>
+      ) : null}
       <div {...stylex.props(styles.body)}>
-        <Resizable.Root disabled={!hasInspector} {...stylex.props(styles.split)}>
+        <Resizable.Root disabled={!isInspectorOpen} {...stylex.props(styles.split)}>
           <Resizable.Pane
             id={`${id}-main`}
-            initialSizePercent={64}
-            minimumSizePercent={30}
-            {...stylex.props(styles.pane, hasInspector ? styles.desktopOnly : styles.fullPane)}
+            initialSizePercent={72}
+            minimumSizePercent={35}
+            {...stylex.props(styles.pane, isInspectorOpen ? styles.desktopOnly : styles.fullPane)}
           >
-            <div
-              ref={mainPaneRef}
-              onFocusCapture={(event) => {
-                if (event.target instanceof HTMLElement) {
-                  lastMainFocusRef.current = event.target;
-                }
-              }}
-              {...stylex.props(styles.mainPaneContent)}
-            >
-              {children}
+            <div ref={mainPaneRef} {...stylex.props(styles.mainPaneContent)}>
+              {primaryNode}
             </div>
           </Resizable.Pane>
-          {normalizedInspector !== undefined && (
+          {inspectorSpec !== undefined && isInspectorOpen ? (
             <>
-              <Resizable.Handle aria-label={`Resize ${inspectorLabel}`} {...stylex.props(styles.desktopOnly)} />
+              <Resizable.Handle aria-label={`Resize ${inspectorSpec.label}`} {...stylex.props(styles.desktopOnly)} />
               <Resizable.Pane
                 id={`${id}-inspector`}
-                initialSizePercent={36}
+                initialSizePercent={28}
                 minimumSizePercent={20}
-                maximumSizePercent={70}
+                maximumSizePercent={60}
                 {...stylex.props(styles.pane, styles.compactInspector)}
               >
                 <aside
                   ref={inspectorAsideRef}
-                  aria-label={inspectorLabel}
-                  {...(normalizedInspector.selectedId !== undefined && {
-                    'data-mechane-inspector-selected': normalizedInspector.selectedId,
-                  })}
+                  aria-label={inspectorSpec.label}
+                  data-mechane-inspector="open"
                   {...stylex.props(styles.inspector)}
                 >
-                  {normalizedInspector.onClose !== undefined && (
-                    <div data-mechane-inspector-header="" {...stylex.props(styles.inspectorHeader)}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        density="compact"
-                        data-mechane-inspector-back=""
-                        onClick={() => normalizedInspector.onClose?.()}
-                      >
-                        <span {...stylex.props(styles.inspectorBackContent)}>
-                          <ArrowLeft size={14} aria-hidden />
-                          <span>{inspectorBackLabel}</span>
-                        </span>
-                      </Button>
+                  <div data-mechane-inspector-header="" {...stylex.props(styles.inspectorHeader)}>
+                    <span {...stylex.props(styles.inspectorTitle)}>{inspectorSpec.label}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      density="compact"
+                      data-mechane-inspector-close=""
+                      onClick={() => setInspectorOpen(false)}
+                    >
+                      <span {...stylex.props(styles.inspectorBackContent)}>
+                        <ArrowLeft size={14} aria-hidden />
+                        <span>{inspectorSpec.backLabel ?? 'Close'}</span>
+                      </span>
+                    </Button>
+                  </div>
+                  <InspectorRailContext value={true}>
+                    <div {...stylex.props(styles.inspectorBody)}>
+                      <InspectorBodyView
+                        body={inspectorSpec.body}
+                        data={data}
+                        isPlaceholder={isPlaceholder}
+                        baseId={id}
+                      />
                     </div>
-                  )}
-                  <div {...stylex.props(styles.inspectorBody)}>{normalizedInspector.content}</div>
+                  </InspectorRailContext>
                 </aside>
               </Resizable.Pane>
             </>
-          )}
+          ) : null}
         </Resizable.Root>
       </div>
     </div>
   );
 }
 
-export type WorkbenchPageProps<Label extends string = string, Title extends ReactNode = ReactNode> = WorkbenchProps & {
-  readonly title: Title & NonLoadingNode<Title>;
-  readonly back?: WorkbenchBack | undefined;
-  readonly banner?: ReactNode;
-  readonly freshness?: FreshnessState | undefined;
-  readonly scrollRestorationId?: string | undefined;
-} & ExclusivePageActions<Label>;
+/**
+ * Creates a full-height `Surface<'workbench', Data>` pairing one primary viewport/chart/collection surface with an
+ * optional resizable inspector rail that starts **closed by default**.
+ */
+export function workbenchSurface<Data = unknown>(spec: WorkbenchSurfaceSpec<Data>): Surface<'workbench', Data> {
+  return createSurface({
+    kind: 'workbench',
+    bleed: 'full',
+    render: (data, host) => <WorkbenchSurfaceHost spec={spec} data={data} isPlaceholder={false} host={host} />,
+    renderPlaceholder: (host) => <WorkbenchSurfaceHost spec={spec} data={undefined} isPlaceholder={true} host={host} />,
+  });
+}
+
+/** Allowed body surfaces inside `WorkbenchPage` (workbench primary view, plus optional collection/detail tabs). */
+export type WorkbenchPageSurfaceKind = 'workbench' | 'collection' | 'detail';
+
+export type WorkbenchPageProps<
+  Data = void,
+  TabId extends string = string,
+  Label extends string = string,
+> = RemovedPageSlots &
+  PageReadInput<Data> & {
+    readonly title: Value<NoInfer<Data>, string>;
+    readonly back?: WorkbenchBack | undefined;
+    readonly actions?: Value<NoInfer<Data>, BoundedPageActions<Label>> | undefined;
+    readonly status?: Value<NoInfer<Data>, StatusSpec | null> | undefined;
+    readonly alert?: Value<NoInfer<Data>, AlertSpec<Label> | null> | undefined;
+    readonly body: PageBody<NoInfer<Data>, WorkbenchPageSurfaceKind, TabId>;
+    readonly freshness?: FreshnessState | undefined;
+    readonly errorTitle?: string | undefined;
+    readonly retryLabel?: string | undefined;
+    readonly scrollRestorationId?: string | undefined;
+    readonly facts?: never;
+    readonly properties?: never;
+  };
 
 /**
- * Full-height page shell wrapping `Workbench` with standard top toolbar chrome (`title`, optional `back / title`
- * breadcrumb, optional `banner`, quiet `freshness`, and bounded typed `actions`).
+ * Full-height viewer/inspector page archetype (match replays, trace viewers, interactive canvases).
+ * Uses the unified 5-page slot grammar and defaults its inspector rail to closed.
  */
-export function WorkbenchPage<Label extends string = string, Title extends ReactNode = ReactNode>({
-  title,
-  back,
-  banner,
-  freshness,
-  action,
-  actions,
-  scrollRestorationId,
-  header,
-  inspector,
-  children,
-}: WorkbenchPageProps<Label, Title>): ReactNode {
-  const headerActions = renderPageActions({ action, actions, freshness });
-  const hasTitle = title !== undefined && title !== null;
-
-  const toolbarTitle =
-    back === undefined ? (
-      title
-    ) : (
-      <span {...stylex.props(styles.breadcrumb)}>
-        <StyledRouteLink
-          href={back.href}
-          {...stylex.props(styles.back)}
-          onClick={(event) => {
-            if (back.onBack === undefined || event.defaultPrevented || !isCurrentPageClick(event)) {
-              return;
-            }
-
-            event.preventDefault();
-            back.onBack();
-          }}
-        >
-          <ArrowLeft size={14} aria-hidden {...stylex.props(styles.backIcon)} />
-          <span {...stylex.props(styles.backLabel)}>{back.label}</span>
-        </StyledRouteLink>
-        {hasTitle && (
-          <>
-            <span aria-hidden {...stylex.props(styles.breadcrumbSeparator)}>
-              /
-            </span>
-            <PageTitle tabIndex={-1} aria-current="page" {...stylex.props(styles.breadcrumbCurrent)}>
-              {title}
-            </PageTitle>
-          </>
-        )}
-      </span>
-    );
-
+export function WorkbenchPage<Data = void, TabId extends string = string, Label extends string = string>(
+  props: WorkbenchPageProps<Data, TabId, Label>,
+): ReactNode {
   return (
-    <PageLayout
-      title={toolbarTitle}
-      showBreadcrumb={back !== undefined}
-      actions={headerActions}
-      {...(scrollRestorationId !== undefined && { scrollRestorationId })}
-    >
-      <div data-mechane-page="workbench" {...stylex.props(styles.root)}>
-        {banner !== undefined && banner !== null && <div {...stylex.props(styles.banner)}>{banner}</div>}
-        <Workbench header={header} inspector={inspector}>
-          {children}
-        </Workbench>
-      </div>
-    </PageLayout>
+    <PageHost
+      archetype="workbench"
+      title={props.title}
+      read={props.read as PageRead<Data> | undefined}
+      back={props.back}
+      actions={props.actions as Value<Data, BoundedPageActions> | undefined}
+      status={props.status}
+      alert={props.alert as Value<Data, AlertSpec | null> | undefined}
+      body={props.body}
+      freshness={props.freshness}
+      errorTitle={props.errorTitle}
+      retryLabel={props.retryLabel}
+      scrollRestorationId={props.scrollRestorationId}
+    />
   );
 }
 
+/** Internal/low-level scroll region helper for library compositions. */
 export function WorkbenchScroll({
   label,
   bleed = 'full',
@@ -378,7 +481,7 @@ export function WorkbenchScroll({
       data-scroll-restoration-id={scrollRestorationId}
       {...stylex.props(styles.scroll)}
     >
-      {wrapSurface(children, bleed)}
+      {wrapSurfaceBleed(children, bleed)}
     </div>
   );
 }

@@ -12,15 +12,17 @@ export type { HeatmapPalette, HeatmapScale } from './heatmap-scale.ts';
 export { heatmapColor } from './heatmap-scale.ts';
 export { matrixLimits } from './matrix-figure.tsx';
 export type {
+  MatrixActionProps,
   MatrixAxisItem,
   MatrixCell,
+  MatrixCellContext,
   MatrixCellRange,
   MatrixCellRangeDetails,
   MatrixCellValuesProps,
   MatrixCoordinate,
 } from './matrix-types.ts';
 export { matrixCellId } from './matrix-types.ts';
-export type { MatrixData, MatrixProps } from './matrix.tsx';
+export type { MatrixActivationProps, MatrixData, MatrixProps } from './matrix.tsx';
 export { Matrix } from './matrix.tsx';
 export type {
   StatusMatrixCell,
@@ -37,5 +39,7 @@ export type {
   StatusMatrixSection,
 } from './status-matrix.tsx';
 export { StatusMatrix, resolveStatusMatrixNavigation } from './status-matrix.tsx';
+export type { MatrixSurfaceSpec } from '../figure/chart-surface.tsx';
+export { matrixSurface } from '../figure/chart-surface.tsx';
 export type { HeatmapToken, TokenHeatmapProps } from './token-heatmap.tsx';
 export { TokenHeatmap, tokenHeatmapLimits } from './token-heatmap.tsx';

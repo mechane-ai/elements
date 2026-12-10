@@ -1,11 +1,28 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, relative, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseSync } from 'oxc-parser';
 
-const EXTENSIONS = new Set(['.tsx', '.jsx', '.ts', '.mts']);
+const EXTENSIONS = new Set(['.tsx', '.jsx', '.ts', '.mts', '.js', '.mjs', '.cjs']);
+const STYLESHEET_EXTENSIONS = new Set(['.css', '.scss', '.sass', '.less', '.styl']);
+const HTML_EXTENSIONS = new Set(['.html', '.htm']);
 const JSX_EXTENSIONS = new Set(['.tsx', '.jsx']);
 const IGNORED_DIRS = new Set(['node_modules', 'dist', 'build', '.git', '.wrangler', 'storybook-static']);
+const APPROVED_STYLESHEET_IMPORT_RE = /^@(?:mechane-ai|softmax-universe)\/[a-z0-9-]+\/styles\.css$/i;
+const STYLESHEET_SPECIFIER_RE = /\.(?:css|scss|sass|less|styl)(?:\?.*)?$/i;
+const CONSUMER_STYLE_AUTHORING_PACKAGES = new Set([
+  '@stylexjs/stylex',
+  'styled-components',
+  '@emotion/react',
+  '@emotion/styled',
+  '@linaria/core',
+  '@vanilla-extract/css',
+  'tailwindcss',
+]);
+const COMPOUND_AMPERSAND_LABEL_RE = /\S+\s+&\s+\S+/;
+const CLOSED_PAGE_COMPONENTS = new Set(['WorkspacePage', 'RecordPage', 'CollectionPage', 'WorkbenchPage', 'FocusPage']);
+const REMOVED_PAGE_PROPS = new Set(['content', 'items', 'bleed', 'metrics', 'hero', 'placeholder', 'aside', 'banner']);
+const LEGACY_APP_SHELL_PROPS = new Set(['rail', 'sidebar', 'sidebarHeader', 'sidebarFooter', 'railFooter', 'footer']);
 const SECTIONS_MAX = 2;
 const SEGMENTED_ITEMS_MIN = 2;
 const SEGMENTED_ITEMS_MAX = 4;
@@ -339,20 +356,134 @@ function isInternalElementsPath(filePath) {
   );
 }
 
+function isPureElementsStylesheetEntry(source) {
+  const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  const statements = withoutComments
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+
+  if (statements.length === 0) {
+    return true;
+  }
+
+  return statements.every((stmt) => {
+    if (/^@layer\s+[a-z0-9_,\s-]+$/i.test(stmt)) {
+      return true;
+    }
+
+    const importMatch = /^@import\s+(?:url\(\s*)?['"]([^'"]+)['"]\s*\)?$/i.exec(stmt);
+
+    return importMatch !== null && APPROVED_STYLESHEET_IMPORT_RE.test(importMatch[1] ?? '');
+  });
+}
+
+function isApprovedLocalStylesheetImport(filePath, specifier) {
+  if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+    return false;
+  }
+
+  const cleanSpecifier = specifier.split('?')[0] ?? specifier;
+
+  if (extname(cleanSpecifier).toLowerCase() !== '.css') {
+    return false;
+  }
+
+  const resolvedPath = resolve(dirname(filePath), cleanSpecifier);
+
+  if (!existsSync(resolvedPath) || !statSync(resolvedPath).isFile()) {
+    return false;
+  }
+
+  return isPureElementsStylesheetEntry(readFileSync(resolvedPath, 'utf8'));
+}
+
+function checkStylesheetFile(filePath, cwd) {
+  const rel = relative(cwd, filePath);
+
+  if (isInternalElementsPath(filePath)) {
+    return { errors: [], unsafeRefs: [] };
+  }
+
+  const source = readFileSync(filePath, 'utf8');
+
+  if (extname(filePath).toLowerCase() === '.css' && isPureElementsStylesheetEntry(source)) {
+    return { errors: [], unsafeRefs: [] };
+  }
+
+  return {
+    errors: [
+      {
+        file: rel,
+        line: 1,
+        rule: 'mechane/no-consumer-stylesheet',
+        message:
+          'Application-authored stylesheets are forbidden in @mechane-ai/elements apps. Fix: Delete this stylesheet and compose @mechane-ai/elements surfaces directly (import "@mechane-ai/elements/styles.css" once in your entrypoint).',
+      },
+    ],
+    unsafeRefs: [],
+  };
+}
+
+function checkHtmlFile(filePath, cwd) {
+  const rel = relative(cwd, filePath);
+
+  if (isInternalElementsPath(filePath)) {
+    return { errors: [], unsafeRefs: [] };
+  }
+
+  const source = readFileSync(filePath, 'utf8');
+  /** @type {CheckError[]} */
+  const errors = [];
+
+  for (const match of source.matchAll(/<link\b[^>]*rel\s*=\s*['"]stylesheet['"][^>]*>/gi)) {
+    const tag = match[0];
+    const hrefMatch = /href\s*=\s*['"]([^'"]+)['"]/i.exec(tag);
+    const href = hrefMatch?.[1] ?? '';
+
+    if (href.startsWith('https://fonts.googleapis.com/') || APPROVED_STYLESHEET_IMPORT_RE.test(href)) {
+      continue;
+    }
+
+    errors.push({
+      file: rel,
+      line: lineOf(source, match.index ?? 0),
+      rule: 'mechane/no-consumer-stylesheet',
+      message: `Avoid external/local <link rel="stylesheet" href="${href}"> in consumer HTML. Fix: Import "@mechane-ai/elements/styles.css" in your JS entrypoint instead.`,
+    });
+  }
+
+  for (const match of source.matchAll(/<style\b[^>]*>/gi)) {
+    errors.push({
+      file: rel,
+      line: lineOf(source, match.index ?? 0),
+      rule: 'mechane/no-style-injection',
+      message:
+        'Avoid inline <style> blocks in consumer HTML. Fix: Remove <style> and let @mechane-ai/elements own application styling.',
+    });
+  }
+
+  return { errors, unsafeRefs: [] };
+}
+
 /**
- * Collects source files under a file or directory path.
+ * Collects source, stylesheet, and HTML files under a file or directory path.
  *
  * @param {string} targetPath File or directory path to traverse.
- * @returns {ReadonlyArray<string>} Absolute paths to source files under targetPath.
+ * @returns {ReadonlyArray<string>} Absolute paths to scannable files under targetPath.
  */
 function collectFiles(targetPath) {
   const full = resolve(targetPath);
   const stat = statSync(full);
 
   if (stat.isFile()) {
-    const isSource = EXTENSIONS.has(extname(full)) && !full.endsWith('.d.ts') && !full.endsWith('.stories.tsx');
+    const ext = extname(full).toLowerCase();
+    const isScannable =
+      (EXTENSIONS.has(ext) || STYLESHEET_EXTENSIONS.has(ext) || HTML_EXTENSIONS.has(ext)) &&
+      !full.endsWith('.d.ts') &&
+      !full.endsWith('.stories.tsx');
 
-    return isSource ? [full] : [];
+    return isScannable ? [full] : [];
   }
 
   return readdirSync(full, { withFileTypes: true }).flatMap((entry) => {
@@ -366,10 +497,13 @@ function collectFiles(targetPath) {
       return collectFiles(child);
     }
 
-    const isSource =
-      EXTENSIONS.has(extname(entry.name)) && !entry.name.endsWith('.d.ts') && !entry.name.endsWith('.stories.tsx');
+    const ext = extname(entry.name).toLowerCase();
+    const isScannable =
+      (EXTENSIONS.has(ext) || STYLESHEET_EXTENSIONS.has(ext) || HTML_EXTENSIONS.has(ext)) &&
+      !entry.name.endsWith('.d.ts') &&
+      !entry.name.endsWith('.stories.tsx');
 
-    return isSource ? [child] : [];
+    return isScannable ? [child] : [];
   });
 }
 
@@ -701,6 +835,20 @@ function propertyKeyName(prop) {
 }
 
 /**
+ * Extracts a property key name including computed static string literal keys (e.g. `['data-mechane-page']`).
+ *
+ * @param {AstNode} prop Property AST node.
+ * @returns {string} Static property key name or empty string.
+ */
+function staticPropertyKeyName(prop) {
+  if (prop.computed === true) {
+    return staticStringOf(prop.key) ?? '';
+  }
+
+  return propertyKeyName(prop);
+}
+
+/**
  * Finds a named Property AST node on an ObjectExpression.
  *
  * @param {unknown} rawExpr Expression AST node.
@@ -790,30 +938,6 @@ function getJsxAttr(opening, attrName) {
     const nameRecord = toNode(attr.name);
 
     return nameRecord !== null && nameRecord.name === attrName;
-  });
-}
-
-/**
- * Checks whether an ObjectExpression consists solely of CSS custom property (`--*`) entries.
- *
- * @param {AstNode} objExpr ObjectExpression AST node.
- * @returns {boolean} True when all properties are CSS custom property keys.
- */
-function isCssCustomPropsOnly(objExpr) {
-  const props = toNodeArray(objExpr.properties);
-
-  if (props.length === 0) {
-    return false;
-  }
-
-  return props.every((prop) => {
-    if (prop.type !== 'Property') {
-      return false;
-    }
-
-    const key = toNode(prop.key);
-
-    return key !== null && key.type === 'Literal' && typeof key.value === 'string' && key.value.startsWith('--');
   });
 }
 
@@ -1218,6 +1342,16 @@ function findEphemeralEffectFetch(fnNode, fnName) {
  *   unsafe imports found in the file.
  */
 function checkFile(filePath, cwd) {
+  const ext = extname(filePath).toLowerCase();
+
+  if (STYLESHEET_EXTENSIONS.has(ext)) {
+    return checkStylesheetFile(filePath, cwd);
+  }
+
+  if (HTML_EXTENSIONS.has(ext)) {
+    return checkHtmlFile(filePath, cwd);
+  }
+
   const source = readFileSync(filePath, 'utf8');
   const rel = relative(cwd, filePath);
   const parsed = parseSync(filePath, source);
@@ -1251,6 +1385,8 @@ function checkFile(filePath, cwd) {
   const checkedSecondaryOffsets = new Set();
   /** @type {Set<number>} */
   const checkedColumnArrayOffsets = new Set();
+  /** @type {Set<number>} */
+  const checkedRawColumnCellOffsets = new Set();
   /** @type {Set<number>} */
   const checkedColumnLabelOffsets = new Set();
   /** @type {Set<number>} */
@@ -1300,6 +1436,29 @@ function checkFile(filePath, cwd) {
         line: lineOf(source, stmt.start),
         rule: 'mechane/no-ui-sdk-alongside-elements',
         message: `Do not import "${specifier}" primitives in consumer code. Fix: Replace "${specifier}" with the matching @mechane-ai/elements component (e.g. Button, Dialog, Menu, Input).`,
+      });
+    }
+
+    if (
+      !isInternalFile &&
+      STYLESHEET_SPECIFIER_RE.test(specifier) &&
+      !APPROVED_STYLESHEET_IMPORT_RE.test(specifier) &&
+      !isApprovedLocalStylesheetImport(filePath, specifier)
+    ) {
+      errors.push({
+        file: rel,
+        line: lineOf(source, stmt.start),
+        rule: 'mechane/no-consumer-stylesheet',
+        message: `Do not import consumer stylesheet "${specifier}". Fix: Remove local CSS/CSS-Module imports and import "@mechane-ai/elements/styles.css" once in your entrypoint.`,
+      });
+    }
+
+    if (!isInternalFile && CONSUMER_STYLE_AUTHORING_PACKAGES.has(specifier)) {
+      errors.push({
+        file: rel,
+        line: lineOf(source, stmt.start),
+        rule: 'mechane/no-consumer-style-authoring',
+        message: `Do not author application styles with "${specifier}". Fix: Compose @mechane-ai/elements surfaces and primitives without custom styling libraries.`,
       });
     }
 
@@ -1762,15 +1921,107 @@ function checkFile(filePath, cwd) {
   }
 
   /**
+   * Returns true when an expression resolves (directly or through local const bindings) to a `tableColumns.*(...)` call.
+   *
+   * @param {unknown} rawExpr Candidate AST expression.
+   * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
+   * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally aliased elements symbols.
+   * @param {ReadonlyMap<string, AstNode>} [varInits] In-scope variable initializers.
+   * @param {Set<string>} [seenVars] Cycle guard for identifier resolution.
+   * @returns {boolean} Whether the expression evaluates to a `tableColumns.*(...)` call.
+   */
+  function resolvesToTableColumnCall(rawExpr, shadowedLocals, symbolAliases, varInits, seenVars) {
+    const node = unwrapExpression(rawExpr);
+
+    if (node === null) {
+      return false;
+    }
+
+    if (node.type === 'CallExpression') {
+      const resolvedCallee = resolveExprSymbol(node.callee, shadowedLocals, symbolAliases);
+
+      return resolvedCallee.fromElements && resolvedCallee.canonical.startsWith('tableColumns.');
+    }
+
+    if (node.type === 'Identifier' && typeof node.name === 'string' && varInits !== undefined) {
+      const visited = seenVars ?? new Set();
+
+      if (visited.has(node.name)) {
+        return false;
+      }
+
+      visited.add(node.name);
+      const target = varInits.get(node.name);
+
+      return (
+        target !== undefined && resolvesToTableColumnCall(target, shadowedLocals, symbolAliases, varInits, visited)
+      );
+    }
+
+    return false;
+  }
+
+  /**
+   * Returns true if an `ObjectExpression` spreads a `tableColumns.*(...)` call (e.g. `{ ...tableColumns.text(...), cell }`).
+   *
+   * @param {AstNode} objNode Candidate `ObjectExpression`.
+   * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
+   * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally aliased elements symbols.
+   * @param {ReadonlyMap<string, AstNode>} [varInits] In-scope variable initializers.
+   * @returns {boolean} Whether any spread property originates from `tableColumns.*`.
+   */
+  function objectSpreadsTableColumn(objNode, shadowedLocals, symbolAliases, varInits) {
+    return toNodeArray(objNode.properties).some(
+      (prop) =>
+        prop.type === 'SpreadElement' &&
+        resolvesToTableColumnCall(prop.argument, shadowedLocals, symbolAliases, varInits),
+    );
+  }
+
+  /**
+   * Reports a `mechane/closed-page-body` error if a raw or spread-forged column object defines a custom `cell` property.
+   *
+   * @param {AstNode} objNode Column `ObjectExpression`.
+   * @param {number} fallbackOffset Fallback source offset for diagnostics.
+   */
+  function checkRawColumnCell(objNode, fallbackOffset) {
+    if (isInternalFile || objNode.type !== 'ObjectExpression') {
+      return;
+    }
+
+    const cellProp = objectPropertyNode(objNode, 'cell');
+
+    if (cellProp === null) {
+      return;
+    }
+
+    const elOffset = typeof objNode.start === 'number' ? objNode.start : fallbackOffset;
+
+    if (checkedRawColumnCellOffsets.has(elOffset)) {
+      return;
+    }
+
+    checkedRawColumnCellOffsets.add(elOffset);
+    errors.push({
+      file: rel,
+      line: lineOf(source, elOffset),
+      rule: 'mechane/closed-page-body',
+      message:
+        'Avoid raw table column objects with bespoke `cell` renderers. Fix: Use branded `tableColumns.*` factories (primary, text, status, percent, bar, progress, metric, number, duration, currency, timestamp, link) or audited `tableColumns.unsafeCell`.',
+    });
+  }
+
+  /**
    * Extracts the column spec `ObjectExpression` from a `tableColumns.*(...)` call or plain column object literal.
    *
    * @param {unknown} rawElement Array element AST node.
    * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
    * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally aliased elements symbols.
    * @param {boolean} [allowPlainObject] Whether plain column-shaped object literals should match.
+   * @param {ReadonlyMap<string, AstNode>} [varInits] In-scope variable initializers.
    * @returns {AstNode | null} Column spec object expression or null when not a column definition.
    */
-  function extractColumnSpecObject(rawElement, shadowedLocals, symbolAliases, allowPlainObject = true) {
+  function extractColumnSpecObject(rawElement, shadowedLocals, symbolAliases, allowPlainObject = true, varInits) {
     const node = unwrapExpression(rawElement);
 
     if (node === null) {
@@ -1787,14 +2038,19 @@ function checkFile(filePath, cwd) {
       return null;
     }
 
-    if (
-      allowPlainObject &&
-      node.type === 'ObjectExpression' &&
-      objectPropertyNode(node, 'id') !== null &&
-      objectPropertyNode(node, 'label') !== null &&
-      objectHasAnyKey(node, COLUMN_OBJECT_IDENTIFYING_KEYS)
-    ) {
-      return node;
+    if (node.type === 'ObjectExpression') {
+      if (objectSpreadsTableColumn(node, shadowedLocals, symbolAliases, varInits)) {
+        return node;
+      }
+
+      if (
+        allowPlainObject &&
+        objectPropertyNode(node, 'id') !== null &&
+        objectPropertyNode(node, 'label') !== null &&
+        objectHasAnyKey(node, COLUMN_OBJECT_IDENTIFYING_KEYS)
+      ) {
+        return node;
+      }
     }
 
     return null;
@@ -1994,33 +2250,88 @@ function checkFile(filePath, cwd) {
   }
 
   /**
-   * Checks a static array of column definitions against `MAX_TABLE_COLUMNS` (excluding `isSecondary: true` columns).
+   * Checks a static array of column definitions against `MAX_TABLE_COLUMNS` (excluding `isSecondary: true` columns)
+   * and rejects raw or spread-forged column objects defining custom `cell` renderers.
    *
-   * @param {unknown} rawArrayExpr Candidate `ArrayExpression` (optionally wrapped in `as const` / `satisfies`).
-   * @param {boolean} isExplicitColumnsProp True when passed directly via a `columns={...}` prop on an elements host.
+   * @param {unknown} rawArrayExpr Candidate `ArrayExpression` (optionally wrapped in `as const` / `satisfies` or local identifier).
+   * @param {boolean} isExplicitColumnsProp True when passed via a `columns` prop/property on an elements host or surface.
    * @param {ReadonlySet<string>} [shadowedLocals] Shadowed local identifiers.
    * @param {ReadonlyMap<string, ResolvedSymbol>} [symbolAliases] Locally aliased elements symbols.
+   * @param {ReadonlyMap<string, AstNode>} [varInits] In-scope variable initializers.
+   * @param {Set<string>} [seenVars] Cycle guard for variable lookups.
    */
-  function checkColumnArray(rawArrayExpr, isExplicitColumnsProp, shadowedLocals, symbolAliases) {
+  function checkColumnArray(rawArrayExpr, isExplicitColumnsProp, shadowedLocals, symbolAliases, varInits, seenVars) {
     if (!hasElementsImport) {
       return;
     }
 
-    const arrayNode = unwrapExpression(rawArrayExpr);
+    const unwrapped = unwrapExpression(rawArrayExpr);
 
-    if (arrayNode === null || arrayNode.type !== 'ArrayExpression') {
+    if (unwrapped === null) {
+      return;
+    }
+
+    if (unwrapped.type === 'Identifier' && typeof unwrapped.name === 'string' && varInits !== undefined) {
+      const visited = seenVars ?? new Set();
+
+      if (visited.has(unwrapped.name)) {
+        return;
+      }
+
+      visited.add(unwrapped.name);
+      const target = varInits.get(unwrapped.name);
+
+      if (target !== undefined) {
+        checkColumnArray(target, isExplicitColumnsProp, shadowedLocals, symbolAliases, varInits, visited);
+      }
+
+      return;
+    }
+
+    const arrayNode = unwrapped;
+
+    if (arrayNode.type !== 'ArrayExpression') {
       return;
     }
 
     const arrayStart = typeof arrayNode.start === 'number' ? arrayNode.start : 0;
+    const elements = toNodeArray(arrayNode.elements);
+
+    if (!isInternalFile) {
+      for (const element of elements) {
+        if (element.type === 'SpreadElement') {
+          if (isExplicitColumnsProp) {
+            checkColumnArray(element.argument, true, shadowedLocals, symbolAliases, varInits, seenVars);
+          }
+
+          continue;
+        }
+
+        const unwrappedEl = unwrapExpression(element);
+        const resolvedEl =
+          unwrappedEl?.type === 'Identifier' && typeof unwrappedEl.name === 'string' && varInits !== undefined
+            ? unwrapExpression(varInits.get(unwrappedEl.name))
+            : unwrappedEl;
+
+        if (
+          resolvedEl?.type === 'ObjectExpression' &&
+          (isExplicitColumnsProp || objectSpreadsTableColumn(resolvedEl, shadowedLocals, symbolAliases, varInits))
+        ) {
+          const elOffset = typeof unwrappedEl?.start === 'number' ? unwrappedEl.start : arrayStart;
+
+          checkRawColumnCell(resolvedEl, elOffset);
+        }
+      }
+    }
 
     if (checkedColumnArrayOffsets.has(arrayStart)) {
       return;
     }
 
-    const elements = toNodeArray(arrayNode.elements);
     const columnSpecs = elements
-      .map((element) => extractColumnSpecObject(element, shadowedLocals, symbolAliases, isExplicitColumnsProp))
+      .map((element) =>
+        extractColumnSpecObject(element, shadowedLocals, symbolAliases, isExplicitColumnsProp, varInits),
+      )
       .filter((spec) => spec !== null);
 
     if (!isExplicitColumnsProp && columnSpecs.length < MIN_COLUMN_ARRAY_MATCHES) {
@@ -2048,8 +2359,239 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, arrayStart),
         rule: 'mechane/max-table-columns',
-        message: `Table defines ${primaryCount} non-secondary columns (max ${MAX_TABLE_COLUMNS}). Fix: Mark overflow columns isSecondary: true or move secondary attributes to RecordPage.View <Details>.`,
+        message: `Table defines ${primaryCount} non-secondary columns (max ${MAX_TABLE_COLUMNS}). Fix: Mark overflow columns isSecondary: true or move secondary attributes to RecordPage <Details>.`,
       });
+    }
+  }
+
+  /**
+   * Collects every `ObjectExpression` reachable from a JSX spread attribute or `createElement` props argument,
+   * unwrapping TS assertions/parens, conditional and logical branches, local `const` identifiers, and nested spreads.
+   *
+   * @param {unknown} rawExpr Candidate spread or props expression.
+   * @param {ReadonlyMap<string, AstNode>} [varInits] In-scope variable initializers.
+   * @param {Set<string>} [seenVars] Cycle guard for variable lookups.
+   * @param {boolean} [isResolvedRef] True when resolved from a local variable reference.
+   * @returns {ReadonlyArray<{ readonly obj: AstNode; readonly isResolvedRef: boolean }>} Reachable object literals.
+   */
+  function collectSpreadObjectExpressions(rawExpr, varInits, seenVars, isResolvedRef = false) {
+    const node = unwrapExpression(rawExpr);
+
+    if (node === null) {
+      return [];
+    }
+
+    if (node.type === 'ObjectExpression') {
+      /** @type {Array<{ readonly obj: AstNode; readonly isResolvedRef: boolean }>} */
+      const results = [{ obj: node, isResolvedRef }];
+
+      for (const prop of toNodeArray(node.properties)) {
+        if (prop.type === 'SpreadElement') {
+          results.push(...collectSpreadObjectExpressions(prop.argument, varInits, seenVars, isResolvedRef));
+        }
+      }
+
+      return results;
+    }
+
+    if (node.type === 'ConditionalExpression') {
+      return [
+        ...collectSpreadObjectExpressions(node.consequent, varInits, seenVars, isResolvedRef),
+        ...collectSpreadObjectExpressions(node.alternate, varInits, seenVars, isResolvedRef),
+      ];
+    }
+
+    if (node.type === 'LogicalExpression') {
+      return [
+        ...collectSpreadObjectExpressions(node.left, varInits, seenVars, isResolvedRef),
+        ...collectSpreadObjectExpressions(node.right, varInits, seenVars, isResolvedRef),
+      ];
+    }
+
+    if (node.type === 'Identifier' && typeof node.name === 'string' && varInits !== undefined) {
+      const visited = seenVars ?? new Set();
+
+      if (visited.has(node.name)) {
+        return [];
+      }
+
+      visited.add(node.name);
+      const target = varInits.get(node.name);
+
+      return target === undefined ? [] : collectSpreadObjectExpressions(target, varInits, visited, true);
+    }
+
+    return [];
+  }
+
+  /**
+   * Checks a single consumer prop (from a JSX attribute, JSX spread object, or `createElement` props object) for
+   * reserved markers, style/className overrides, inline styles, and removed 0.131.0 page/shell props.
+   *
+   * @param {{
+   *   readonly attrName: string;
+   *   readonly valueNode: unknown;
+   *   readonly propOffset: number;
+   *   readonly rawTag: string;
+   *   readonly canonical: string;
+   *   readonly fromElements: boolean;
+   *   readonly checkClassAndStyle: boolean;
+   * }} entry Prop descriptor to inspect.
+   */
+  function checkConsumerPropEntry({
+    attrName,
+    valueNode,
+    propOffset,
+    rawTag,
+    canonical,
+    fromElements,
+    checkClassAndStyle,
+  }) {
+    if (!isInternalFile) {
+      if (attrName.startsWith('data-mechane-')) {
+        errors.push({
+          file: rel,
+          line: lineOf(source, propOffset),
+          rule: 'mechane/no-reserved-markers',
+          message: `Do not author reserved attribute "${attrName}" in consumer code. Fix: Remove "${attrName}"; @mechane-ai/elements owns all data-mechane-* markers.`,
+        });
+      }
+
+      if (attrName === 'xstyle' || attrName === 'css') {
+        errors.push({
+          file: rel,
+          line: lineOf(source, propOffset),
+          rule: 'mechane/no-style-override',
+          message: `Avoid style override prop "${attrName}" on <${rawTag}>. Fix: Remove "${attrName}" and rely on @mechane-ai/elements surface ownership.`,
+        });
+      }
+
+      if (attrName === 'hideTitle') {
+        errors.push({
+          file: rel,
+          line: lineOf(source, propOffset),
+          rule: 'mechane/closed-page-body',
+          message:
+            'hideTitle is removed in @mechane-ai/elements 0.131.0. Fix: Remove hideTitle; standalone charts always render their title bar, and sole-surface tabs own their heading automatically.',
+        });
+      }
+
+      if (fromElements && canonical === 'SidebarSwitcher' && attrName === 'eyebrow') {
+        errors.push({
+          file: rel,
+          line: lineOf(source, propOffset),
+          rule: 'mechane/closed-page-body',
+          message:
+            'SidebarSwitcher.eyebrow is removed. Fix: Remove eyebrow; AppShell/MechaneApp derives the product label automatically.',
+        });
+      }
+
+      if (fromElements && canonical === 'AppShell' && LEGACY_APP_SHELL_PROPS.has(attrName)) {
+        errors.push({
+          file: rel,
+          line: lineOf(source, propOffset),
+          rule: 'mechane/closed-page-body',
+          message: `AppShell.${attrName} is removed. Fix: Pass coupled navigation={{ kind: 'single' | 'areas', ... }} (or use <MechaneApp>) so rail and sidebar stay locked together.`,
+        });
+      }
+
+      if (fromElements && CLOSED_PAGE_COMPONENTS.has(canonical) && REMOVED_PAGE_PROPS.has(attrName)) {
+        errors.push({
+          file: rel,
+          line: lineOf(source, propOffset),
+          rule: 'mechane/closed-page-body',
+          message: `<${canonical}> no longer accepts legacy "${attrName}". Fix: Pass closed surface descriptors via body={{ kind: 'single' | 'tabs' | 'route-tabs', ... }}.`,
+        });
+      }
+    }
+
+    if (checkClassAndStyle && attrName === 'className') {
+      const classText = staticStringOf(valueNode);
+
+      if (classText !== null) {
+        const adhocClasses = classText
+          .trim()
+          .split(/\s+/)
+          .filter((token) => ADHOC_LAYOUT_CLASS_RE.test(token));
+
+        if (adhocClasses.length > 0) {
+          errors.push({
+            file: rel,
+            line: lineOf(source, propOffset),
+            rule: 'mechane/no-adhoc-layout-classname',
+            message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Fix: Remove "${adhocClasses.join(' ')}" and compose @mechane-ai/elements surfaces directly.`,
+          });
+        } else if (!isInternalFile && classText.trim().length > 0) {
+          errors.push({
+            file: rel,
+            line: lineOf(source, propOffset),
+            rule: 'mechane/no-style-override',
+            message: `Avoid consumer className="${classText.trim()}" override in mechane views. Fix: Remove className and use @mechane-ai/elements components.`,
+          });
+        }
+      } else if (!isInternalFile) {
+        errors.push({
+          file: rel,
+          line: lineOf(source, propOffset),
+          rule: 'mechane/no-style-override',
+          message:
+            'Avoid dynamic className overrides in mechane views. Fix: Remove className and compose @mechane-ai/elements primitives.',
+        });
+      }
+    }
+
+    if (checkClassAndStyle && attrName === 'style') {
+      errors.push({
+        file: rel,
+        line: lineOf(source, propOffset),
+        rule: 'mechane/no-inline-style',
+        message:
+          'Avoid inline style={...} overrides in mechane views (including CSS custom property overrides). Fix: Remove style={...} and use @mechane-ai/elements surfaces and tokens.',
+      });
+    }
+  }
+
+  /**
+   * Inspects all properties on every object literal reachable from a JSX spread attribute or `createElement` props arg.
+   *
+   * @param {unknown} rawExpr Spread or props AST expression.
+   * @param {number} fallbackOffset Source offset of the spread or call site.
+   * @param {string} rawTag Element tag or component name.
+   * @param {string} canonical Resolved canonical elements component name.
+   * @param {boolean} fromElements Whether the element originates from `@mechane-ai/elements`.
+   * @param {ReadonlyMap<string, AstNode>} [varInits] In-scope variable initializers.
+   */
+  function checkSpreadPropsObject(rawExpr, fallbackOffset, rawTag, canonical, fromElements, varInits) {
+    if (isInternalFile) {
+      return;
+    }
+
+    const candidates = collectSpreadObjectExpressions(rawExpr, varInits);
+
+    for (const { obj, isResolvedRef } of candidates) {
+      for (const prop of toNodeArray(obj.properties)) {
+        if (prop.type !== 'Property') {
+          continue;
+        }
+
+        const attrName = staticPropertyKeyName(prop);
+
+        if (attrName.length === 0) {
+          continue;
+        }
+
+        const propOffset = !isResolvedRef && typeof prop.start === 'number' ? prop.start : fallbackOffset;
+
+        checkConsumerPropEntry({
+          attrName,
+          valueNode: prop.value,
+          propOffset,
+          rawTag,
+          canonical,
+          fromElements,
+          checkClassAndStyle: true,
+        });
+      }
     }
   }
 
@@ -2094,6 +2636,15 @@ function checkFile(filePath, cwd) {
             line: lineOf(source, offset),
             rule: 'mechane/no-raw-json-tab',
             message: `Do not expose a top-level "${trimmed}" tab. Fix: Remove the "${trimmed}" tab and pass rawPayload={record} to <Details items={...} rawPayload={record} /> inside a primary tab.`,
+          });
+        }
+
+        if (COMPOUND_AMPERSAND_LABEL_RE.test(trimmed)) {
+          errors.push({
+            file: rel,
+            line: lineOf(source, offset),
+            rule: 'mechane/no-compound-nav-label',
+            message: `Avoid compound "&" navigation/tab label "${trimmed}". Fix: Choose one crisp product noun (e.g. "Config", "Standings", "Runs", "Matches").`,
           });
         }
       }
@@ -2347,7 +2898,7 @@ function checkFile(filePath, cwd) {
     }
 
     if (record.type === 'ArrayExpression') {
-      checkColumnArray(record, false, context.shadowedLocals, context.symbolAliases);
+      checkColumnArray(record, false, context.shadowedLocals, context.symbolAliases, context.varInits);
     }
 
     if (record.type === 'ReturnStatement' && context.ancestors.length === 0) {
@@ -2373,6 +2924,16 @@ function checkFile(filePath, cwd) {
         if (resolvedTarget !== undefined && resolvedTarget !== null) {
           checkDuplicateDescriptorIds(resolvedTarget, keyName, context.shadowedLocals, context.symbolAliases);
         }
+      }
+
+      if (hasElementsImport && keyName === 'columns' && valueNode !== null) {
+        checkColumnArray(
+          valueNode,
+          context.inElementsJsxProp,
+          context.shadowedLocals,
+          context.symbolAliases,
+          context.varInits,
+        );
       }
 
       if (keyName === 'tabs' && valueNode?.type === 'ArrayExpression') {
@@ -2421,6 +2982,15 @@ function checkFile(filePath, cwd) {
         checkAsyncSyncActionDescriptor(record, startOffset, context.varInits);
       }
 
+      if (
+        !isInternalFile &&
+        hasElementsImport &&
+        objectPropertyNode(record, 'cell') !== null &&
+        objectSpreadsTableColumn(record, context.shadowedLocals, context.symbolAliases, context.varInits)
+      ) {
+        checkRawColumnCell(record, startOffset);
+      }
+
       if (objectHasAnyKey(record, COLUMN_OBJECT_KEYS)) {
         const secondaryProp = objectPropertyNode(record, 'secondary');
 
@@ -2455,6 +3025,15 @@ function checkFile(filePath, cwd) {
             rule: 'mechane/no-ephemeral-page-fetch',
             message: `Avoid raw ${name}(...) calls inside pages/ or components/. Fix: Move HTTP calls into your app typed SDK/data module (e.g. src/api/, src/data/, or src/stores/) backed by a persistent store, and trigger writes with MutationButton or PageAction { kind: 'mutate' }.`,
           });
+        }
+      }
+
+      if (resolvedCallee.fromElements && resolvedCallee.canonical === 'collectionSurface') {
+        const firstArg = unwrapExpression(toNodeArray(record.arguments).at(0));
+        const columnsProp = objectPropertyNode(firstArg, 'columns');
+
+        if (columnsProp !== null) {
+          checkColumnArray(columnsProp.value, true, context.shadowedLocals, context.symbolAliases, context.varInits);
         }
       }
 
@@ -2557,6 +3136,71 @@ function checkFile(filePath, cwd) {
       });
 
       return;
+    }
+
+    if (!isInternalFile && record.type === 'CallExpression') {
+      const callee = toNode(record.callee);
+      const isDirectCreateElement = callee?.type === 'Identifier' && callee.name === 'createElement';
+      const isMemberCreateElement =
+        callee?.type === 'MemberExpression' &&
+        toNode(callee.property)?.type === 'Identifier' &&
+        toNode(callee.property)?.name === 'createElement';
+
+      if (isDirectCreateElement || isMemberCreateElement) {
+        const callArgs = toNodeArray(record.arguments);
+        const firstArg = callArgs.at(0);
+        const secondArg = callArgs.at(1);
+        const tag = staticStringOf(firstArg);
+
+        if (tag === 'style') {
+          errors.push({
+            file: rel,
+            line: lineOf(source, typeof record.start === 'number' ? record.start : 0),
+            rule: 'mechane/no-style-injection',
+            message:
+              'Avoid dynamically injecting <style> elements via createElement("style"). Fix: Compose @mechane-ai/elements components instead.',
+          });
+        }
+
+        if (secondArg !== undefined) {
+          const resolvedType =
+            tag === null
+              ? resolveExprSymbol(firstArg, context.shadowedLocals, context.symbolAliases)
+              : { canonical: '', fromElements: false, fromUnsafe: false };
+          const rawTag = tag ?? (resolvedType.canonical.length > 0 ? resolvedType.canonical : 'Element');
+
+          checkSpreadPropsObject(
+            secondArg,
+            typeof secondArg.start === 'number' ? secondArg.start : startOffset,
+            rawTag,
+            resolvedType.canonical,
+            resolvedType.fromElements,
+            context.varInits,
+          );
+        }
+      }
+    }
+
+    if (!isInternalFile && record.type === 'AssignmentExpression') {
+      const left = toNode(record.left);
+
+      if (left?.type === 'MemberExpression') {
+        const obj = toNode(left.object);
+
+        if (obj?.type === 'MemberExpression') {
+          const objProp = toNode(obj.property);
+
+          if (objProp?.type === 'Identifier' && objProp.name === 'style') {
+            errors.push({
+              file: rel,
+              line: lineOf(source, typeof record.start === 'number' ? record.start : 0),
+              rule: 'mechane/no-style-injection',
+              message:
+                'Avoid mutating element.style.* directly in consumer code. Fix: Remove imperative style mutation and use @mechane-ai/elements surfaces and tokens.',
+            });
+          }
+        }
+      }
     }
 
     if (record.type === 'JSXElement') {
@@ -2750,7 +3394,13 @@ function checkFile(filePath, cwd) {
           const columnsVal = toNode(columnsAttr?.value);
 
           if (columnsVal?.type === 'JSXExpressionContainer') {
-            checkColumnArray(columnsVal.expression, true, context.shadowedLocals, context.symbolAliases);
+            checkColumnArray(
+              columnsVal.expression,
+              true,
+              context.shadowedLocals,
+              context.symbolAliases,
+              context.varInits,
+            );
           }
         }
 
@@ -3009,6 +3659,64 @@ function checkFile(filePath, cwd) {
       }
 
       if (isJsxFile) {
+        if (!isInternalFile && rawTag === 'style') {
+          errors.push({
+            file: rel,
+            line: lineOf(source, startOffset),
+            rule: 'mechane/no-style-injection',
+            message:
+              'Avoid inline <style> tags in JSX. Fix: Remove <style> and compose @mechane-ai/elements primitives.',
+          });
+        }
+
+        if (!isInternalFile) {
+          for (const attr of toNodeArray(opening.attributes)) {
+            if (attr.type === 'JSXSpreadAttribute') {
+              const spreadOffset = typeof attr.start === 'number' ? attr.start : startOffset;
+
+              checkSpreadPropsObject(attr.argument, spreadOffset, rawTag, canonical, fromElements, context.varInits);
+              continue;
+            }
+
+            if (attr.type !== 'JSXAttribute') {
+              continue;
+            }
+
+            const attrNameRecord = toNode(attr.name);
+            const attrName = typeof attrNameRecord?.name === 'string' ? attrNameRecord.name : '';
+
+            checkConsumerPropEntry({
+              attrName,
+              valueNode: attr.value,
+              propOffset: typeof attr.start === 'number' ? attr.start : startOffset,
+              rawTag,
+              canonical,
+              fromElements,
+              checkClassAndStyle: false,
+            });
+          }
+
+          if (fromElements && canonical === 'RecordPage.View') {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/closed-page-body',
+              message:
+                'RecordPage.View is promoted to <RecordPage>. Fix: Use <RecordPage title={...} read={...} body={{ kind: "single" | "tabs", ... }} /> directly.',
+            });
+          }
+
+          if (fromElements && canonical === 'StagePipeline') {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/closed-page-body',
+              message:
+                'StagePipeline was retired in 0.131.0. Fix: Use RecordPage status + facts + a collectionSurface of jobs/matches instead of a multi-stage wizard stepper.',
+            });
+          }
+        }
+
         const classAttr = getJsxAttr(opening, 'className');
         const classText = classAttr === undefined ? null : staticStringOf(classAttr.value);
 
@@ -3025,29 +3733,42 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, classStart),
               rule: 'mechane/no-adhoc-layout-classname',
-              message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Fix: Remove "${adhocClasses.join(' ')}" and use WorkspacePage/CollectionPage/RecordPage.View bleed modes, <Stack>, or <Row>.`,
+              message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Fix: Remove "${adhocClasses.join(' ')}" and compose @mechane-ai/elements surfaces directly.`,
+            });
+          } else if (!isInternalFile && classText.trim().length > 0) {
+            const classStart = typeof classAttr?.start === 'number' ? classAttr.start : startOffset;
+
+            errors.push({
+              file: rel,
+              line: lineOf(source, classStart),
+              rule: 'mechane/no-style-override',
+              message: `Avoid consumer className="${classText.trim()}" override in mechane views. Fix: Remove className and use @mechane-ai/elements components.`,
             });
           }
+        } else if (!isInternalFile && classAttr !== undefined) {
+          const classStart = typeof classAttr.start === 'number' ? classAttr.start : startOffset;
+
+          errors.push({
+            file: rel,
+            line: lineOf(source, classStart),
+            rule: 'mechane/no-style-override',
+            message:
+              'Avoid dynamic className overrides in mechane views. Fix: Remove className and compose @mechane-ai/elements primitives.',
+          });
         }
 
         const styleAttr = getJsxAttr(opening, 'style');
 
         if (styleAttr !== undefined) {
-          const val = toNode(styleAttr.value);
-          const expr = val?.type === 'JSXExpressionContainer' ? toNode(val.expression) : null;
-          const isAllowed = expr !== null && expr.type === 'ObjectExpression' && isCssCustomPropsOnly(expr);
+          const styleStart = typeof styleAttr.start === 'number' ? styleAttr.start : startOffset;
 
-          if (!isAllowed) {
-            const styleStart = typeof styleAttr.start === 'number' ? styleAttr.start : startOffset;
-
-            errors.push({
-              file: rel,
-              line: lineOf(source, styleStart),
-              rule: 'mechane/no-inline-style',
-              message:
-                'Avoid inline style={...} layout overrides in mechane views. Fix: Remove style={...} and use mechane page archetypes, bleed modes, <Stack>, or <Row> (CSS custom properties {"--*"} remain allowed).',
-            });
-          }
+          errors.push({
+            file: rel,
+            line: lineOf(source, styleStart),
+            rule: 'mechane/no-inline-style',
+            message:
+              'Avoid inline style={...} overrides in mechane views (including CSS custom property overrides). Fix: Remove style={...} and use @mechane-ai/elements surfaces and tokens.',
+          });
         }
 
         for (const [controlled, uncontrolled] of DUAL_CONTROLLED_PAIRS) {

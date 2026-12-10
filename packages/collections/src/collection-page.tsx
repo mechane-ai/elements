@@ -7,20 +7,32 @@ import { Button, IconButton } from '../../core/src/index.ts';
 import { StyledRouteLink } from '../../core/src/route-link.tsx';
 import { SectionHeading } from '../../core/src/section-heading.tsx';
 import { AsyncRegion } from '../../feedback/src/async-region.tsx';
-import { EmptyState, ReadView } from '../../feedback/src/index.ts';
-import type { FreshnessState, ReadState } from '../../feedback/src/index.ts';
+import { EmptyState } from '../../feedback/src/index.ts';
+import type { FreshnessState, PageRead, ReadState } from '../../feedback/src/index.ts';
+import { InternalReadView as ReadView } from '../../feedback/src/read-view.tsx';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import type { NonLoadingLabel } from '../../foundations/src/labels.ts';
+import type {
+  AlertSpec,
+  BoundedPageActions,
+  PageBody,
+  RemovedPageSlots,
+  StatusSpec,
+  Value,
+} from '../../foundations/src/page-types.ts';
 import { useTabBarActionsSlot } from '../../foundations/src/tab-bar-actions-context.tsx';
 import { colors, controls, spacing } from '../../foundations/src/tokens.stylex.ts';
 import { CollectionLayout } from '../../layout/src/collection-layout.tsx';
+import { PageHost } from '../../layout/src/page-host.tsx';
+import type { PageBack, PageBreadcrumb } from '../../layout/src/page-host.tsx';
 import { PageLayout } from '../../layout/src/page-layout.tsx';
 import { renderPageActions } from '../../layout/src/workspace-page.tsx';
-import type { PageAction, PageActions } from '../../layout/src/workspace-page.tsx';
+import type { PageActions, PageReadInput } from '../../layout/src/workspace-page.tsx';
 import { Popover } from '../../overlays/src/index.ts';
 import { BulkSelectionBar } from './bulk-selection-bar.tsx';
 import { CollectionToolbar } from './collection-controls.tsx';
 import type { CollectionFilter } from './collection-filters.tsx';
+import { withColumnSortable } from './data-table-layout.tsx';
 import type { DataTableColumn } from './data-table-layout.tsx';
 import { TableRows } from './data-table-rows.tsx';
 import type { OptionalSelection, RowInteraction, SortProperties, TableRowsProps } from './data-table-rows.tsx';
@@ -124,7 +136,6 @@ type CollectionBaseProps<
     /** Inline error heading used when `read` is a `ReadState` in the `'failed'` state. */
     readonly errorTitle?: string | undefined;
     readonly retryLabel?: string | undefined;
-    readonly action?: PageAction | undefined;
     readonly actions?: PageActions | undefined;
     readonly freshness?: FreshnessState | undefined;
     /** Selection-scoped header actions displayed automatically when one or more rows are selected. */
@@ -141,15 +152,27 @@ type CollectionProps<
   Filters extends CollectionQueryFilters = CollectionQueryFilters,
 > = CollectionBaseProps<Row, Filters> & { readonly title?: (Title & NonLoadingLabel<Title>) | undefined };
 
+/** Unified props for `CollectionPage` (record index pages using `collectionSurface`). */
 export type CollectionPageProps<
-  Row,
-  Title extends string = string,
-  Filters extends CollectionQueryFilters = CollectionQueryFilters,
-> = CollectionBaseProps<Row, Filters> & {
-  readonly title: Title & NonLoadingLabel<Title>;
-  readonly back?: CollectionBack | undefined;
-  readonly navigation?: ComponentProps<typeof PageLayout>['navigation'];
-};
+  Data = void,
+  TabId extends string = string,
+  Label extends string = string,
+> = RemovedPageSlots &
+  PageReadInput<Data> & {
+    readonly title: Value<NoInfer<Data>, string>;
+    readonly back?: PageBack | undefined;
+    readonly breadcrumbs?: ReadonlyArray<PageBreadcrumb> | undefined;
+    readonly actions?: Value<NoInfer<Data>, BoundedPageActions<Label>> | undefined;
+    readonly status?: Value<NoInfer<Data>, StatusSpec | null> | undefined;
+    readonly alert?: Value<NoInfer<Data>, AlertSpec<Label> | null> | undefined;
+    readonly body: PageBody<NoInfer<Data>, 'collection', TabId>;
+    readonly freshness?: FreshnessState | undefined;
+    readonly errorTitle?: string | undefined;
+    readonly retryLabel?: string | undefined;
+    readonly scrollRestorationId?: string | undefined;
+    readonly facts?: never;
+    readonly properties?: never;
+  };
 
 export type CollectionSectionProps<
   Row,
@@ -205,13 +228,30 @@ function resolveCanonicalRead<Row>(
   return isResourceMismatch ? { status: 'pending', resourceKey } : input;
 }
 
-/** A full-width primary list with its query in the page title. Supply controlled or atomic values for server-paged data. */
-export function CollectionPage<
-  Row extends object,
-  Title extends string = string,
-  Filters extends CollectionQueryFilters = CollectionQueryFilters,
->({ back, navigation, ...props }: CollectionPageProps<Row, Title, Filters>): ReactNode {
-  return <Collection {...props} surface={{ kind: 'page', back, navigation }} />;
+/**
+ * Full-width primary index page archetype accepting closed `'collection'` surfaces (single or tabbed) with the
+ * unified 5-page slot grammar (`title`, `read`, `actions`, `status`, `alert`, `body`).
+ */
+export function CollectionPage<Data = void, TabId extends string = string, Label extends string = string>(
+  props: CollectionPageProps<Data, TabId, Label>,
+): ReactNode {
+  return (
+    <PageHost
+      archetype="collection"
+      title={props.title}
+      read={props.read as PageRead<Data> | undefined}
+      back={props.back}
+      breadcrumbs={props.breadcrumbs}
+      actions={props.actions as Value<Data, BoundedPageActions> | undefined}
+      status={props.status}
+      alert={props.alert as Value<Data, AlertSpec | null> | undefined}
+      body={props.body}
+      freshness={props.freshness}
+      errorTitle={props.errorTitle}
+      retryLabel={props.retryLabel}
+      scrollRestorationId={props.scrollRestorationId}
+    />
+  );
 }
 
 /**
@@ -322,7 +362,6 @@ function CollectionFrame<Row extends object>({
     resourceKey,
     errorTitle,
     retryLabel,
-    action,
     actions,
     freshness,
     selectionActions,
@@ -354,7 +393,9 @@ function CollectionFrame<Row extends object>({
   const columns: ReadonlyArray<DataTableColumn<Row>> =
     result.sortableColumns === undefined
       ? suppliedColumns
-      : suppliedColumns.map((column) => ({ ...column, canSort: result.sortableColumns?.includes(column.id) === true }));
+      : suppliedColumns.map((column) =>
+          withColumnSortable(column, result.sortableColumns?.includes(column.id) === true),
+        );
 
   const resolvedSort = result.onSortChange !== undefined ? (suppliedSort ?? result.sort) : suppliedSort;
   const resolvedOnSortChange = result.onSortChange ?? suppliedOnSortChange;
@@ -375,11 +416,7 @@ function CollectionFrame<Row extends object>({
 
   const activeActions = hasSelection && selectionActions !== undefined ? selectionActions : actions;
 
-  const typedHeaderActions = renderPageActions({
-    action: hasSelection && selectionActions !== undefined ? undefined : action,
-    actions: activeActions,
-    freshness,
-  });
+  const typedHeaderActions = renderPageActions({ actions: activeActions, freshness });
 
   const hasLegacyStaleRefreshFailure = legacyRead !== undefined && hasRows && legacyRead.state === 'failed';
   const hasHeaderActions =

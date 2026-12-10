@@ -33,7 +33,15 @@ export type VerifyViolationCode =
   | 'too-many-toolbar-actions'
   | 'navigation-flash'
   | 'empty-route-render'
-  | 'inert-tab';
+  | 'inert-tab'
+  | 'unowned-page-content'
+  | 'surface-owner-mismatch'
+  | 'unexpected-nested-surface'
+  | 'chart-header-owner-missing'
+  | 'invalid-summary-content'
+  | 'rail-sidebar-area-mismatch'
+  | 'toolbar-action-appearance'
+  | 'raw-toolbar-link';
 
 export type VerifyViolation = {
   readonly code: VerifyViolationCode;
@@ -151,6 +159,27 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
   const forbiddenWords: ReadonlySet<string> = new Set(args.forbiddenRefreshWords);
   const modifierWords: ReadonlySet<string> = new Set(args.refreshModifierWords);
   const forbiddenTableBleeds: ReadonlySet<string> = new Set(args.forbiddenTableBleeds);
+
+  /** Checks genuine visual visibility (ignores `aria-hidden="true"`, which does NOT hide visible chrome). */
+  function isVisuallyVisible(element: Element): boolean {
+    if (element.closest('[hidden]') !== null) {
+      return false;
+    }
+
+    if (!args.isLayoutCheck) {
+      return true;
+    }
+
+    const computed = win.getComputedStyle(element);
+
+    if (computed.display === 'none' || computed.visibility === 'hidden') {
+      return false;
+    }
+
+    const rect = element.getBoundingClientRect();
+
+    return rect.width > 0 && rect.height > 0;
+  }
 
   function isVisible(element: Element): boolean {
     if (element.closest('[hidden], [aria-hidden="true"]') !== null) {
@@ -861,7 +890,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
     return [
       {
         code: 'duplicate-tab-heading',
-        message: `Active tab "${activeTab.textContent.trim()}" repeats its title as the first visible heading inside the tab panel. Omit CollectionSection title or set hideTitle on the chart.`,
+        message: `Active tab "${activeTab.textContent.trim()}" repeats its title as the first visible heading inside the tab panel. Host the table or chart as the sole surface of the tab so the tab host owns the heading automatically.`,
         selector: activeRoleTab !== undefined ? '[role="tabpanel"]' : '[data-mechane-tab-bar="top"]',
       },
     ];
@@ -888,12 +917,413 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
             ];
           });
 
+  const toolbarActionAppearanceViolations: ReadonlyArray<VerifyViolation> = visibleToolbars.flatMap((toolbar) =>
+    Array.from(toolbar.querySelectorAll('a[data-mechane-page-action]'))
+      .filter(isVisuallyVisible)
+      .flatMap((anchor): ReadonlyArray<VerifyViolation> => {
+        if (anchor.getAttribute('data-mechane-action-appearance') === 'button') {
+          return [];
+        }
+
+        return [
+          {
+            code: 'toolbar-action-appearance',
+            message:
+              'Navigation action in page toolbar rendered without standard button chrome. Remove legacy link appearance and use canonical PageAction { kind: "navigation" }.',
+            selector: '[data-mechane-toolbar] a[data-mechane-page-action]',
+          },
+        ];
+      }),
+  );
+
+  const rawToolbarLinkViolations: ReadonlyArray<VerifyViolation> = (() => {
+    const headerContainers = Array.from(
+      root.querySelectorAll('[data-mechane-toolbar], [data-mechane-page-header], [data-mechane-page-actions], header'),
+    ).filter(isVisuallyVisible);
+    const seenAnchors = new Set<Element>();
+    const findings: VerifyViolation[] = [];
+
+    for (const container of headerContainers) {
+      for (const anchor of Array.from(container.querySelectorAll('a')).filter(isVisuallyVisible)) {
+        if (seenAnchors.has(anchor)) {
+          continue;
+        }
+
+        seenAnchors.add(anchor);
+
+        const isOwnedToolbarLink =
+          anchor.matches(
+            '[data-mechane-page-action], [data-mechane-breadcrumb], [data-mechane-brand], [data-mechane-back-link], [data-mechane-button], [data-mechane-skip-link]',
+          ) ||
+          anchor.getAttribute('data-mechane-action-appearance') === 'button' ||
+          anchor.closest(
+            'nav[aria-label="Breadcrumb"], [data-mechane-breadcrumb], [data-mechane-brand], [data-mechane-tab-bar], [data-mechane-skip-link]',
+          ) !== null;
+
+        if (!isOwnedToolbarLink) {
+          findings.push({
+            code: 'raw-toolbar-link',
+            message: `Raw anchor "${(anchor.textContent ?? '').trim().slice(0, args.snippetLimit)}" rendered inside a page header or toolbar. Use canonical PageAction { kind: "navigation" } or PageHost back/breadcrumbs instead of raw <a> elements.`,
+            selector: '[data-mechane-toolbar] a, header a',
+          });
+        }
+      }
+    }
+
+    return findings;
+  })();
+
+  const railSidebarAreaViolations: ReadonlyArray<VerifyViolation> = Array.from(
+    root.querySelectorAll('[data-mechane-shell][data-mechane-active-area]'),
+  ).flatMap((shell): ReadonlyArray<VerifyViolation> => {
+    const activeArea = shell.getAttribute('data-mechane-active-area');
+    const visibleSidebarAreas = Array.from(shell.querySelectorAll('[data-mechane-sidebar-area]')).filter(
+      isVisuallyVisible,
+    );
+
+    if (visibleSidebarAreas.length > 1) {
+      return [
+        {
+          code: 'rail-sidebar-area-mismatch',
+          message: `Shell rendered ${visibleSidebarAreas.length} visible sidebar areas simultaneously. Couple rail and sidebar via AppShell navigation={{ kind: "areas", ... }} or MechaneApp.`,
+          selector: '[data-mechane-sidebar-area]',
+        },
+      ];
+    }
+
+    const activeSidebar = visibleSidebarAreas[0];
+
+    if (
+      activeArea !== null &&
+      activeSidebar !== undefined &&
+      activeSidebar.getAttribute('data-mechane-sidebar-area') !== activeArea
+    ) {
+      return [
+        {
+          code: 'rail-sidebar-area-mismatch',
+          message: `Active rail area "${activeArea}" disagrees with rendered sidebar area "${activeSidebar.getAttribute('data-mechane-sidebar-area')}".`,
+          selector: '[data-mechane-sidebar-area]',
+        },
+      ];
+    }
+
+    return [];
+  });
+
+  const chartHeaderOwnerViolations: ReadonlyArray<VerifyViolation> =
+    scopeRoot === null
+      ? []
+      : Array.from(scopeRoot.querySelectorAll('[data-mechane-chart]'))
+          .filter(isVisuallyVisible)
+          .flatMap((figure): ReadonlyArray<VerifyViolation> => {
+            const owner = figure.getAttribute('data-mechane-chart-header-owner');
+
+            if (owner === 'host') {
+              const insideRealHost =
+                figure.closest('[role="tabpanel"], [data-mechane-tab-bar], [data-mechane-figure]') !== null;
+
+              if (!insideRealHost) {
+                return [
+                  {
+                    code: 'chart-header-owner-missing',
+                    message:
+                      'Chart suppressed its own title claiming host ownership outside a real tabpanel or figure host.',
+                    selector: '[data-mechane-chart]',
+                  },
+                ];
+              }
+
+              const labelledBy = (figure.getAttribute('aria-labelledby') ?? '').trim();
+
+              if (labelledBy.length === 0) {
+                return [
+                  {
+                    code: 'chart-header-owner-missing',
+                    message:
+                      'Host-owned chart suppressed its own title without an aria-labelledby reference to a visible heading or tab.',
+                    selector: '[data-mechane-chart]',
+                  },
+                ];
+              }
+
+              const refIds = labelledBy.split(/\s+/).filter((id) => id.length > 0);
+              const idNodes = Array.from(root.querySelectorAll('[id]'));
+              const resolvedTargets = refIds
+                .map((id) => idNodes.find((node) => node.getAttribute('id') === id) ?? null)
+                .filter((node): node is Element => node !== null);
+              const hasValidOwnerElement = resolvedTargets.some(
+                (target) =>
+                  isVisuallyVisible(target) &&
+                  target.matches('h1, h2, h3, h4, h5, h6, [role="tab"], [data-mechane-tab], a[aria-current="page"]') &&
+                  !target.matches('[data-mechane-sr-only]') &&
+                  target.closest('[data-mechane-sr-only]') === null &&
+                  (target.textContent ?? '').trim().length > 0,
+              );
+
+              if (!hasValidOwnerElement) {
+                return [
+                  {
+                    code: 'chart-header-owner-missing',
+                    message: `Host-owned chart references aria-labelledby="${labelledBy}", which does not resolve to a visible heading or tab element.`,
+                    selector: '[data-mechane-chart]',
+                  },
+                ];
+              }
+
+              return [];
+            }
+
+            const caption = figure.querySelector('figcaption');
+            const captionText = caption?.textContent.trim() ?? '';
+
+            if (caption === null || !isVisuallyVisible(caption) || captionText.length === 0) {
+              return [
+                {
+                  code: 'chart-header-owner-missing',
+                  message:
+                    'Standalone chart is missing a visible title header bar. Standalone charts must render ChartHeading.',
+                  selector: '[data-mechane-chart]',
+                },
+              ];
+            }
+
+            return [];
+          });
+
+  const surfaceOwnershipViolations: ReadonlyArray<VerifyViolation> =
+    scopeRoot === null
+      ? []
+      : (() => {
+          const findings: VerifyViolation[] = [];
+          const validOwners = new Set(['page', 'tab', 'workbench', 'inspector', 'read-view']);
+          const validNestedPairs = new Set([
+            'workbench:viewport',
+            'workbench:chart',
+            'workbench:collection',
+            'workbench:reading',
+            'workbench:detail',
+            'workbench:conversation',
+          ]);
+
+          const surfaceBlocks = Array.from(scopeRoot.querySelectorAll('[data-mechane-block="surface"]')).filter(
+            isVisuallyVisible,
+          );
+
+          for (const block of surfaceBlocks) {
+            const owner = block.getAttribute('data-mechane-surface-owner');
+
+            if (owner !== null && !validOwners.has(owner)) {
+              findings.push({
+                code: 'surface-owner-mismatch',
+                message: `Surface block declares unrecognized owner "${owner}".`,
+                selector: '[data-mechane-block="surface"]',
+              });
+            }
+          }
+
+          const ownedSurfaces = Array.from(scopeRoot.querySelectorAll('[data-mechane-surface-kind]')).filter(
+            isVisuallyVisible,
+          );
+
+          for (const surface of ownedSurfaces) {
+            const parentSurface = surface.parentElement?.closest('[data-mechane-surface-kind]');
+
+            if (parentSurface !== null && parentSurface !== undefined) {
+              const parentKind = parentSurface.getAttribute('data-mechane-surface-kind') ?? '';
+              const childKind = surface.getAttribute('data-mechane-surface-kind') ?? '';
+
+              if (!validNestedPairs.has(`${parentKind}:${childKind}`)) {
+                findings.push({
+                  code: 'unexpected-nested-surface',
+                  message: `Surface "${childKind}" is nested inside "${parentKind}". Move secondary views into tabs or separate routes.`,
+                  selector: `[data-mechane-surface-kind="${childKind}"]`,
+                });
+              }
+            }
+          }
+
+          const summaryBlocks = Array.from(scopeRoot.querySelectorAll('[data-mechane-block="summary"]')).filter(
+            isVisuallyVisible,
+          );
+
+          for (const summary of summaryBlocks) {
+            const hasMetricOrFact = summary.querySelector('[data-mechane-metric], [data-mechane-fact-list]') !== null;
+
+            if (!hasMetricOrFact) {
+              findings.push({
+                code: 'invalid-summary-content',
+                message:
+                  'Summary slot contains arbitrary non-metric content (e.g. a lone warning badge strip). Use typed facts or metricsSurface instead.',
+                selector: '[data-mechane-block="summary"]',
+              });
+            }
+          }
+
+          const OWNED_LEAF_SELECTOR =
+            '[data-mechane-block], [data-mechane-surface-owner], [data-mechane-surface], [data-mechane-identity-band], [data-mechane-alert-band], [data-mechane-toolbar], [data-mechane-tab-bar], [data-mechane-table], [data-mechane-chart], [data-mechane-details], [data-mechane-placeholder], [data-mechane-skeleton], [data-mechane-sr-only], [role="alert"], [aria-busy="true"]';
+          const PAGE_SLOT_SELECTOR =
+            '[role="tabpanel"], [data-mechane-tab-panel], [data-mechane-page-body], [data-page-viewport], [data-mechane-read-state]';
+          const OWNED_DESCENDANT_SELECTOR =
+            '[data-mechane-page], [data-mechane-block], [data-mechane-surface-owner], [data-mechane-surface], [data-mechane-identity-band], [data-mechane-alert-band], [data-mechane-toolbar], [data-mechane-tab-bar], [data-mechane-table], [data-mechane-chart], [data-mechane-details], [data-mechane-placeholder], [data-mechane-skeleton], [role="alert"], [aria-busy="true"]';
+
+          function hasVisibleElementContent(element: Element): boolean {
+            return (
+              (element.textContent ?? '').trim().length > 0 ||
+              element.querySelector('table, svg, canvas, img, form, input, button') !== null
+            );
+          }
+
+          function hasDirectNonEmptyText(element: Element): boolean {
+            const withChildNodes = element as {
+              readonly childNodes?: ArrayLike<{ readonly nodeType?: number; readonly textContent?: string | null }>;
+            };
+
+            if (withChildNodes.childNodes === undefined) {
+              return false;
+            }
+
+            return Array.from(withChildNodes.childNodes).some(
+              (childNode) => childNode.nodeType === 3 && (childNode.textContent ?? '').trim().length > 0,
+            );
+          }
+
+          const checkedContainers = new Set<Element>();
+
+          function checkOwnedChildren(container: Element, selectorLabel: string): void {
+            if (checkedContainers.has(container)) {
+              return;
+            }
+
+            checkedContainers.add(container);
+
+            if (hasDirectNonEmptyText(container)) {
+              findings.push({
+                code: 'unowned-page-content',
+                message:
+                  'Unowned text content detected directly inside a page container. Compose pages exclusively from closed Surface descriptors.',
+                selector: selectorLabel,
+              });
+            }
+
+            for (const child of Array.from(container.children).filter(isVisuallyVisible)) {
+              if (child.matches('[data-mechane-page]') || child.matches(OWNED_LEAF_SELECTOR)) {
+                continue;
+              }
+
+              if (child.matches(PAGE_SLOT_SELECTOR)) {
+                if (child.querySelector(OWNED_DESCENDANT_SELECTOR) !== null) {
+                  checkOwnedChildren(child, selectorLabel);
+                } else if (hasVisibleElementContent(child)) {
+                  findings.push({
+                    code: 'unowned-page-content',
+                    message:
+                      'Unowned content detected inside page body/tab slot. Compose pages exclusively from closed Surface descriptors.',
+                    selector: selectorLabel,
+                  });
+                }
+
+                continue;
+              }
+
+              if (child.querySelector(OWNED_DESCENDANT_SELECTOR) !== null) {
+                // Recurse into transparent wrappers rather than trusting them because of a descendant marker.
+                checkOwnedChildren(child, selectorLabel);
+                continue;
+              }
+
+              if (hasVisibleElementContent(child)) {
+                findings.push({
+                  code: 'unowned-page-content',
+                  message:
+                    'Unowned content detected alongside owned page surfaces. Compose pages exclusively from closed Surface descriptors.',
+                  selector: selectorLabel,
+                });
+              }
+            }
+          }
+
+          const mainElements: Element[] = [];
+
+          if (
+            'matches' in root &&
+            typeof (root as Element).matches === 'function' &&
+            (root as Element).matches('main') &&
+            isVisuallyVisible(root as Element)
+          ) {
+            mainElements.push(root as Element);
+          }
+
+          for (const candidate of Array.from(root.querySelectorAll('main')).filter(isVisuallyVisible)) {
+            if (!mainElements.includes(candidate)) {
+              mainElements.push(candidate);
+            }
+          }
+
+          for (const main of mainElements) {
+            const hasPageRoot =
+              main.matches('[data-mechane-page]') ||
+              Array.from(main.querySelectorAll('[data-mechane-page]')).some(isVisuallyVisible);
+
+            if (!hasPageRoot) {
+              if (hasVisibleElementContent(main)) {
+                findings.push({
+                  code: 'unowned-page-content',
+                  message:
+                    'Rendered <main> contains visible content without a @mechane-ai/elements page archetype ([data-mechane-page]). Compose every route with WorkspacePage, CollectionPage, RecordPage, WorkbenchPage, or FocusPage.',
+                  selector: 'main',
+                });
+              }
+            } else if (!main.matches('[data-mechane-page]')) {
+              checkOwnedChildren(main, 'main');
+            }
+          }
+
+          const pageRoots: Element[] = [];
+
+          if (
+            'matches' in scopeRoot &&
+            typeof (scopeRoot as Element).matches === 'function' &&
+            (scopeRoot as Element).matches('[data-mechane-page]') &&
+            isVisuallyVisible(scopeRoot as Element)
+          ) {
+            pageRoots.push(scopeRoot as Element);
+          }
+
+          for (const candidate of Array.from(scopeRoot.querySelectorAll('[data-mechane-page]')).filter(
+            isVisuallyVisible,
+          )) {
+            if (!pageRoots.includes(candidate)) {
+              pageRoots.push(candidate);
+            }
+          }
+
+          for (const page of pageRoots) {
+            const hasOwnedSurface =
+              page.querySelector(
+                '[data-mechane-surface-owner], [data-mechane-block], [data-mechane-surface], [data-mechane-table], [data-mechane-chart]',
+              ) !== null;
+
+            if (!hasOwnedSurface) {
+              continue;
+            }
+
+            checkOwnedChildren(page, '[data-mechane-page]');
+          }
+
+          return findings;
+        })();
+
   return [
     ...horizontalViolations,
     ...toolbarRefreshViolations,
     ...toolbarActionCountViolations,
     ...toolbarWrappedViolations,
     ...toolbarBadgeSoupViolations,
+    ...toolbarActionAppearanceViolations,
+    ...rawToolbarLinkViolations,
+    ...railSidebarAreaViolations,
+    ...chartHeaderOwnerViolations,
+    ...surfaceOwnershipViolations,
     ...nestedPageViolations,
     ...panelSurfaceViolations,
     ...tablistInBodyViolations,

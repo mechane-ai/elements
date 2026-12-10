@@ -7,9 +7,36 @@ description:
 
 # Extend elements
 
+## Reference-First & Primitive Admission Gate (Mandatory Before Implementing)
+
+Before writing code for any new public visual primitive (component, layout archetype, surface kind, or chart mark), open
+or draft a **Reference-First Proposal** on the pull request per `.contracts/primitive-admission/CONTRACT.md`:
+
+1. **User job:** Name the concrete reader or operator task.
+2. **Reference:** Cite the exact screen, canonical URL, and dated screenshot from Linear, Vercel, Stripe, GitHub
+   Actions, or Tinker. Vague claims like "inspired by Linear" do not qualify.
+3. **Existing composition that fails:** Show the exact composition of existing `@mechane-ai/elements` closed surfaces
+   (`collectionSurface`, `detailsSurface`, `metricsSurface`, `chartSurface`, `matrixSurface`, `formSurface`,
+   `readingSurface`, `viewportSurface`, `conversationSurface`, `workbenchSurface`) that you tried first, and the exact
+   failure (geometry, accessibility, interaction ownership, or hierarchy) it cannot solve.
+4. **Smallest API:** Specify the minimal closed prop or descriptor signature with bounded slots and compile-time
+   invalid-state prevention. Never add raw `*(node: ReactNode)` surface overloads or styling booleans.
+5. **Rejected alternative:** Name at least one alternative design or composition you considered and why you rejected it.
+
+Before merge, also add a representative rendered Storybook story (ready, pending, empty, failed, `360px`, and dark
+theme) placed beside the dated reference screenshot in the PR, and obtain independent owner approval via
+`.github/CODEOWNERS` and branch protection.
+
+Do not invent bespoke single-use widgets when existing closed surfaces solve the job. For example, live run and job
+progress uses `RecordPage` `status` + inline `facts` (Completed, Elapsed) + `collectionSurface` with nullable
+`rowAction.href` + `detailsSurface` `rawPayload`, keeping execution state separate from win/loss outcomes.
+
+## Start from the owning family
+
 Find the closest component in the owning family under `packages/` and read its public entry and story. When several
-controls already provide the desired behavior together, compose them in a recipe. Add a shared component when the
-library needs to own a repeated interaction or prevent an invalid combination of inputs.
+controls already provide the desired behavior together, compose them in a recipe. Add a shared component only after
+passing the admission gate above when the library needs to own a repeated interaction or prevent an invalid combination
+of inputs.
 
 For a new interaction, open `node_modules/@ui-sdk/core/skills/ui-sdk/SKILL.md` from the elements package directory. This
 is the guide for the pinned SDK. Use an existing UI SDK behavior where one fits. Keep one owner for keyboard, pointer,
@@ -131,7 +158,9 @@ of `packages/charts/src/trend/curve-chart.tsx` and its story.
 
 1. Choose the family by the reader's question. A chart that no family fits needs a new kernel part first, and only when
    a named chart needs it. Add the part to `packages/charts/src/plot` or `figure`, keep the edit additive, and export it
-   from `plot/index.ts`, which is the public kernel entry `@mechane-ai/elements/charts/plot`.
+   from `plot/index.ts` (exposed via `@mechane-ai/elements/unsafe/plot`). Keep standalone `ChartHeading` unconditional
+   (`hideTitle` is removed; only internal `ChartHeaderOwnerContext` suppresses duplicate headings in sole-surface tabs
+   or article figures).
 2. Draw with the kernel only: `numericPlot` or `categoryPlot`, `PlotSurface`, `PlotAxes`, `PlotClip` and the marks
    (`LineMark`, `AreaMark`, `BandMark`, `DotMark`, `BarMark`, `RuleMark`, `IntervalMark`, `LabelMark`, `SymbolMark`,
    `RingMark`, `LinkMark`, `ConnectorMark`, `GuideMark`). Do not write a scale, a tick, an axis or a path again, and do

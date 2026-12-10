@@ -229,22 +229,74 @@ function checkTabTransition(
   return violations;
 }
 
+async function verifyNavigationRailSwitch(
+  container: HTMLElement,
+  flush: (() => void | Promise<void>) | undefined,
+): Promise<ReadonlyArray<VerifyViolation>> {
+  const railLinks = Array.from(container.querySelectorAll('[data-mechane-rail] a[href]')).filter(isVisibleElement);
+
+  if (railLinks.length < 2) {
+    return [];
+  }
+
+  const shell = container.querySelector('[data-mechane-shell][data-mechane-active-area]');
+  const initialArea = shell?.getAttribute('data-mechane-active-area') ?? null;
+  const inactiveLink = railLinks.find((link) => link.getAttribute('aria-current') !== 'location');
+
+  if (inactiveLink === undefined || !isClickableElement(inactiveLink)) {
+    return [];
+  }
+
+  inactiveLink.click();
+  await flush?.();
+  await Promise.resolve();
+
+  const nextShell = container.querySelector('[data-mechane-shell][data-mechane-active-area]');
+  const nextArea = nextShell?.getAttribute('data-mechane-active-area') ?? null;
+  const nextSidebarArea =
+    container.querySelector('[data-mechane-sidebar-area]')?.getAttribute('data-mechane-sidebar-area') ?? null;
+
+  if (initialArea !== null && nextArea === initialArea) {
+    return [
+      {
+        code: 'rail-sidebar-area-mismatch',
+        message: `Clicking inactive NavigationRail link "${(inactiveLink.textContent ?? inactiveLink.getAttribute('aria-label') ?? '').trim()}" did not switch active area away from "${initialArea}".`,
+        selector: '[data-mechane-rail]',
+      },
+    ];
+  }
+
+  if (nextArea !== null && nextSidebarArea !== null && nextSidebarArea !== nextArea) {
+    return [
+      {
+        code: 'rail-sidebar-area-mismatch',
+        message: `After clicking rail link, active area "${nextArea}" disagrees with sidebar area "${nextSidebarArea}".`,
+        selector: '[data-mechane-sidebar-area]',
+      },
+    ];
+  }
+
+  return [];
+}
+
 async function verifyRenderedRoute(
   container: HTMLElement,
   route: VerifyRouteDescriptor,
   verifyOptions: VerifyOptions | undefined,
   flush: (() => void | Promise<void>) | undefined,
   warnings: string[],
+  checkRailInline: boolean,
 ): Promise<{
   readonly report: VerifyReport;
   readonly tabs: ReadonlyArray<VerifyRouteTabResult>;
   readonly tabsChecked: number;
+  readonly hasMultiAreaRail: boolean;
 }> {
   const baseReport = verifyMechaneDocument(container, verifyOptions);
   const contentViolations = checkRouteRenderedContent(container, route.path);
-  const combinedRouteViolations = [...baseReport.violations, ...contentViolations];
-  const report: VerifyReport = { isPassed: combinedRouteViolations.length === 0, violations: combinedRouteViolations };
+  const combinedRouteViolations: VerifyViolation[] = [...baseReport.violations, ...contentViolations];
 
+  // Exercise local tabs FIRST while still mounted on the current route before any rail navigation can unmount them.
   const allVisibleTabs = Array.from(container.querySelectorAll('[role="tab"]')).filter(isVisibleElement);
   const disabledTabCount = allVisibleTabs.filter(isDisabledTab).length;
 
@@ -281,7 +333,18 @@ async function verifyRenderedRoute(
     tabResults.push({ label: tabLabel, report: { isPassed: tabViolations.length === 0, violations: tabViolations } });
   }
 
-  return { report, tabs: tabResults, tabsChecked };
+  const hasMultiAreaRail =
+    Array.from(container.querySelectorAll('[data-mechane-rail] a[href]')).filter(isVisibleElement).length >= 2;
+
+  if (checkRailInline && hasMultiAreaRail) {
+    const railViolations = await verifyNavigationRailSwitch(container, flush);
+
+    combinedRouteViolations.push(...railViolations);
+  }
+
+  const report: VerifyReport = { isPassed: combinedRouteViolations.length === 0, violations: combinedRouteViolations };
+
+  return { report, tabs: tabResults, tabsChecked, hasMultiAreaRail };
 }
 
 /**
@@ -294,8 +357,9 @@ export async function verifyMechaneRoutes(options: VerifyMechaneRoutesOptions): 
   const draftResults: Array<{
     readonly path: string;
     readonly label: string;
-    readonly report: VerifyReport;
+    report: VerifyReport;
     readonly tabs: ReadonlyArray<VerifyRouteTabResult>;
+    readonly hasMultiAreaRail: boolean;
     revisitReport?: VerifyReport | undefined;
   }> = [];
 
@@ -318,18 +382,37 @@ export async function verifyMechaneRoutes(options: VerifyMechaneRoutesOptions): 
       await flush?.();
       await Promise.resolve();
 
-      const checked = await verifyRenderedRoute(container, route, options.verifyOptions, flush, warnings);
+      const checked = await verifyRenderedRoute(container, route, options.verifyOptions, flush, warnings, false);
 
       tabsChecked += checked.tabsChecked;
-      draftResults.push({ path: route.path, label, report: checked.report, tabs: checked.tabs });
+      draftResults.push({
+        path: route.path,
+        label,
+        report: checked.report,
+        tabs: checked.tabs,
+        hasMultiAreaRail: checked.hasMultiAreaRail,
+      });
     } else {
       const handle = await options.renderRoute(route.path);
 
       try {
-        const checked = await verifyRenderedRoute(handle.container, route, options.verifyOptions, flush, warnings);
+        const checked = await verifyRenderedRoute(
+          handle.container,
+          route,
+          options.verifyOptions,
+          flush,
+          warnings,
+          true,
+        );
 
         tabsChecked += checked.tabsChecked;
-        draftResults.push({ path: route.path, label, report: checked.report, tabs: checked.tabs });
+        draftResults.push({
+          path: route.path,
+          label,
+          report: checked.report,
+          tabs: checked.tabs,
+          hasMultiAreaRail: checked.hasMultiAreaRail,
+        });
       } finally {
         await handle.unmount();
       }
@@ -396,6 +479,28 @@ export async function verifyMechaneRoutes(options: VerifyMechaneRoutesOptions): 
     }
   } else if (draftResults.length > 0) {
     warnings.push('Navigation revisit no-flash checks were not enabled (pass checkNavigationNoFlash: true).');
+  }
+
+  // Run stateful session NavigationRail switch checks after revisit/back checks so rail clicks never corrupt history.
+  if (options.session !== undefined) {
+    for (const draft of draftResults) {
+      if (!draft.hasMultiAreaRail) {
+        continue;
+      }
+
+      const container = await options.session.navigate(draft.path);
+
+      await flush?.();
+      await Promise.resolve();
+
+      const railViolations = await verifyNavigationRailSwitch(container, flush);
+
+      if (railViolations.length > 0) {
+        const merged = [...draft.report.violations, ...railViolations];
+
+        draft.report = { isPassed: merged.length === 0, violations: merged };
+      }
+    }
   }
 
   const results: ReadonlyArray<VerifyRouteResult> = draftResults.map((item) => {

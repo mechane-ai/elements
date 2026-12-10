@@ -222,14 +222,14 @@ await describe('OutcomeStripCell primitive', async () => {
     assert.ok(missingHtml.includes('Unavailable'));
   });
 
-  await test('allows rendering BarCell and OutcomeStripCell inside DataTableColumn.cell with zero unsafeRefs in mechane-elements-check', () => {
+  await test('allows rendering tableColumns.bar and OutcomeStripCell inside audited tableColumns.unsafeCell in mechane-elements-check', () => {
     const dir = mkdtempSync(join(tmpdir(), 'outcome-strip-check-'));
     try {
       const samplePath = join(dir, 'SampleTable.tsx');
       writeFileSync(
         samplePath,
         [
-          "import { BarCell, OutcomeStripCell } from '@mechane-ai/elements/charts/cells';",
+          "import { OutcomeStripCell } from '@mechane-ai/elements/charts/cells';",
           "import { DataTable, tableColumns } from '@mechane-ai/elements/collections';",
           "import type { DataTableColumn } from '@mechane-ai/elements/collections';",
           '',
@@ -237,18 +237,19 @@ await describe('OutcomeStripCell primitive', async () => {
           '',
           'const columns: readonly DataTableColumn<Row>[] = [',
           "  tableColumns.primary<Row>({ id: 'name', label: 'Opponent', value: (row) => row.name }),",
-          '  {',
+          '  tableColumns.bar<Row>({',
           "    id: 'score',",
           "    label: 'Score',",
-          "    role: 'number',",
-          '    cell: (row) => <BarCell value={row.score} domain={[0, 1]} locale="en-US" format={{ style: \'percent\', maximumFractionDigits: 1 }} />,',
-          '  },',
-          '  {',
+          '    value: (row) => row.score,',
+          '    domain: [0, 1],',
+          '  }),',
+          '  tableColumns.unsafeCell<Row>({',
           "    id: 'outcomes',",
           "    label: 'Outcomes',",
           "    role: 'text',",
+          "    reason: 'OutcomeStripCell renders compact multi-seed categorical pip summaries.',",
           '    cell: (row) => <OutcomeStripCell kind="categorical" counts={{ positive: row.wins, negative: row.losses }} />,',
-          '  },',
+          '  }),',
           '];',
           '',
           'export function SampleTable({ rows }: { readonly rows: readonly Row[] }) {',
@@ -268,9 +269,9 @@ await describe('OutcomeStripCell primitive', async () => {
         ].join('\n'),
       );
 
-      const report = checkElementsPaths([samplePath]);
+      const report = checkElementsPaths([samplePath], { maxUnsafe: 1 });
       assert.deepEqual(report.errors, []);
-      assert.deepEqual(report.unsafeRefs, []);
+      assert.equal(report.unsafeRefs.length, 1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

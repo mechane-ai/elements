@@ -20,6 +20,7 @@ import {
   isCompactIntrinsicRole,
   isCompactTable,
   prepareColumns,
+  resolveTableColumn,
   subscribeToCompactTable,
   TableCellContent,
   tableWidths,
@@ -27,7 +28,7 @@ import {
 } from './data-table-layout.tsx';
 import type { DataTableColumn, RowSizing } from './data-table-layout.tsx';
 import { selectionColumnWidth, tableStyles as styles } from './data-table-styles.ts';
-import { RowTrigger } from './data-table-trigger.tsx';
+import { isRowActionAvailable, RowTrigger } from './data-table-trigger.tsx';
 import type { DataTableRowAction } from './data-table-trigger.tsx';
 import type { SelectionScope } from './selection.ts';
 import { tableCellAlign } from './table-cell-align.ts';
@@ -48,11 +49,16 @@ const sortIcons = { ascending: ArrowUp, descending: ArrowDown, none: ArrowUpDown
 
 export type DataTableWindow = { readonly height: number | 'fill'; readonly estimatedRowHeight?: number };
 
-export type StaticRowAction = { readonly mode: 'static'; readonly reason: string };
+export type StaticRowAction =
+  | { readonly kind: 'static'; readonly reason: string }
+  | { readonly mode: 'static'; readonly reason: string };
 export type RowInteraction<Row> = DataTableRowAction<Row> | StaticRowAction;
 
 function isStaticRowAction<Row>(action: RowInteraction<Row> | undefined): action is StaticRowAction {
-  return action !== undefined && 'mode' in action;
+  return (
+    action !== undefined &&
+    (('kind' in action && action.kind === 'static') || ('mode' in action && action.mode === 'static'))
+  );
 }
 
 function checkRowActionException(action: StaticRowAction): void {
@@ -187,9 +193,10 @@ export function TableRows<Row extends object>({
 }: TableRowsProps<Row> & { isPlaceholder?: boolean; hasSelectionColumn?: boolean }): ReactNode {
   const isVirtualized = window !== undefined;
   const isCompact = useSyncExternalStore(subscribeToCompactTable, isCompactTable, () => false);
+  const resolvedColumns = useMemo(() => suppliedColumns.map((column) => resolveTableColumn(column)), [suppliedColumns]);
   const columns = useMemo(
-    () => prepareColumns(suppliedColumns, isVirtualized, isCompact),
-    [suppliedColumns, isVirtualized, isCompact],
+    () => prepareColumns(resolvedColumns, isVirtualized, isCompact),
+    [resolvedColumns, isVirtualized, isCompact],
   );
 
   const model = useMemo(() => {
@@ -224,7 +231,14 @@ export function TableRows<Row extends object>({
 
   const activeRowAction = isStaticRowAction(rowAction) ? undefined : rowAction;
   const sizing = typeof window?.height === 'string' ? window.height : 'content';
-  const isActionable = activeRowAction !== undefined && activeRowAction.disabled !== true;
+  const actionableRows = useMemo(
+    () => rows.map((row) => isRowActionAvailable(activeRowAction, row)),
+    [rows, activeRowAction],
+  );
+  const firstActionableIndex = actionableRows.indexOf(true);
+  const isActionable = firstActionableIndex !== -1;
+  const rovingTabStopIndex =
+    tabStopIndex !== -1 && actionableRows[tabStopIndex] === true ? tabStopIndex : Math.max(0, firstActionableIndex);
 
   useEndReached({
     end: endElement,
@@ -256,7 +270,7 @@ export function TableRows<Row extends object>({
     estimate: rowSizing === 'fixed' ? tableGeometry.rowHeight : (window?.estimatedRowHeight ?? tableGeometry.rowHeight),
     margin: headerHeight,
     // The Tab stop's row, and the focused row with its neighbors, stay rendered so Tab continues from them.
-    keep: () => [Math.max(0, tabStopIndex), focusedIndex - 1, focusedIndex, focusedIndex + 1],
+    keep: () => [rovingTabStopIndex, focusedIndex - 1, focusedIndex, focusedIndex + 1],
     onEnd: onEndReached,
   });
 
@@ -297,6 +311,7 @@ export function TableRows<Row extends object>({
       return row === undefined ? undefined : (activeRowAction?.label?.(row) ?? selectionLabel?.(row));
     },
     isActionable,
+    isRowActionable: (index) => actionableRows[index] === true,
     reveal: (index) => {
       if (window !== undefined) {
         rowWindow.scrollToIndex(index);
@@ -452,107 +467,111 @@ export function TableRows<Row extends object>({
             }
           }}
         >
-          {rendered.map(({ row, index, spacerHeight }) => (
-            <Fragment key={row.id}>
-              {spacerHeight > 0 && (
-                <tr aria-hidden="true">
-                  <td colSpan={columnCount} {...stylex.props(styles.spacer(spacerHeight))} />
-                </tr>
-              )}
-              <tr
-                data-index={index}
-                data-row-id={row.id}
-                aria-rowindex={window === undefined ? undefined : index + 2}
-                ref={window === undefined || rowSizing === 'fixed' ? undefined : rowWindow.measure(index)}
-                onPointerMove={(event) => {
-                  if (event.pointerType === 'mouse') {
-                    setHoveredId(row.id);
-                  }
-                }}
-                onPointerEnter={(event) => {
-                  if (event.pointerType === 'mouse') {
-                    setHoveredId(row.id);
-                  }
-                }}
-                onPointerLeave={() => {
-                  setHoveredId((current) => (current === row.id ? undefined : current));
-                }}
-                onPointerDown={(event) => {
-                  if (event.pointerType !== 'mouse') {
-                    setHoveredId(undefined);
-                  }
-                }}
-                onFocus={() => {
-                  setHoveredId(undefined);
-                  setFocus({ id: row.id, isWithin: true });
-                }}
-                {...stylex.props(
-                  styles.row,
-                  isActionable && styles.actionable,
-                  (selectedIds?.has(row.id) === true || activeRowId === row.id) && styles.selected,
-                )}
-              >
-                {hasSelectionColumn && (
-                  <td {...stylex.props(styles.cell, styles.selection, styles.rowControl)}>
-                    {selectedIds !== undefined && (
-                      <Checkbox.Root
-                        aria-label={selectionLabel(row.original)}
-                        checked={selectedIds.has(row.id)}
-                        onCheckedChange={(_, details) => results.toggleRow(row.id, details.event)}
-                      >
-                        <Checkbox.Indicator />
-                      </Checkbox.Root>
-                    )}
-                  </td>
-                )}
-                {columns.map((column, columnIndex) => {
-                  const hasGutter = hasOpposingAlignGutter(columns, columnIndex, isCompact);
-                  const cell = (
-                    <TableCellContent
-                      role={column.role}
-                      isFixed={rowSizing === 'fixed'}
-                      shouldTruncate={column.shouldTruncate}
-                    >
-                      {column.cell(row.original)}
-                    </TableCellContent>
-                  );
+          {rendered.map(({ row, index, spacerHeight }) => {
+            const rowIsActionable = actionableRows[index] === true;
 
-                  return (
-                    <td
-                      key={column.id}
-                      data-record-label={columnIndex === actionColumnIndex || undefined}
-                      data-mechane-table-align={tableCellAlign(column.role)}
-                      {...stylex.props(
-                        styles.cell,
-                        cellSizingStyles[rowSizing],
-                        columnRoleStyles[column.role],
-                        hasGutter && styles.opposingGutter,
-                        column.width !== undefined && styles.width(column.width),
-                        !isVirtualized &&
-                          column.width === undefined &&
-                          (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleCell),
-                        column.isSecondary === true && styles.secondary,
-                      )}
-                    >
-                      {activeRowAction !== undefined && columnIndex === actionColumnIndex ? (
-                        <RowTrigger
-                          index={index}
-                          recordId={row.id}
-                          row={row.original}
-                          action={activeRowAction}
-                          isActive={activeRowId === row.id}
+            return (
+              <Fragment key={row.id}>
+                {spacerHeight > 0 && (
+                  <tr aria-hidden="true">
+                    <td colSpan={columnCount} {...stylex.props(styles.spacer(spacerHeight))} />
+                  </tr>
+                )}
+                <tr
+                  data-index={index}
+                  data-row-id={row.id}
+                  aria-rowindex={window === undefined ? undefined : index + 2}
+                  ref={window === undefined || rowSizing === 'fixed' ? undefined : rowWindow.measure(index)}
+                  onPointerMove={(event) => {
+                    if (event.pointerType === 'mouse') {
+                      setHoveredId(row.id);
+                    }
+                  }}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === 'mouse') {
+                      setHoveredId(row.id);
+                    }
+                  }}
+                  onPointerLeave={() => {
+                    setHoveredId((current) => (current === row.id ? undefined : current));
+                  }}
+                  onPointerDown={(event) => {
+                    if (event.pointerType !== 'mouse') {
+                      setHoveredId(undefined);
+                    }
+                  }}
+                  onFocus={() => {
+                    setHoveredId(undefined);
+                    setFocus({ id: row.id, isWithin: true });
+                  }}
+                  {...stylex.props(
+                    styles.row,
+                    rowIsActionable && styles.actionable,
+                    (selectedIds?.has(row.id) === true || activeRowId === row.id) && styles.selected,
+                  )}
+                >
+                  {hasSelectionColumn && (
+                    <td {...stylex.props(styles.cell, styles.selection, styles.rowControl)}>
+                      {selectedIds !== undefined && (
+                        <Checkbox.Root
+                          aria-label={selectionLabel(row.original)}
+                          checked={selectedIds.has(row.id)}
+                          onCheckedChange={(_, details) => results.toggleRow(row.id, details.event)}
                         >
-                          {cell}
-                        </RowTrigger>
-                      ) : (
-                        cell
+                          <Checkbox.Indicator />
+                        </Checkbox.Root>
                       )}
                     </td>
-                  );
-                })}
-              </tr>
-            </Fragment>
-          ))}
+                  )}
+                  {columns.map((column, columnIndex) => {
+                    const hasGutter = hasOpposingAlignGutter(columns, columnIndex, isCompact);
+                    const cell = (
+                      <TableCellContent
+                        role={column.role}
+                        isFixed={rowSizing === 'fixed'}
+                        shouldTruncate={column.shouldTruncate}
+                      >
+                        {column.cell(row.original)}
+                      </TableCellContent>
+                    );
+
+                    return (
+                      <td
+                        key={column.id}
+                        data-record-label={columnIndex === actionColumnIndex || undefined}
+                        data-mechane-table-align={tableCellAlign(column.role)}
+                        {...stylex.props(
+                          styles.cell,
+                          cellSizingStyles[rowSizing],
+                          columnRoleStyles[column.role],
+                          hasGutter && styles.opposingGutter,
+                          column.width !== undefined && styles.width(column.width),
+                          !isVirtualized &&
+                            column.width === undefined &&
+                            (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleCell),
+                          column.isSecondary === true && styles.secondary,
+                        )}
+                      >
+                        {rowIsActionable && activeRowAction !== undefined && columnIndex === actionColumnIndex ? (
+                          <RowTrigger
+                            index={index}
+                            recordId={row.id}
+                            row={row.original}
+                            action={activeRowAction}
+                            isActive={activeRowId === row.id}
+                          >
+                            {cell}
+                          </RowTrigger>
+                        ) : (
+                          cell
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              </Fragment>
+            );
+          })}
           {window !== undefined && trailingSpace > 0 && (
             <tr aria-hidden="true">
               <td colSpan={columnCount} {...stylex.props(styles.spacer(trailingSpace))} />
@@ -596,14 +615,20 @@ export function TableRows<Row extends object>({
       return;
     }
 
+    const targetIndex = actionableRows[index] === true ? index : firstActionableIndex;
+
+    if (targetIndex === -1) {
+      return;
+    }
+
     const frame = requestAnimationFrame(() => {
-      if (api.focusRow(index)) {
+      if (api.focusRow(targetIndex)) {
         restoredFocusId.current = focusRowId;
       }
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [rowIds, focusRowId, isActionable, api]);
+  }, [rowIds, focusRowId, isActionable, api, actionableRows, firstActionableIndex]);
 
   return (
     <div {...stylex.props(styles.frame, frameStyles[sizing])}>

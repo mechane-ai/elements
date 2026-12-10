@@ -2,12 +2,28 @@ import { createContext, useContext } from 'react';
 import type { Context } from 'react';
 
 /**
- * Marks a sole primary surface hosted directly inside a named tab (`WorkspacePage` or `RecordPage.View`). Charts
- * reading this context automatically suppress their redundant visible title while preserving the accessible label.
+ * Internal chart header ownership context. Charts always render their own visible header row (`kind: 'self'`) unless
+ * a recognized host (a sole-surface tab or article figure) explicitly supplies a real visible heading owner
+ * (`kind: 'host'`) bound to that exact surface.
  */
+export type ChartHeaderOwner =
+  | { readonly kind: 'self' }
+  | { readonly kind: 'host'; readonly surfaceId: string; readonly headingId: string };
+
+const SELF_OWNER: ChartHeaderOwner = Object.freeze({ kind: 'self' });
+
+export const ChartHeaderOwnerContext: Context<ChartHeaderOwner> = createContext<ChartHeaderOwner>(SELF_OWNER);
+
+export function useChartHeaderOwner(): ChartHeaderOwner {
+  return useContext(ChartHeaderOwnerContext);
+}
+
+/** Internal compatibility helper for sole-surface tab checks. */
 export const TabSoleSurfaceContext: Context<boolean> = createContext<boolean>(false);
 
-/** Returns `true` when the component is the sole surface inside a named tab. */
 export function useIsTabSoleSurface(): boolean {
-  return useContext(TabSoleSurfaceContext);
+  const owner = useContext(ChartHeaderOwnerContext);
+  const legacy = useContext(TabSoleSurfaceContext);
+
+  return owner.kind === 'host' || legacy;
 }

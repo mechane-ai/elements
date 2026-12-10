@@ -63,7 +63,7 @@ const loaderHook = registerHooks({
 });
 
 const { StatusMatrix, resolveStatusMatrixNavigation } = await import('../packages/charts/src/matrix/index.ts');
-const { TabSoleSurfaceContext } = await import('../packages/charts/src/index.ts');
+const { ChartHeaderOwnerContext } = await import('../packages/foundations/src/tab-sole-surface-context.tsx');
 
 // Compile-time type contract check (enforced by `pnpm run typecheck`)
 const validOutcomes: Readonly<Record<string, StatusMatrixOutcome>> = {
@@ -258,7 +258,9 @@ function buildMockDocumentFromHtml(html: string): Document {
     const parent = stack.at(-1) ?? root;
 
     if (text !== undefined) {
-      parent.textContent += text;
+      for (const ancestor of stack) {
+        ancestor.textContent += text;
+      }
       continue;
     }
 
@@ -549,13 +551,14 @@ await describe('StatusMatrix primitive', async () => {
       }),
     );
 
-    const doc = buildMockDocumentFromHtml(`<main><div data-mechane-bleed="inset">${chartHtml}</div></main>`);
+    const doc = buildMockDocumentFromHtml(
+      `<main data-mechane-page="workspace"><div data-mechane-bleed="inset">${chartHtml}</div></main>`,
+    );
     const report = verifyMechaneDocument(doc);
     assert.deepEqual(report.violations, []);
 
     const source = readFileSync(resolve(REPO_ROOT, 'packages/charts/src/matrix/status-matrix.tsx'), 'utf8');
     assert.match(source, /isCurrentPageClick/);
-    assert.match(source, /useIsTabSoleSurface/);
     assert.match(source, /\[conditions\.reducedMotion\]: 'none'/);
     assert.match(source, /fontVariantNumeric: 'tabular-nums'/);
     assert.doesNotMatch(source, /fallback/i);
@@ -566,8 +569,8 @@ await describe('StatusMatrix primitive', async () => {
   await test('enforces accessible grid name, row summary aria-describedby, duplicate ID safety, retrying glyph, progress %, and TabSoleSurfaceContext', () => {
     const html = renderToStaticMarkup(
       createElement(
-        TabSoleSurfaceContext.Provider,
-        { value: true },
+        ChartHeaderOwnerContext.Provider,
+        { value: { kind: 'host', surfaceId: 'tab-surface', headingId: 'tab-matrix' } },
         createElement(StatusMatrix, {
           title: 'Live tournament matrix',
           locale: 'en-US',

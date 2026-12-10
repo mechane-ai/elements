@@ -2,6 +2,73 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.132.0
+
+elements `0.132.0` unifies all five page archetypes under one closed-descriptor grammar with private `WeakMap` surfaces
+and automatic skeletons, introduces `MechaneApp` and coupled `AppShell` navigation, enforces unconditional chart chrome
+and first-class `Matrix` actions, brands `TableColumn` and `DetailItem`, adds nullable `rowAction`, `useReadAll`, and
+`readAfter`, deletes `StagePipeline`, owns global CSS completely, and expands AST and DOM enforcement.
+
+### Breaking changes
+
+- **Unified 5-page closed-descriptor grammar (`CollectionPage`, `RecordPage`, `WorkspacePage`, `WorkbenchPage`, `FocusPage`).**
+  - `RecordPage.View` is promoted to `RecordPage` from `@mechane-ai/elements/layout`.
+  - All five pages share identical top-level slots: `title`, `read`, `actions`, `status`, `alert`, and `body`.
+  - Legacy slots are removed and rejected at compile time (`?: never`) and by `mechane/closed-page-body`: `children`,
+    `content`, `items`, `bleed`, `metrics`, `hero`, `placeholder`, `description`, `aside`, `banner`, and `header`.
+  - Page bodies accept only opaque `Surface<Kind, Data>` descriptors (`collectionSurface`, `detailsSurface`,
+    `metricsSurface`, `chartSurface`, `matrixSurface`, `formSurface`, `readingSurface`, `viewportSurface`,
+    `conversationSurface`, `workbenchSurface`). There are no `*(node: ReactNode)` overloads. Delete manual
+    `placeholder` JSX—every surface automatically derives its own geometry-matched loading skeleton.
+  - `SingleBody` accepts `{ kind: 'single', surface, facts?, properties? }` (`facts`: 0–4 inline facts via `UpToFour`;
+    `properties`: `detailsSurface`).
+  - `TabbedBody` (`{ kind: 'tabs', label, tabs: TwoOrMore<{ id, label, body }> }`) and `RouteTabsBody`
+    (`{ kind: 'route-tabs', label, tabs, selectedId, onNavigate?, body }`) unify tab shapes (`body` replaces
+    `content`/`bleed`/`outlet`) and forbid `facts` and `properties` above the tab bar.
+- **Coupled `AppShell` navigation, internal `NavigationRail`, and `SidebarSwitcher` without `eyebrow`.**
+  - Replace disconnected `AppShell` `rail`, `sidebar`, and `sidebarHeader` props with coupled
+    `navigation: { kind: 'single', area } | { kind: 'areas', areas: TwoOrMore<AppArea>, currentAreaId }`, `scope`, and
+    `accountFooter`—or adopt `MechaneApp` as the single root.
+  - `NavigationRail` is now internal.
+  - `SidebarSwitcher` drops `eyebrow` (derived automatically from shell `appName` with deduplication).
+- **Removed `hideTitle` across all charts.** Standalone charts always render `ChartHeading` matching `CollectionSection`
+  chrome. Only internal `ChartHeaderOwnerContext` from a real sole-surface tab or article figure suppresses it.
+- **Branded `TableColumn<Row>` (`DataTableColumn<Row>`) and `DetailItem`.**
+  - Plain object literal column definitions are rejected at compile time (`[TABLE_COLUMN_BRAND]`). Build every column
+    with `tableColumns.*` (or audited `tableColumns.unsafeCell` with a static `reason` >= 10 chars).
+  - Plain object literal detail items are rejected; build every item with `detailItems.*`.
+- **Deleted `StagePipeline`.** Replace with the calm Linear/Vercel/GitHub Actions live run-jobs pattern: `RecordPage`
+  `status` + inline `facts` (Completed, Elapsed) + `collectionSurface` of jobs/matches with nullable `rowAction.href` +
+  `detailsSurface` `rawPayload`, keeping execution state separate from win/loss outcomes.
+- **Cleaned `PageAction`.** Removed `appearance: 'link'`, `trailingIcon`, and toolbar `variant`/`tone` overrides.
+- **`WorkbenchPage` / `workbenchSurface` inspector rail defaults to closed.** Pass explicit disclosure state only when
+  needed; `viewportSurface` and `conversationSurface` replace raw JSX children inside workbenches.
+- **Zero consumer CSS (`@mechane-ai/elements/styles.css` ships global `@layer reset`).** Delete local `.css` files,
+  custom `<style>` tags, inline `style`, style overrides, and consumer `data-mechane-*` attributes. `mechane-elements-check`
+  rejects them via `no-consumer-stylesheet`, `no-consumer-style-authoring`, `no-style-override`, `no-style-injection`,
+  and `no-reserved-markers`.
+
+### Adopt
+
+- **`MechaneApp` single application root** from `@mechane-ai/elements/layout` — owns `ThemeProvider`, `Toaster`,
+  `SkipLink`, `LoadingScope` (keyed by `route.key`), `document.title`, and `areas` navigation (`route.areaId === null`
+  renders `FocusPage` cleanly without nesting `<main>`).
+- **Nullable `rowAction` (`ItemAction<Row>`)** — `{ kind: 'navigation', href: (row) => string | null }`: returning
+  `null` renders a plain non-interactive row (zero hover/link) and activates in place once ready.
+- **`tableColumns.bar` and `tableColumns.progress`** from `@mechane-ai/elements/collections` for inline magnitude bars
+  and job/task progress columns with automatic numeric sorting.
+- **Honest multi-read composition (`useReadAll` and `readAfter`)** from `@mechane-ai/elements/feedback` — `useReadAll`
+  enforces atomic last-complete-group retention with immediate clear on `resourceKey` change or `kind: 'forbidden'`;
+  `readAfter` chains dependent reads cleanly without premature verdicts.
+- **Upgraded `Matrix` & `matrixSurface`** from `@mechane-ai/elements/charts` — defaults to `cellValues="auto"`, applies
+  `axisLabel ?? label` in both `values` and `strip` modes, supports `cell.ariaLabel`, and adds `cellAction`, `rowAction`,
+  and `columnAction` (`ItemAction`, mutually exclusive with `selected`/`onSelectedChange`).
+- **Expanded AST (34 rules) & DOM/route verification** — `mechane-elements-check` adds `no-consumer-stylesheet`,
+  `no-consumer-style-authoring`, `no-style-override`, `no-style-injection`, `no-reserved-markers`, `closed-page-body`,
+  and `no-compound-nav-label`; `verifyMechaneDocument` adds `unowned-page-content`, `surface-owner-mismatch`,
+  `unexpected-nested-surface`, `chart-header-owner-missing`, `invalid-summary-content`, `rail-sidebar-area-mismatch`,
+  and `toolbar-action-appearance`; `verifyMechaneRoutes` clicks rail areas automatically.
+
 ## 0.130.0
 
 elements `0.130.0` completes full interaction ownership across forms, atomic collection queries, unified actions, stable-tree

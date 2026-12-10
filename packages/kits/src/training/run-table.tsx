@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { BarCell, SparkCell } from '../../../charts/src/cells/index.ts';
 import { formatValue, MISSING_VALUE_TEXT, ToneScope } from '../../../charts/src/index.ts';
 import type { FigureProps, ValueFormat } from '../../../charts/src/index.ts';
+import { createInternalTableColumns } from '../../../collections/src/data-table-layout.tsx';
 import { DataTable, DataTablePlaceholder, DataTableText } from '../../../collections/src/index.ts';
 import type { DataTableColumn, DataTableSort } from '../../../collections/src/index.ts';
 import { Status, Text } from '../../../core/src/index.ts';
@@ -204,7 +205,7 @@ export function RunTable({
     return current?.direction === 'descending' ? -order : order;
   });
 
-  const layout: ReadonlyArray<DataTableColumn<RunRecord>> = [
+  const layout: ReadonlyArray<DataTableColumn<RunRecord>> = createInternalTableColumns<RunRecord>([
     {
       id: 'name',
       label: labels.name,
@@ -271,7 +272,7 @@ export function RunTable({
           />
         ),
     })),
-  ];
+  ]);
 
   if (status === 'loading') {
     return <DataTablePlaceholder caption={title} columns={layout} rows={runs.length} />;

@@ -1,8 +1,9 @@
 import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
+import type { ItemAction } from '../../../foundations/src/action.ts';
 import { conditions } from '../../../foundations/src/constants.stylex.ts';
 import { colors, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
-import { MatrixMark } from './matrix-mark.tsx';
+import { MatrixMark, renderMatrixAxisLabel } from './matrix-mark.tsx';
 import type { MatrixCellView } from './matrix-mark.tsx';
 import type { MatrixAxisItem } from './matrix-types.ts';
 
@@ -78,6 +79,8 @@ export type MatrixStripProps = {
   /** The drawn cell at a coordinate, or undefined where the matrix leaves a blank. */
   readonly viewAt: (rowId: string, columnId: string) => MatrixCellView | undefined;
   readonly isSelectable: boolean;
+  readonly rowAction?: ItemAction<MatrixAxisItem> | undefined;
+  readonly columnAction?: ItemAction<MatrixAxisItem> | undefined;
 };
 
 function appearance(view: MatrixCellView): ReadonlyArray<stylex.StyleXStyles | false> {
@@ -108,6 +111,8 @@ export function MatrixStrip({
   headers,
   viewAt,
   isSelectable,
+  rowAction,
+  columnAction,
 }: MatrixStripProps): ReactNode {
   return (
     <div {...stylex.props(styles.grid(columns.length))}>
@@ -122,34 +127,46 @@ export function MatrixStrip({
       <span aria-hidden {...stylex.props(styles.header, styles.title)}>
         {rowTitle}
       </span>
-      {columns.map((column) => (
-        <span
-          key={column.id}
-          aria-hidden
-          title={column.label}
-          {...stylex.props(styles.header, headerStyles[headers], fonts[font])}
-        >
-          {column.axisLabel ?? column.label}
-        </span>
-      ))}
-      {rows.map((row) => (
-        <div key={row.id} {...stylex.props(styles.row)}>
-          <span aria-hidden title={row.label} {...stylex.props(styles.rowLabel, fonts[font])}>
-            {row.label}
-          </span>
-          {columns.map((column) => {
-            const view = viewAt(row.id, column.id);
+      {columns.map((column) => {
+        const axis = renderMatrixAxisLabel(column, columnAction);
 
-            return view === undefined ? (
-              <span key={column.id} aria-hidden {...stylex.props(styles.blank)} />
-            ) : (
-              <MatrixMark key={column.id} view={view} isSelectable={isSelectable} appearance={appearance(view)}>
-                {stripGlyph(view)}
-              </MatrixMark>
-            );
-          })}
-        </div>
-      ))}
+        return (
+          <span
+            key={column.id}
+            aria-hidden={axis.isInteractive ? undefined : true}
+            title={column.label}
+            {...stylex.props(styles.header, headerStyles[headers], fonts[font])}
+          >
+            {axis.content}
+          </span>
+        );
+      })}
+      {rows.map((row) => {
+        const axis = renderMatrixAxisLabel(row, rowAction);
+
+        return (
+          <div key={row.id} {...stylex.props(styles.row)}>
+            <span
+              aria-hidden={axis.isInteractive ? undefined : true}
+              title={row.label}
+              {...stylex.props(styles.rowLabel, fonts[font])}
+            >
+              {axis.content}
+            </span>
+            {columns.map((column) => {
+              const view = viewAt(row.id, column.id);
+
+              return view === undefined ? (
+                <span key={column.id} aria-hidden {...stylex.props(styles.blank)} />
+              ) : (
+                <MatrixMark key={column.id} view={view} isSelectable={isSelectable} appearance={appearance(view)}>
+                  {stripGlyph(view)}
+                </MatrixMark>
+              );
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
+import { createInternalTableColumns } from '../../../collections/src/data-table-layout.tsx';
 import { DataTable } from '../../../collections/src/index.ts';
-import type { DataTableColumn } from '../../../collections/src/index.ts';
 import { themeProps } from '../../../foundations/src/theme.tsx';
 import { colors, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ToneScope } from '../figure/tone-scope.tsx';
@@ -222,7 +222,7 @@ export const OutcomeStrip: Story = {
   ),
 };
 
-const columns = [
+const columns = createInternalTableColumns<Model>([
   { id: 'model', label: 'Model', role: 'primary', cell: (row) => row.name },
   {
     id: 'passRate',
@@ -270,7 +270,7 @@ const columns = [
     width: 140,
     cell: (row) => <ChangeCell value={row.change} positiveIs="good" locale="en-US" format={points} />,
   },
-] satisfies ReadonlyArray<DataTableColumn<Model>>;
+]);
 
 function ModelTable(): ReactNode {
   return (

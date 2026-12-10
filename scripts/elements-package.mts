@@ -23,7 +23,7 @@ export type ElementsReleaseMetadata = {
 export function buildElementsPackage(
   source: string,
   destination: string,
-  options: { readonly allowDirty?: boolean } = {},
+  options: { readonly allowDirty?: boolean; readonly skipBuild?: boolean } = {},
 ): ElementsReleaseMetadata {
   const root = resolve(source);
   const output = resolve(destination);
@@ -48,7 +48,9 @@ export function buildElementsPackage(
   assert.equal(manifest.name, '@mechane-ai/elements');
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
   mkdirSync(output, { recursive: true });
-  execFileSync('pnpm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
+  if (options.skipBuild !== true || !existsSync(join(root, 'dist'))) {
+    execFileSync('pnpm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
+  }
 
   const staged = join(output, 'package');
   const distribution = join(staged, 'dist');

@@ -1,11 +1,10 @@
-import { CollectionPage, createQueryCodec, tableColumns } from '@mechane-ai/elements/collections';
+import { CollectionPage, collectionSurface, createQueryCodec, tableColumns } from '@mechane-ai/elements/collections';
 import type {
   CollectionQueryChangeDetails,
   CollectionQueryState,
   DataTableColumn,
 } from '@mechane-ai/elements/collections';
-import { mapReadState } from '@mechane-ai/elements/feedback';
-import type { FreshnessState, ReadState } from '@mechane-ai/elements/feedback';
+import type { FreshnessState, PageRead, ReadState } from '@mechane-ai/elements/feedback';
 
 export type Worker = { readonly id: string; readonly name: string; readonly status: 'Available' | 'Busy' };
 
@@ -50,6 +49,27 @@ export const workerQueryCodec = createQueryCodec({
   pageSize: PAGE_SIZE,
 });
 
+function toPageRead(result: WorkerRead): PageRead<WorkerPage> {
+  const resourceKey = result.resourceKey ?? 'workers';
+
+  if (result.status === 'ready') {
+    return { status: 'ready', data: result.data, resourceKey };
+  }
+
+  if (result.status === 'pending') {
+    return { status: 'pending', ...(result.data !== undefined && { data: result.data }), resourceKey };
+  }
+
+  return {
+    status: 'failed',
+    message: result.message,
+    ...(result.kind !== undefined && { kind: result.kind }),
+    ...(result.onRetry !== undefined && { onRetry: result.onRetry }),
+    ...(result.data !== undefined && { data: result.data }),
+    resourceKey,
+  };
+}
+
 function deriveFreshness(result: WorkerRead): FreshnessState | undefined {
   if (result.data === undefined) {
     return undefined;
@@ -69,9 +89,10 @@ function deriveFreshness(result: WorkerRead): FreshnessState | undefined {
 }
 
 /**
- * Build a board feed, list, or server-paged collection with atomic CollectionQuery (`mode: 'atomic'`),
- * `createQueryCodec` URL serialization, typed `tableColumns.*`, live Freshness in its header, and links to records.
- * The route owns query state. The server authorizes, filters, and sorts before paging.
+ * Build a board feed, list, or server-paged collection with `CollectionPage` + `collectionSurface`, atomic
+ * CollectionQuery (`mode: 'atomic'`), `createQueryCodec` URL serialization, typed `tableColumns.*`, live Freshness
+ * in its header, and canonical navigation row actions. The route owns query state; the server authorizes, filters,
+ * and sorts before paging.
  */
 export function SearchableCollection({ query, result, onQueryChange, workerHref, onOpen, freshness }: CollectionProps) {
   const page = result.data;
@@ -85,34 +106,46 @@ export function SearchableCollection({ query, result, onQueryChange, workerHref,
   return (
     <CollectionPage
       title="Workers"
-      read={mapReadState(result, (current) => current.rows)}
+      read={toPageRead(result)}
       {...(headerFreshness !== undefined && { freshness: headerFreshness })}
       errorTitle="Could not load workers"
-      columns={columns}
-      getRowId={(worker) => worker.id}
-      query={{
-        mode: 'atomic',
-        value: query,
-        search: { label: 'Find workers' },
-        filters: [{ id: 'status', label: 'Status', defaultValue: '', options: statusOptions }],
-        sortableColumns: workerQueryCodec.sortableColumns,
-        pageSize: PAGE_SIZE,
-        onQueryChange,
+      body={{
+        kind: 'single',
+        surface: collectionSurface<Worker, WorkerPage, WorkerFilters>({
+          caption: 'Workers',
+          data: (current) => current.rows,
+          columns,
+          getRowId: (worker) => worker.id,
+          query: {
+            mode: 'atomic',
+            value: query,
+            search: { label: 'Find workers' },
+            filters: [{ id: 'status', label: 'Status', defaultValue: '', options: statusOptions }],
+            sortableColumns: workerQueryCodec.sortableColumns,
+            pageSize: PAGE_SIZE,
+            onQueryChange,
+          },
+          rowAction: {
+            kind: 'navigation',
+            label: (worker) => `Open ${worker.name}`,
+            href: workerHref,
+            ...(onOpen !== undefined && {
+              onNavigate: (worker) => {
+                onOpen(worker);
+              },
+            }),
+          },
+          ...(page !== undefined && {
+            pagination: {
+              description: `Page ${page.number}`,
+              previous: { disabled: !isReady || query.page <= 1, onClick: () => goToPage(query.page - 1) },
+              next: { disabled: !isReady || !page.hasNext, onClick: () => goToPage(query.page + 1) },
+            },
+          }),
+          emptyTitle: 'No workers yet.',
+          filteredEmptyTitle: 'No workers match your search or filters.',
+        }),
       }}
-      rowAction={{
-        label: (worker) => `Open ${worker.name}`,
-        href: workerHref,
-        ...(onOpen !== undefined && { onActivate: onOpen }),
-      }}
-      {...(page !== undefined && {
-        pagination: {
-          description: `Page ${page.number}`,
-          previous: { disabled: !isReady || query.page <= 1, onClick: () => goToPage(query.page - 1) },
-          next: { disabled: !isReady || !page.hasNext, onClick: () => goToPage(query.page + 1) },
-        },
-      })}
-      empty="No workers yet."
-      filteredEmpty="No workers match your search or filters."
     />
   );
 }

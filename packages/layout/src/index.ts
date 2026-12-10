@@ -4,8 +4,11 @@ export type {
   Action,
   ActionConfirmation,
   ActionConsequence,
+  AlertSpec,
   CopyAction,
-  ExclusivePageActions,
+  DocumentSurfaceKind,
+  Fact,
+  ItemAction,
   LocalAction,
   MutateAction,
   NavigationAction,
@@ -13,40 +16,62 @@ export type {
   PageAction,
   PageActionMenuItem,
   PageActions,
-  PageSurface,
+  PageBody,
+  PageReadInput,
+  SingleBody,
+  StatusSpec,
+  Surface,
   SurfaceBleed,
   SurfaceDescriptor,
   SyncVoid,
   TabSelectionProps,
-  WorkspaceBody,
+  Value,
   WorkspaceBreadcrumb,
   WorkspacePagePlaceholderProps,
   WorkspacePageProps,
   WorkspaceRouteTab,
-  WorkspaceSurfaceBody,
   WorkspaceTab,
 } from './workspace-page.tsx';
-export { TabSoleSurfaceContext, useIsTabSoleSurface } from '../../foundations/src/tab-sole-surface-context.tsx';
 export { DevToolsBar, useDevToolsBar } from './devtools-bar.tsx';
-export type { AppShellProps, AppShellSidebarFooter } from './app-shell.tsx';
+export type {
+  AppArea,
+  AppShellProps,
+  ShellAccountFooter,
+  ShellNavigation,
+  ShellScopeSwitcher,
+  SidebarGroup,
+  SidebarLink,
+} from './app-shell.tsx';
 export { AppShell } from './app-shell.tsx';
-export { NavigationRail, NavigationRailPlaceholder } from './navigation-rail.tsx';
-export type { NavigationRailLink, NavigationRailProps } from './navigation-rail.tsx';
-export { NavigationRailMenu } from './navigation-rail-menu.tsx';
+export { MechaneApp } from './mechane-app.tsx';
+export type { MechaneAppProps, MechaneRoute } from './mechane-app.tsx';
 export type { NavigationRailMenuProps } from './navigation-rail-menu.tsx';
 export { ReadingColumn } from './reading-column.tsx';
 export { FocusPage } from './focus-page.tsx';
-export { Workbench, WorkbenchPage, WorkbenchScroll, WorkbenchFooter } from './workbench.tsx';
-export type { WorkbenchBack, WorkbenchInspector, WorkbenchPageProps, WorkbenchProps } from './workbench.tsx';
+export type { FocusPageProps, FocusSurfaceKind } from './focus-page.tsx';
+export {
+  InspectorRailContext,
+  WorkbenchFooter,
+  WorkbenchPage,
+  WorkbenchScroll,
+  useIsInspectorRail,
+  workbenchSurface,
+} from './workbench.tsx';
 export type {
-  RecordPageHeaderProps,
-  RecordPageTab,
-  RecordPageViewAside,
-  RecordPageViewBody,
-  RecordPageViewLoaded,
-  RecordPageViewProps,
-} from './record-page.tsx';
+  DisclosureState,
+  InspectorBody,
+  InspectorSurfaceKind,
+  WorkbenchBack,
+  WorkbenchInspectorSpec,
+  WorkbenchPageProps,
+  WorkbenchPageSurfaceKind,
+  WorkbenchPrimaryKind,
+  WorkbenchSurfaceSpec,
+} from './workbench.tsx';
+export { readingSurface } from './surfaces.tsx';
+export type { ReadingSection, ReadingSurfaceSpec } from './surfaces.tsx';
 export { RecordPage } from './record-page.tsx';
+export type { RecordBack, RecordPageProps } from './record-page.tsx';
 export type {
   NavigationLinkProps,
   SidebarBrandProps,
@@ -55,11 +80,11 @@ export type {
 } from './sidebar.tsx';
 export {
   Navigation,
-  NavigationSection,
   NavigationItem,
   NavigationLink,
+  NavigationSection,
   SidebarBrand,
-  SidebarSwitcher,
-  SidebarLabel,
   SidebarFooter,
+  SidebarLabel,
+  SidebarSwitcher,
 } from './sidebar.tsx';

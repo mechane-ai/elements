@@ -77,7 +77,46 @@ export type InspectorProps = ComponentProps<'div'> & {
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
-export type DetailItem = { readonly label: string; readonly value: ReactNode };
+declare const DETAIL_ITEM_BRAND: unique symbol;
+
+/**
+ * Opaque branded detail item produced exclusively by `detailItems.*`.
+ * Exposes no public `value` property; rendered content lives in a module-private `WeakMap` so spread clones
+ * (`{ ...detailItems.text(...), value: ... }`) and hand-built objects are rejected at compile time and runtime.
+ */
+export type DetailItem = { readonly [DETAIL_ITEM_BRAND]: true; readonly label: string };
+
+/** Full internal detail item record stored in the module-private `WeakMap`. */
+export type InternalDetailItem = { readonly label: string; readonly value: ReactNode };
+
+const DETAIL_ITEM_REGISTRY = new WeakMap<object, InternalDetailItem>();
+
+const DETAIL_ITEM_PROVENANCE_ERROR =
+  'Detail items must be created with detailItems.* factories, not cloned or hand-built.';
+
+/** Internal factory for `detailItems.*` builders. Not exported publicly. */
+export function createInternalDetailItem(label: string, value: ReactNode): DetailItem {
+  const handle = Object.freeze({ label }) as DetailItem;
+
+  DETAIL_ITEM_REGISTRY.set(handle, { label, value });
+
+  return handle;
+}
+
+/** Resolves the private label/value record for a factory-issued `DetailItem`. Throws on clones or hand-built objects. */
+export function resolveDetailItem(item: DetailItem): InternalDetailItem {
+  if (typeof item !== 'object' || item === null) {
+    throw new Error(DETAIL_ITEM_PROVENANCE_ERROR);
+  }
+
+  const record = DETAIL_ITEM_REGISTRY.get(item);
+
+  if (record === undefined) {
+    throw new Error(DETAIL_ITEM_PROVENANCE_ERROR);
+  }
+
+  return record;
+}
 
 export type DetailsProps = ComponentProps<'dl'> & {
   readonly items: ReadonlyArray<DetailItem>;
@@ -163,7 +202,7 @@ export function Inspector({
   );
 }
 
-function DetailValue({ value, label }: DetailItem): ReactNode {
+function DetailValue({ value, label }: { readonly label: string; readonly value: ReactNode }): ReactNode {
   const reading = typeof value === 'number' ? String(value) : value;
 
   if (typeof reading === 'string') {
@@ -180,13 +219,14 @@ function DetailValue({ value, label }: DetailItem): ReactNode {
 export function Details({ items, rawPayload, rawPayloadLabel = 'View JSON', ...props }: DetailsProps): ReactNode {
   const inspector = useContext(DetailLabel);
   const group = props['aria-label'] ?? inspector;
+  const resolvedItems = items.map((item) => resolveDetailItem(item));
 
   const list = (
     <dl
       data-mechane-surface={rawPayload === undefined ? 'details' : undefined}
       {...mergeProps(stylex.props(styles.list), props)}
     >
-      {items.map(({ label, value }) => (
+      {resolvedItems.map(({ label, value }) => (
         <div key={label} {...stylex.props(styles.item)}>
           <dt {...stylex.props(styles.label)}>{label}</dt>
           <DetailValue value={value} label={group === undefined ? label : `${group} · ${label}`} />

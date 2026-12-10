@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Details } from '../../../collections/src/index.ts';
+import { Details, detailItems } from '../../../collections/src/index.ts';
 import { Muted, Stack } from '../../../core/src/index.ts';
 import { Panel } from '../../../core/src/surfaces.tsx';
 import type { ChartReport } from '../chart-frame.tsx';
@@ -125,9 +125,9 @@ function SelectableWaterfall({
         ) : (
           <Details
             items={[
-              { label: 'Operation', value: selected.label },
-              { label: 'Measured boundaries', value: selected.detail },
-              { label: 'Result', value: selected.summary },
+              detailItems.text('Operation', selected.label),
+              detailItems.text('Measured boundaries', selected.detail),
+              detailItems.text('Result', selected.summary),
             ]}
           />
         )}

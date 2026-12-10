@@ -5,12 +5,11 @@ import type { ReactNode } from 'react';
 import { expect, within } from 'storybook/test';
 import { Avatar, Button, Heading, Muted, Stack } from '../../core/src/index.ts';
 import { Panel } from '../../core/src/surfaces.tsx';
-import { isCurrentPageClick } from '../../navigation/src/index.ts';
 import { Menu } from '../../overlays/src/index.ts';
 import { AppShell } from './app-shell.tsx';
+import type { AppArea, ShellScopeSwitcher } from './app-shell.tsx';
 import { DevToolsBar } from './devtools-bar.tsx';
 import { NavigationRail } from './navigation-rail.tsx';
-import type { NavigationRailLink } from './navigation-rail.tsx';
 import { PageLayout } from './page-layout.tsx';
 import { PageToolbar, ToolbarAction } from './page-toolbar.tsx';
 import { ReadingColumn } from './reading-column.tsx';
@@ -45,7 +44,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Supported. AppShell owns the expanded sidebar, collapsed rail, and phone drawer. Place a SidebarSwitcher in sidebarHeader for single-row workspace or scope switching, and pass sidebarFooter={{ menu }} for a rail-free account menu pinned at the bottom of the full-width 240px sidebar. Supplying rail adds a permanent area rail beside the contextual sidebar.',
+          'Supported. AppShell owns the expanded sidebar, collapsed rail, and phone drawer. Pass coupled `navigation` (`single` or `areas`), optional `scope` for workspace switching, and `accountFooter` for a pinned account menu.',
       },
     },
   },
@@ -59,20 +58,20 @@ const workspaceOptions = [
   { value: 'personal', label: 'Personal collection', detail: '4 collections' },
 ] as const;
 
-function WorkspaceHeader(): ReactNode {
-  const [workspace, setWorkspace] = useState<'example' | 'personal'>('example');
+type WorkspaceOption = (typeof workspaceOptions)[number]['value'];
+
+function useWorkspaceScope(): ShellScopeSwitcher<WorkspaceOption> {
+  const [workspace, setWorkspace] = useState<WorkspaceOption>('example');
   const current = workspaceOptions.find((option) => option.value === workspace) ?? workspaceOptions[0];
 
-  return (
-    <SidebarSwitcher
-      label="Workspace"
-      title={current.label}
-      icon={<Avatar label={current.label} fallback="EC" size="sm" />}
-      value={workspace}
-      options={workspaceOptions}
-      onSelect={setWorkspace}
-    />
-  );
+  return {
+    label: 'Workspace',
+    title: current.label,
+    icon: <Avatar label={current.label} fallback="EC" size="sm" />,
+    value: workspace,
+    options: workspaceOptions,
+    onSelect: setWorkspace,
+  };
 }
 
 function CollectionShell({
@@ -83,38 +82,55 @@ function CollectionShell({
   readonly bottomBar?: ReactNode;
 }): ReactNode {
   const [view, setView] = useState('Release notes');
+  const scope = useWorkspaceScope();
 
   return (
     <AppShell
+      appName="Example collection"
+      scope={hasHeaderControl ? scope : undefined}
       bottomBar={bottomBar}
-      sidebarHeader={hasHeaderControl ? <WorkspaceHeader /> : <SidebarLabel>Example collection</SidebarLabel>}
-      sidebar={
-        <Navigation label="Collection">
-          <NavigationItem
-            icon={<FileText size={16} />}
-            isSelected={view === 'Release notes'}
-            onClick={() => setView('Release notes')}
-          >
-            Release notes
-          </NavigationItem>
-          <NavigationItem
-            icon={<Archive size={16} />}
-            isSelected={view === 'Archive'}
-            onClick={() => setView('Archive')}
-          >
-            Archive
-          </NavigationItem>
-          <NavigationLink icon={<Folder size={16} />} href="#shared-collection">
-            Shared collection with a long descriptive name
-          </NavigationLink>
-        </Navigation>
-      }
-      footer={
-        <SidebarFooter>
-          <Folder size={16} aria-hidden />
-          <SidebarLabel>Example workspace</SidebarLabel>
-        </SidebarFooter>
-      }
+      onNavigate={(href) => {
+        if (href === '#release-notes') {
+          setView('Release notes');
+        } else if (href === '#archive') {
+          setView('Archive');
+        }
+      }}
+      navigation={{
+        kind: 'single',
+        area: {
+          id: 'collection',
+          label: 'Collection',
+          icon: <Folder size={16} aria-hidden />,
+          href: '#release-notes',
+          groups: [
+            {
+              links: [
+                {
+                  id: 'release-notes',
+                  label: 'Release notes',
+                  href: '#release-notes',
+                  icon: <FileText size={16} aria-hidden />,
+                  isSelected: view === 'Release notes',
+                },
+                {
+                  id: 'archive',
+                  label: 'Archive',
+                  href: '#archive',
+                  icon: <Archive size={16} aria-hidden />,
+                  isSelected: view === 'Archive',
+                },
+                {
+                  id: 'shared-collection',
+                  label: 'Shared collection with a long descriptive name',
+                  href: '#shared-collection',
+                  icon: <Folder size={16} aria-hidden />,
+                },
+              ],
+            },
+          ],
+        },
+      }}
     >
       <PageLayout
         title={view}
@@ -151,23 +167,36 @@ export const Recommended: Story = { render: () => <CollectionShell /> };
 export const HeaderControl: Story = { render: () => <CollectionShell hasHeaderControl /> };
 export const PhoneNavigation: Story = { ...Recommended, globals: { viewport: { value: 'narrow', isRotated: false } } };
 
-const areas = [
-  { label: 'Workspace', icon: <LayoutGrid size={16} aria-hidden />, pages: ['Overview', 'People', 'Tools'] },
+const areaSpecs = [
   {
+    id: 'workspace',
+    label: 'Workspace',
+    icon: <LayoutGrid size={16} aria-hidden />,
+    pages: ['Overview', 'People', 'Tools'],
+  },
+  {
+    id: 'infra',
     label: 'Infra',
     icon: <Server size={16} aria-hidden />,
     pages: ['Systems', 'Previews', ...Array.from({ length: 16 }, (_, index) => `Environment ${index + 1}`)],
   },
   {
+    id: 'settings',
     label: 'Settings',
     icon: <Settings size={16} aria-hidden />,
     pages: ['My profile', 'Preferences', 'Connected accounts'],
   },
 ] as const;
 
+type AreaId = (typeof areaSpecs)[number]['id'];
+
+function slugifyPage(name: string): string {
+  return name.toLowerCase().replaceAll(' ', '-');
+}
+
 function AreaShell(): ReactNode {
-  const [area, setArea] = useState<(typeof areas)[number]>(areas[0]);
-  const [page, setPage] = useState<string>(areas[0].pages[0]);
+  const [areaId, setAreaId] = useState<AreaId>('workspace');
+  const [page, setPage] = useState<string>(areaSpecs[0].pages[0]);
   const [shouldFocus, setShouldFocus] = useState(false);
   const [isSignedOut, setIsSignedOut] = useState(false);
 
@@ -175,29 +204,58 @@ function AreaShell(): ReactNode {
     return <Button onClick={() => setIsSignedOut(false)}>Return to workspace</Button>;
   }
 
-  const areaLinks = areas.map((item): NavigationRailLink => ({
+  const area = areaSpecs.find((item) => item.id === areaId) ?? areaSpecs[0];
+
+  const shellAreas = areaSpecs.map((item): AppArea<AreaId> => ({
+    id: item.id,
     label: item.label,
     icon: item.icon,
-    href: `#${item.label.toLowerCase()}`,
-    target: '_self',
-    isCurrent: item === area,
-    onClick: (event) => {
-      if (!isCurrentPageClick(event)) {
-        return;
-      }
-
-      event.preventDefault();
-      setArea(item);
-      setPage(item.pages[0]);
-    },
+    href: `#area/${item.id}`,
+    groups: [
+      {
+        links: item.pages.map((name) => ({
+          id: `${item.id}-${slugifyPage(name)}`,
+          label: name,
+          href: `#page/${item.id}/${slugifyPage(name)}`,
+          icon: <FileText size={16} aria-hidden />,
+          isSelected: item.id === area.id && page === name,
+        })),
+      },
+    ],
   }));
 
+  const [firstArea, secondArea, ...restAreas] = shellAreas;
+
   return (
-    <AppShell
+    <AppShell<AreaId>
+      appName={area.label}
       shouldFocus={shouldFocus}
-      rail={<NavigationRail label="Workspace areas" links={areaLinks.filter((item) => item.label !== 'Settings')} />}
-      railFooter={{
-        navigation: { label: 'Settings', links: areaLinks.filter((item) => item.label === 'Settings') },
+      onNavigate={(href) => {
+        if (href.startsWith('#area/')) {
+          const nextId = href.slice('#area/'.length) as AreaId;
+          const nextArea = areaSpecs.find((item) => item.id === nextId);
+
+          if (nextArea !== undefined) {
+            setAreaId(nextArea.id);
+            setPage(nextArea.pages[0]);
+          }
+
+          return;
+        }
+
+        if (href.startsWith('#page/')) {
+          const [, nextId, slug] = href.split('/');
+          const nextArea = areaSpecs.find((item) => item.id === nextId);
+          const nextPage = nextArea?.pages.find((name) => slugifyPage(name) === slug);
+
+          if (nextArea !== undefined && nextPage !== undefined) {
+            setAreaId(nextArea.id);
+            setPage(nextPage);
+          }
+        }
+      }}
+      navigation={{ kind: 'areas', currentAreaId: area.id, areas: [firstArea!, secondArea!, ...restAreas] }}
+      accountFooter={{
         menu: {
           label: 'Account menu, PO',
           icon: <Avatar label="Preview Operator" fallback="PO" size="sm" shape="circle" />,
@@ -213,33 +271,6 @@ function AreaShell(): ReactNode {
           ),
         },
       }}
-      sidebarHeader={<SidebarLabel>{area.label}</SidebarLabel>}
-      sidebar={
-        <Navigation label="Pages">
-          {area.pages.map((name) => (
-            <NavigationLink
-              key={name}
-              href={`#${name.toLowerCase().replaceAll(' ', '-')}`}
-              target="_self"
-              icon={<FileText size={16} aria-hidden />}
-              isSelected={page === name}
-              onClick={(event) => {
-                if (!isCurrentPageClick(event)) {
-                  return;
-                }
-
-                event.preventDefault();
-                setPage(name);
-              }}
-            >
-              {name}
-            </NavigationLink>
-          ))}
-          <NavigationLink href="data:text/plain,Workspace%20guide" download="workspace-guide.txt">
-            Download workspace guide
-          </NavigationLink>
-        </Navigation>
-      }
     >
       <PageLayout
         title={page}
@@ -278,7 +309,6 @@ export const PhoneAreaNavigation: Story = {
     const navigation =
       phone === null ? canvas : within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
 
-    await userEvent.click(navigation.getByRole('link', { name: 'Download workspace guide' }));
     await expect(navigation.getByRole('link', { name: 'People' })).toBeVisible();
     await userEvent.click(navigation.getByRole('link', { name: 'People' }));
 
@@ -318,21 +348,37 @@ export const ToolbarWithManyActions: Story = {
   ),
 };
 
-export const PersistentNavigation: Story = {
-  tags: ['interaction'],
-  render: () => (
+function PersistentNavigationShell(): ReactNode {
+  const scope = useWorkspaceScope();
+
+  return (
     <AppShell
-      sidebarHeader={<WorkspaceHeader />}
-      sidebar={
-        <Navigation label="Collections">
-          {Array.from({ length: 18 }, (_, index) => `Collection ${index + 1}`).map((label) => (
-            <NavigationLink key={label} icon={<Folder size={16} />} href={`#${label.replaceAll(' ', '-')}`}>
-              {label}
-            </NavigationLink>
-          ))}
-        </Navigation>
-      }
-      sidebarFooter={{
+      appName="Example collection"
+      scope={scope}
+      navigation={{
+        kind: 'single',
+        area: {
+          id: 'collections',
+          label: 'Collections',
+          icon: <Folder size={16} aria-hidden />,
+          href: '#Collection-1',
+          groups: [
+            {
+              links: Array.from({ length: 18 }, (_, index) => {
+                const label = `Collection ${index + 1}`;
+
+                return {
+                  id: `collection-${index + 1}`,
+                  label,
+                  icon: <Folder size={16} aria-hidden />,
+                  href: `#${label.replaceAll(' ', '-')}`,
+                };
+              }),
+            },
+          ],
+        },
+      }}
+      accountFooter={{
         menu: {
           label: 'Account',
           icon: <Avatar label="Alex Rivera" fallback="AR" size="sm" />,
@@ -352,7 +398,12 @@ export const PersistentNavigation: Story = {
         </ReadingColumn>
       </PageLayout>
     </AppShell>
-  ),
+  );
+}
+
+export const PersistentNavigation: Story = {
+  tags: ['interaction'],
+  render: () => <PersistentNavigationShell />,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const phone = canvas.queryByRole('button', { name: 'Open navigation' });
 

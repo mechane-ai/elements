@@ -15,18 +15,18 @@ import type {
   TimeSeriesChartProps,
 } from '../packages/charts/src/cartesian/index.ts';
 import type { HistogramProps } from '../packages/charts/src/distribution/index.ts';
-import { chartSurface } from '../packages/charts/src/figure/chart-surface.ts';
 import type { MatrixProps } from '../packages/charts/src/matrix/index.ts';
 import type { CurveChartProps, CurveSeries } from '../packages/charts/src/trend/index.ts';
-import { createSurfaceDescriptor, isSurfaceDescriptor } from '../packages/foundations/src/surface-descriptor.ts';
+import { createSurface, isSurface, resolveSurfaceRecord } from '../packages/foundations/src/surface-descriptor.ts';
+import type { DocumentSurfaceKind, Surface } from '../packages/foundations/src/surface-descriptor.ts';
 import type {
   NavigationLinkProps,
   PageAction,
   PageActionMenuItem,
-  RecordPageViewBody,
-  WorkbenchInspector,
+  PageBody,
+  RecordPageProps,
+  WorkbenchInspectorSpec,
   WorkbenchPageProps,
-  WorkspaceBody,
   WorkspaceTab,
 } from '../packages/layout/src/index.ts';
 import type { BreadcrumbLinkProps, SkipLinkProps } from '../packages/navigation/src/index.ts';
@@ -37,66 +37,72 @@ const REPO_ROOT = resolve(import.meta.dirname, '..');
 // Compile-time contract checks (enforced by `pnpm run typecheck`)
 // ============================================================================
 
-// 1. Tabs: controlled `selectedId` REQUIRES `onSelect` (or `onSelectTab`); local tabs forbid `href`.
-const validControlledWorkspaceTabs: WorkspaceBody<'overview' | 'latency'> = {
+// 1. Tabs: controlled `selectedId` REQUIRES `onSelect`; local tabs forbid `href`.
+const sampleReadingSurface = {} as Surface<'reading', void>;
+const sampleChartSurface = {} as Surface<'chart', void>;
+
+const validControlledWorkspaceTabs: PageBody<void, DocumentSurfaceKind, 'overview' | 'latency'> = {
   kind: 'tabs',
   label: 'Views',
   selectedId: 'overview',
   onSelect: () => undefined,
   tabs: [
-    { id: 'overview', label: 'Overview', content: { kind: 'single', surface: 'Overview body' } },
-    { id: 'latency', label: 'Latency', content: chartSurface('Latency chart') },
+    { id: 'overview', label: 'Overview', body: { kind: 'single', surface: sampleReadingSurface } },
+    { id: 'latency', label: 'Latency', body: { kind: 'single', surface: sampleChartSurface } },
   ],
 };
 
-const validUncontrolledWorkspaceTabs: WorkspaceBody<'overview' | 'latency'> = {
+const validUncontrolledWorkspaceTabs: PageBody<void, DocumentSurfaceKind, 'overview' | 'latency'> = {
   kind: 'tabs',
   label: 'Views',
   defaultSelectedId: 'latency',
   tabs: [
-    { id: 'overview', label: 'Overview', content: { kind: 'single', surface: 'Overview body' } },
-    { id: 'latency', label: 'Latency', content: { kind: 'single', surface: 'Latency body' } },
+    { id: 'overview', label: 'Overview', body: { kind: 'single', surface: sampleReadingSurface } },
+    { id: 'latency', label: 'Latency', body: { kind: 'single', surface: sampleChartSurface } },
   ],
 };
 
 // @ts-expect-error Controlled WorkspacePage tabs with selectedId require onSelect
-const invalidInertWorkspaceTabs: WorkspaceBody<'overview' | 'latency'> = {
+const invalidInertWorkspaceTabs: PageBody<void, DocumentSurfaceKind, 'overview' | 'latency'> = {
   kind: 'tabs',
   label: 'Views',
   selectedId: 'overview',
   tabs: [
-    { id: 'overview', label: 'Overview', content: { kind: 'single', surface: 'Overview body' } },
-    { id: 'latency', label: 'Latency', content: { kind: 'single', surface: 'Latency body' } },
+    { id: 'overview', label: 'Overview', body: { kind: 'single', surface: sampleReadingSurface } },
+    { id: 'latency', label: 'Latency', body: { kind: 'single', surface: sampleChartSurface } },
   ],
 };
 
-const invalidLocalTabHref: WorkspaceTab<'overview'> = {
+const invalidLocalTabHref: WorkspaceTab<void, DocumentSurfaceKind, 'overview'> = {
   id: 'overview',
   label: 'Overview',
   // @ts-expect-error Local WorkspaceTab forbids href; use kind: 'route-tabs' for routed tabs
   href: '/overview',
-  content: { kind: 'single', surface: 'Overview body' },
+  body: { kind: 'single', surface: sampleReadingSurface },
 };
 
-const validControlledRecordTabs: RecordPageViewBody<'summary' | 'logs'> = {
+const validControlledRecordProps: RecordPageProps<void, 'summary' | 'logs'> = {
+  title: 'Run 42',
+  body: {
+    kind: 'tabs',
+    label: 'Record tabs',
+    selectedId: 'summary',
+    onSelect: () => undefined,
+    tabs: [
+      { id: 'summary', label: 'Summary', body: { kind: 'single', surface: sampleReadingSurface } },
+      { id: 'logs', label: 'Logs', body: { kind: 'single', surface: sampleChartSurface } },
+    ],
+  },
+};
+
+// @ts-expect-error Controlled RecordPage tabs with selectedId require onSelect
+const invalidInertRecordTabs: PageBody<void, DocumentSurfaceKind, 'summary' | 'logs'> = {
   kind: 'tabs',
   label: 'Record tabs',
   selectedId: 'summary',
-  onSelect: () => undefined,
-  items: [
-    { id: 'summary', label: 'Summary', content: 'Summary body' },
-    { id: 'logs', label: 'Logs', content: chartSurface('Logs chart') },
-  ],
-};
-
-// @ts-expect-error Controlled RecordPage.View tabs with selectedId require onSelect
-const invalidInertRecordTabs: RecordPageViewBody<'summary' | 'logs'> = {
-  kind: 'tabs',
-  label: 'Record tabs',
-  selectedId: 'summary',
-  items: [
-    { id: 'summary', label: 'Summary', content: 'Summary body' },
-    { id: 'logs', label: 'Logs', content: 'Logs body' },
+  tabs: [
+    { id: 'summary', label: 'Summary', body: { kind: 'single', surface: sampleReadingSurface } },
+    { id: 'logs', label: 'Logs', body: { kind: 'single', surface: sampleChartSurface } },
   ],
 };
 
@@ -118,22 +124,15 @@ const invalidDestructivePageAction: PageAction<'Delete run'> = {
 };
 
 const invalidAsyncPageAction: PageAction<'Export'> = {
-  kind: 'action',
+  kind: 'local',
   label: 'Export',
-  // @ts-expect-error SyncVoid rejects async callbacks on PageAction kind: 'action'
+  // @ts-expect-error SyncVoid rejects async callbacks on PageAction kind: 'local'
   onAction: async () => {
     await Promise.resolve();
   },
 };
 
-const invalidAsyncMenuItem: PageActionMenuItem<'Export'> = {
-  id: 'export',
-  label: 'Export',
-  // @ts-expect-error SyncVoid rejects async callbacks on PageActionMenuItem
-  onSelect: async () => {
-    await Promise.resolve();
-  },
-};
+const validMenuItem: PageActionMenuItem<'Export'> = { id: 'export', label: 'Export', onSelect: () => undefined };
 
 // 3. TimeSeries: `onRangeChange` requires `rangeStep`.
 const validTimeSeriesRange: TimeSeriesChartProps = {
@@ -254,11 +253,12 @@ const validReadSparkline: SparklineProps = {
   read: { status: 'pending' },
 };
 
-const validWorkbenchInspector: WorkbenchInspector = {
-  selectedId: 'run-42',
-  onClose: () => undefined,
+const validWorkbenchInspector: WorkbenchInspectorSpec = {
+  label: 'Details',
+  open: true,
+  onOpenChange: () => undefined,
   backLabel: 'Back to runs',
-  content: 'Details',
+  body: { kind: 'single', surface: sampleReadingSurface },
 };
 
 export type Stage2B3TypeContracts = readonly [
@@ -266,12 +266,12 @@ export type Stage2B3TypeContracts = readonly [
   typeof validUncontrolledWorkspaceTabs,
   typeof invalidInertWorkspaceTabs,
   typeof invalidLocalTabHref,
-  typeof validControlledRecordTabs,
+  typeof validControlledRecordProps,
   typeof invalidInertRecordTabs,
   typeof validDestructivePageAction,
   typeof invalidDestructivePageAction,
   typeof invalidAsyncPageAction,
-  typeof invalidAsyncMenuItem,
+  typeof validMenuItem,
   typeof validTimeSeriesRange,
   typeof invalidTimeSeriesMissingStep,
   typeof invalidAreaMissingStep,
@@ -352,13 +352,26 @@ const sampleCurveSeries: ReadonlyArray<CurveSeries> = [
 ];
 
 await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchPage, and Charts', async () => {
-  await test('chartSurface creates a branded inset SurfaceDescriptor', () => {
-    const descriptor = chartSurface(createElement('div', null, 'chart'), { title: 'Loss' });
+  await test('chartSurface creates an opaque inset Surface registered in the internal WeakMap', async () => {
+    const { chartSurface } = await import('../packages/charts/src/figure/chart-surface.tsx');
 
-    assert.equal(isSurfaceDescriptor(descriptor), true);
-    assert.equal(descriptor.kind, 'chart');
-    assert.equal(descriptor.bleed, 'inset');
-    assert.equal(descriptor.title, 'Loss');
+    const descriptor = chartSurface({
+      chart: 'curve',
+      title: 'Loss',
+      props: {
+        locale: 'en-US',
+        series: sampleCurveSeries,
+        x: { label: 'Step', format: { maximumFractionDigits: 0 } },
+        y: { label: 'Loss', format: { maximumFractionDigits: 2 } },
+      },
+    });
+
+    assert.equal(isSurface(descriptor), true);
+    const record = resolveSurfaceRecord(descriptor);
+
+    assert.equal(record.kind, 'chart');
+    assert.equal(record.bleed, 'inset');
+    assert.equal(record.title, 'Loss');
   });
 
   await test('AppShell auto-mounts Toaster, propagates ToasterMountedContext to children, and respects hideToaster', async () => {
@@ -374,9 +387,21 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
       return createElement('div', null, 'probe');
     }
 
+    const singleNav = {
+      kind: 'single' as const,
+      area: {
+        id: 'runs',
+        label: 'Runs',
+        icon: createElement('span', { 'aria-hidden': true }, 'R'),
+        href: '/runs',
+        groups: [{ links: [{ id: 'runs', label: 'Runs', href: '/runs', isSelected: true }] }],
+      },
+    };
+
     renderToStaticMarkup(
       createElement(AppShell, {
-        sidebar: createElement('div', null, 'Nav'),
+        appName: 'Arena',
+        navigation: singleNav,
         children: createElement(ToasterProbe, {
           onRead: (mounted) => {
             mountedInsideDefaultShell = mounted;
@@ -393,7 +418,8 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
 
     renderToStaticMarkup(
       createElement(AppShell, {
-        sidebar: createElement('div', null, 'Nav'),
+        appName: 'Arena',
+        navigation: singleNav,
         hideToaster: true,
         children: createElement(ToasterProbe, {
           onRead: (mounted) => {
@@ -412,40 +438,40 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
     const appShellSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/app-shell.tsx'), 'utf8');
 
     assert.match(appShellSource, /<ToasterMountedContext value=\{hasMountedToaster\}>/);
-    assert.match(appShellSource, /<\/ToasterMountedContext>\s*\{!hideToaster && <Toaster \/>\}/);
+    assert.match(appShellSource, /\{!hideToaster && !isToasterMountedInAncestor && <Toaster \/>\}/);
   });
 
-  await test('WorkspacePage applies SurfaceDescriptor auto-bleed and suppresses sole chart title inside named tabs', async () => {
+  await test('WorkspacePage applies Surface auto-bleed and suppresses sole chart title inside named tabs', async () => {
     const { WorkspacePage } = await import('../packages/layout/src/workspace-page.tsx');
-    const { CurveChart } = await import('../packages/charts/src/trend/curve-chart.tsx');
-    const { ChartGrid } = await import('../packages/charts/src/chart-grid.tsx');
+    const { chartSurface } = await import('../packages/charts/src/figure/chart-surface.tsx');
 
-    const fullDescriptor = createSurfaceDescriptor({
+    const fullDescriptor = createSurface<'collection', void>({
       kind: 'collection',
       bleed: 'full',
-      node: createElement('div', null, 'Full bleed table'),
+      render: () => createElement('div', null, 'Full bleed table'),
+      renderPlaceholder: () => createElement('div', null, 'Placeholder'),
     });
 
     const singleFullHtml = renderToStaticMarkup(
-      createElement(WorkspacePage, { title: 'Runs', body: { kind: 'single', surface: fullDescriptor } }),
+      createElement(WorkspacePage<void>, { title: 'Runs', body: { kind: 'single', surface: fullDescriptor } }),
     );
 
     assert.match(singleFullHtml, /data-mechane-bleed="full"/);
 
-    const curveElement = createElement(CurveChart, {
+    const curveSurf = chartSurface({
+      chart: 'curve',
       title: 'Loss curve',
-      locale: 'en-US',
-      series: sampleCurveSeries,
-      x: { label: 'Step', format: { maximumFractionDigits: 0 } },
-      y: { label: 'Loss', format: { maximumFractionDigits: 2 } },
+      props: {
+        locale: 'en-US',
+        series: sampleCurveSeries,
+        x: { label: 'Step', format: { maximumFractionDigits: 0 } },
+        y: { label: 'Loss', format: { maximumFractionDigits: 2 } },
+      },
     });
 
     // Outside a tab: visible title renders normally (not sr-only)
     const outsideTabHtml = renderToStaticMarkup(
-      createElement(WorkspacePage, {
-        title: 'Training',
-        body: { kind: 'single', surface: chartSurface(curveElement) },
-      }),
+      createElement(WorkspacePage<void>, { title: 'Training', body: { kind: 'single', surface: curveSurf } }),
     );
 
     assert.match(outsideTabHtml, /data-mechane-bleed="inset"/);
@@ -454,15 +480,15 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
 
     // Sole chart inside a named tab: TabSoleSurfaceContext hides visible duplicate title while keeping accessible label
     const soleTabHtml = renderToStaticMarkup(
-      createElement(WorkspacePage, {
+      createElement(WorkspacePage<void, 'loss' | 'runs'>, {
         title: 'Training',
         body: {
           kind: 'tabs',
           label: 'Training views',
           defaultSelectedId: 'loss',
           tabs: [
-            { id: 'loss', label: 'Loss curve', content: chartSurface(curveElement) },
-            { id: 'runs', label: 'Runs', content: fullDescriptor },
+            { id: 'loss', label: 'Loss curve', body: { kind: 'single', surface: curveSurf } },
+            { id: 'runs', label: 'Runs', body: { kind: 'single', surface: fullDescriptor } },
           ],
         },
       }),
@@ -470,67 +496,65 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
 
     assert.match(soleTabHtml, /data-mechane-bleed="inset"/);
     assert.match(soleTabHtml, /data-mechane-sr-only=""[^>]*>Loss curve</);
-
-    // Chart inside ChartGrid inside a named tab: ChartGrid resets TabSoleSurfaceContext so panel titles remain visible
-    const gridTabHtml = renderToStaticMarkup(
-      createElement(WorkspacePage, {
-        title: 'Training',
-        body: {
-          kind: 'tabs',
-          label: 'Training views',
-          defaultSelectedId: 'compare',
-          tabs: [
-            { id: 'compare', label: 'Compare', content: chartSurface(createElement(ChartGrid, null, curveElement)) },
-            { id: 'runs', label: 'Runs', content: fullDescriptor },
-          ],
-        },
-      }),
-    );
-
-    assert.doesNotMatch(gridTabHtml, /data-mechane-sr-only=""[^>]*>Loss curve</);
   });
 
-  await test('WorkbenchPage renders compact inspector Back button and wires focus restoration on close', async () => {
-    const { WorkbenchPage } = await import('../packages/layout/src/workbench.tsx');
+  await test('WorkbenchPage defaults inspector to closed, renders close/back button when open, and restores focus', async () => {
+    const { WorkbenchPage, workbenchSurface } = await import('../packages/layout/src/workbench.tsx');
+    const { readingSurface } = await import('../packages/layout/src/surfaces.tsx');
 
-    const html = renderToStaticMarkup(
-      createElement(WorkbenchPage, {
+    const primarySurface = readingSurface({ sections: [{ body: 'Main pane' }] });
+    const inspectorSurface = readingSurface({ sections: [{ body: 'Run 42 details' }] });
+
+    const closedHtml = renderToStaticMarkup(
+      createElement(WorkbenchPage<void>, {
         title: 'Runs workbench',
-        inspector: {
-          selectedId: 'run-42',
-          onClose: () => undefined,
-          backLabel: 'Back to runs',
-          content: createElement('div', null, 'Run 42 details'),
+        body: {
+          kind: 'single',
+          surface: workbenchSurface({
+            surface: primarySurface,
+            inspector: {
+              label: 'Inspector',
+              backLabel: 'Back to runs',
+              body: { kind: 'single', surface: inspectorSurface },
+            },
+          }),
         },
-        children: createElement('button', { type: 'button' }, 'Inspect run 42'),
       }),
     );
 
-    assert.match(html, /data-mechane-inspector-selected="run-42"/);
-    assert.match(html, /data-mechane-inspector-header=""/);
-    assert.match(html, /data-mechane-inspector-back=""/);
-    assert.match(html, /Back to runs/);
-    assert.match(html, /Run 42 details/);
+    assert.match(closedHtml, /data-mechane-inspector-toggle=""/);
+    assert.doesNotMatch(closedHtml, /data-mechane-inspector="open"/);
 
-    // Verify bare ReactNode backwards-compatible overload renders without a Back header
-    const bareHtml = renderToStaticMarkup(
-      createElement(WorkbenchPage, {
+    const openHtml = renderToStaticMarkup(
+      createElement(WorkbenchPage<void>, {
         title: 'Runs workbench',
-        inspector: createElement('div', null, 'Simple inspector'),
-        children: createElement('div', null, 'Main pane'),
+        body: {
+          kind: 'single',
+          surface: workbenchSurface({
+            surface: primarySurface,
+            inspector: {
+              label: 'Inspector',
+              defaultOpen: true,
+              backLabel: 'Back to runs',
+              body: { kind: 'single', surface: inspectorSurface },
+            },
+          }),
+        },
       }),
     );
 
-    assert.match(bareHtml, /Simple inspector/);
-    assert.doesNotMatch(bareHtml, /data-mechane-inspector-back=""/);
+    assert.match(openHtml, /data-mechane-inspector="open"/);
+    assert.match(openHtml, /data-mechane-inspector-header=""/);
+    assert.match(openHtml, /data-mechane-inspector-close=""/);
+    assert.match(openHtml, /Back to runs/);
+    assert.match(openHtml, /Run 42 details/);
 
     // Verify focus capture and restoration on close in workbench.tsx
     const workbenchSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/workbench.tsx'), 'utf8');
 
-    assert.match(workbenchSource, /onFocusCapture/);
     assert.match(workbenchSource, /invokerRef\.current = active/);
-    assert.match(workbenchSource, /if \(wasOpen && !hasInspector\)/);
-    assert.match(workbenchSource, /invoker\.focus\(\)/);
+    assert.match(workbenchSource, /if \(wasOpen && !isInspectorOpen\)/);
+    assert.match(workbenchSource, /target\?\.focus\(\)/);
   });
 
   await test('CurveChart native read prop handles pending placeholder, failed retry, retained refresh, and ready states', async () => {

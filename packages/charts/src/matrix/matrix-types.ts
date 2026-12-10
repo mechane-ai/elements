@@ -1,11 +1,12 @@
 import type { CellRangeReason } from '@ui-sdk/core';
+import type { ItemAction } from '../../../foundations/src/action.ts';
 
 /** A row or a column of a matrix, with the identity selection and linked views use. */
 export type MatrixAxisItem = {
   readonly id: string;
-  /** The full name used in headers, inspection and exact values. */
+  /** The full name used in tooltips, inspection and exact values. */
   readonly label: string;
-  /** A concise header, such as "J" for January, that a compact strip shows. Absent uses the label. */
+  /** A concise header, such as "J" for January, applied in both `values` and `strip` modes. Absent uses `label`. */
   readonly axisLabel?: string | undefined;
 };
 
@@ -13,11 +14,25 @@ export type MatrixAxisItem = {
  * One supplied coordinate: a measured value, a value masked by the analysis (such as a future token), or a value that
  * was not recorded. Masked and missing cells name their reason, and neither is ever drawn as zero.
  */
-export type MatrixCell = { readonly id: string; readonly rowId: string; readonly columnId: string } & (
+export type MatrixCell = {
+  readonly id: string;
+  readonly rowId: string;
+  readonly columnId: string;
+  /** Optional custom accessible description overriding the default `"row → column: value"` sentence. */
+  readonly ariaLabel?: string | undefined;
+} & (
   | { readonly kind: 'value'; readonly value: number }
   | { readonly kind: 'masked'; readonly reason: string }
   | { readonly kind: 'missing'; readonly reason: string }
 );
+
+/** Context passed to `Matrix` `cellAction` callbacks. */
+export type MatrixCellContext<C extends MatrixCell = MatrixCell> = {
+  readonly row: MatrixAxisItem;
+  readonly column: MatrixAxisItem;
+  readonly cell: C | undefined;
+  readonly valueText: string;
+};
 
 /** A coordinate of a matrix, by its row and column identities. */
 export type MatrixCoordinate = { readonly rowId: string; readonly columnId: string };
@@ -40,11 +55,18 @@ export type MatrixCellRangeProps = {
 /** Whether square cells write their values, for one large matrix or many small ones. */
 export type MatrixCellValuesProps = {
   /**
-   * A `shown` value writes each cell's value inside it, in a shorter form when the cell is small. A `hidden` value
-   * draws color only, with smaller cells, for small multiples such as one panel per attention head. The readout and the
-   * exact-value table still give every value, and absent means shown.
+   * `'auto'` (default) shows cell numbers only when the matrix is small enough (<= 144 cells) and cells are wide
+   * enough to render legibly without overlapping; `'shown'` always writes short values; `'hidden'` draws color only.
+   * The readout and exact-value table always retain every exact value.
    */
-  readonly cellValues?: 'shown' | 'hidden' | undefined;
+  readonly cellValues?: 'auto' | 'shown' | 'hidden' | undefined;
+};
+
+/** Typed row, column, and cell navigation/action hooks for `Matrix`. */
+export type MatrixActionProps<C extends MatrixCell = MatrixCell> = {
+  readonly cellAction?: ItemAction<MatrixCellContext<C>> | undefined;
+  readonly rowAction?: ItemAction<MatrixAxisItem> | undefined;
+  readonly columnAction?: ItemAction<MatrixAxisItem> | undefined;
 };
 
 /** The identity a preset gives the cell at a coordinate, for `selected` and `onSelectedChange`. */

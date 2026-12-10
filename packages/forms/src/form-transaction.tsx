@@ -5,8 +5,8 @@ import { Button, Stack } from '../../core/src/index.ts';
 import type { ActionConfirmation, MutationConsequenceProps } from '../../foundations/src/action.ts';
 import type { ControlDensity } from '../../foundations/src/control-density.ts';
 import { toast } from '../../foundations/src/notifications.ts';
-import { createSurfaceDescriptor } from '../../foundations/src/surface-descriptor.ts';
-import type { SurfaceDescriptor } from '../../foundations/src/surface-descriptor.ts';
+import { createSurface } from '../../foundations/src/surface-descriptor.ts';
+import type { Surface } from '../../foundations/src/surface-descriptor.ts';
 import { spacing } from '../../foundations/src/tokens.stylex.ts';
 import { ConfirmDialog } from '../../overlays/src/confirm-dialog.tsx';
 import { Dialog } from '../../overlays/src/dialog.tsx';
@@ -688,18 +688,17 @@ export function FormDialog<Values extends FormValues>({
   );
 }
 
-/** Creates a reading-bleed `SurfaceDescriptor` wrapping a host-stamped `Form`. */
-export function formSurface<Values extends FormValues>({
+/** Creates a reading-bleed opaque `Surface<'form', Data>` wrapping a host-stamped `Form`. */
+export function formSurface<Values extends FormValues, Data = unknown>({
   title,
-  hideHeader,
   ...formProps
-}: FormSurfaceProps<Values>): SurfaceDescriptor<'form'> {
-  return createSurfaceDescriptor({
+}: Omit<FormSurfaceProps<Values>, 'hideHeader'>): Surface<'form', Data> {
+  return createSurface({
     kind: 'form',
     bleed: 'reading',
-    node: <Form<Values> {...(formProps as FormProps<Values>)} />,
     ...(title !== undefined && { title }),
-    ...(hideHeader !== undefined && { hideHeader }),
+    render: () => <Form<Values> {...(formProps as FormProps<Values>)} />,
+    renderPlaceholder: () => <div aria-hidden {...stylex.props(styles.form)} />,
   });
 }
 

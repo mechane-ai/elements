@@ -1,0 +1,8 @@
+# Default owner for repository-wide configuration, packages, checks, contracts, and skills.
+* @macromackie
+
+/packages/ @macromackie
+/bin/ @macromackie
+/.contracts/ @macromackie
+/skills/ @macromackie
+/.github/ @macromackie

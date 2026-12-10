@@ -1,5 +1,4 @@
-import { Text } from '@mechane-ai/elements';
-import { RecordPage } from '@mechane-ai/elements/layout';
+import { readingSurface, RecordPage } from '@mechane-ai/elements/layout';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
 import { SearchableCollection, workerQueryCodec } from '../../../recipes/searchable-collection.tsx';
@@ -71,11 +70,10 @@ function WorkersExample() {
 
   if (worker !== undefined) {
     return (
-      <RecordPage.View
-        backLabel="Workers"
-        backHref="#workers"
+      <RecordPage
+        back={{ label: 'Workers', href: '#workers' }}
         title={worker.name}
-        body={{ kind: 'single', content: <Text>{worker.status}</Text> }}
+        body={{ kind: 'single', surface: readingSurface({ sections: [{ body: worker.status }] }) }}
       />
     );
   }

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { expect } from 'storybook/test';
-import { Details } from '../../../collections/src/index.ts';
+import { Details, detailItems } from '../../../collections/src/index.ts';
 import { Stack, Text } from '../../../core/src/index.ts';
 import { Panel } from '../../../core/src/surfaces.tsx';
 import { createAgent } from '../../../foundations/src/agent/index.ts';
@@ -82,7 +82,7 @@ function Embedding(): ReactNode {
           emptyLabel="No projected points were supplied."
         />
         {selectedPoint !== undefined && (
-          <Details aria-label="Selected point" items={[{ label: 'Passage', value: selectedPoint.label }]} />
+          <Details aria-label="Selected point" items={[detailItems.text('Passage', selectedPoint.label)]} />
         )}
         <Text tone="muted">
           {range === null

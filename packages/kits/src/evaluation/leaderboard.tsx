@@ -3,6 +3,7 @@ import { ChartSeriesMarker, formatValue, ToneScope, useScopedTone } from '../../
 import type { FigureProps } from '../../../charts/src/index.ts';
 // Deep import: the shared figure frame is not exported from the charts index yet.
 import { FigureFrame, FigureInvalid } from '../../../charts/src/plot/index.ts';
+import { createInternalTableColumns } from '../../../collections/src/data-table-layout.tsx';
 import { DataTable, DataTablePlaceholder, DataTableText } from '../../../collections/src/index.ts';
 import type {
   DataTableColumn,
@@ -230,34 +231,37 @@ export function Leaderboard(props: LeaderboardProps): ReactNode {
     }),
   );
 
-  const cells: ReadonlyArray<DataTableColumn<LeaderboardRow>> = layout.map((column) => ({
-    ...column,
-    cell: (row: LeaderboardRow) => {
-      const model = modelsById.get(row.model) ?? { id: row.model, label: row.model };
-      const measure = columns.find((candidate) => candidate.id === column.id);
+  const cells: ReadonlyArray<DataTableColumn<LeaderboardRow>> = createInternalTableColumns(
+    layout.map((column) => ({
+      ...column,
+      canSort: onSortChange !== undefined && column.id !== 'rank',
+      cell: (row: LeaderboardRow) => {
+        const model = modelsById.get(row.model) ?? { id: row.model, label: row.model };
+        const measure = columns.find((candidate) => candidate.id === column.id);
 
-      if (measure === undefined) {
-        return column.id === 'rank' ? (
-          formatValue({ value: row.rank ?? null, locale: frame.locale, format: rankFormat })
-        ) : (
-          <ModelName model={model} />
+        if (measure === undefined) {
+          return column.id === 'rank' ? (
+            formatValue({ value: row.rank ?? null, locale: frame.locale, format: rankFormat })
+          ) : (
+            <ModelName model={model} />
+          );
+        }
+
+        const value = row.values[measure.id] ?? null;
+
+        return (
+          <MeasureCell
+            column={measure}
+            value={value}
+            model={row.model}
+            locale={frame.locale}
+            isBest={rankedValue(value) !== null && rankedValue(value) === best.get(measure.id)}
+            bestLabel={labels.best}
+          />
         );
-      }
-
-      const value = row.values[measure.id] ?? null;
-
-      return (
-        <MeasureCell
-          column={measure}
-          value={value}
-          model={row.model}
-          locale={frame.locale}
-          isBest={rankedValue(value) !== null && rankedValue(value) === best.get(measure.id)}
-          bestLabel={labels.best}
-        />
-      );
-    },
-  }));
+      },
+    })),
+  );
 
   const higher = columns.filter((column) => column.isHigherBetter).map((column) => column.label);
   const lower = columns.filter((column) => !column.isHigherBetter).map((column) => column.label);
@@ -299,19 +303,9 @@ export function Leaderboard(props: LeaderboardProps): ReactNode {
     >
       <FigureFrame {...frame} footer={showLegendNote ? note : undefined}>
         {onSortChange === undefined ? (
-          <DataTable
-            {...table}
-            {...selection}
-            columns={cells.map((column) => ({ ...column, canSort: false as const }))}
-          />
+          <DataTable {...table} {...selection} columns={cells} />
         ) : (
-          <DataTable
-            {...table}
-            {...selection}
-            columns={cells.map((column) => ({ ...column, canSort: column.id !== 'rank' }))}
-            sort={sort}
-            onSortChange={onSortChange}
-          />
+          <DataTable {...table} {...selection} columns={cells} sort={sort} onSortChange={onSortChange} />
         )}
       </FigureFrame>
     </ToneScope>

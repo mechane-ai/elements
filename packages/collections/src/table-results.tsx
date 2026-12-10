@@ -30,8 +30,10 @@ export type TableResultOptions = {
   readonly rowIds: ReadonlyArray<string>;
   /** A row's name from its data, for a row a window has not rendered. */
   readonly rowLabel: (row: number) => string | undefined;
-  /** Whether each row has an action a reader can use now. */
+  /** Whether at least one row has an action a reader can use now. */
   readonly isActionable: boolean;
+  /** Whether a specific row index currently has an available action. */
+  readonly isRowActionable: (row: number) => boolean;
   /** Brings a row a window has not rendered into view. */
   readonly reveal: (row: number) => void;
   /** Uses a row's action as a press does. */
@@ -112,6 +114,7 @@ const collectionResults = definePrimitive({
     rowIds: 'list',
     rowLabel: 'callback',
     isActionable: 'boolean',
+    isRowActionable: 'callback',
     reveal: 'callback',
     onOpen: 'callback',
     isPlaceholder: 'boolean',
@@ -122,30 +125,74 @@ const collectionResults = definePrimitive({
   api: (context) => {
     const change = createChange(context);
 
+    function firstActionableRow(): number {
+      const { rowIds, isActionable, isRowActionable } = context.options();
+
+      if (!isActionable) {
+        return -1;
+      }
+
+      for (let row = 0; row < rowIds.length; row += 1) {
+        if (isRowActionable(row)) {
+          return row;
+        }
+      }
+
+      return -1;
+    }
+
+    function lastActionableRow(): number {
+      const { rowIds, isActionable, isRowActionable } = context.options();
+
+      if (!isActionable) {
+        return -1;
+      }
+
+      for (let row = rowIds.length - 1; row >= 0; row -= 1) {
+        if (isRowActionable(row)) {
+          return row;
+        }
+      }
+
+      return -1;
+    }
+
     const grid = createGridFocus<ResultState>(context, {
       key: 'active',
       rows: () => context.options().rowIds.length,
       cols: () => 1,
-      disabled: () => !context.options().isActionable,
+      disabled: (cell) => !context.options().isActionable || !context.options().isRowActionable(cell.row),
       reveal: (cell) => context.options().reveal(cell.row),
     });
 
-    const supplied = { rowIds: context.options().rowIds };
+    const supplied = { rowIds: context.options().rowIds, firstActionable: firstActionableRow() };
 
-    // The Tab stop stays on its record when the application sorts, filters or pages the rows.
+    // The Tab stop stays on its record when the application sorts, filters or pages the rows,
+    // and falls back to the first actionable row when the active row becomes non-actionable.
     context.onOptions((options) => {
       const active = grid.active();
       const id = active === null ? undefined : supplied.rowIds[active.row];
+      const nextFirst = firstActionableRow();
+      const prevFirst = supplied.firstActionable;
 
       supplied.rowIds = options.rowIds;
+      supplied.firstActionable = nextFirst;
 
-      if (active === null || options.rowIds[active.row] === id) {
+      if (active === null) {
+        if (nextFirst !== prevFirst) {
+          context.store.set({ active: nextFirst === -1 ? null : { row: nextFirst, col: 0 } });
+        }
+
         return;
       }
 
-      const row = id === undefined ? -1 : options.rowIds.indexOf(id);
+      const row = options.rowIds[active.row] === id ? active.row : id === undefined ? -1 : options.rowIds.indexOf(id);
 
-      context.store.set({ active: row === -1 ? null : { row, col: 0 } });
+      if (row === -1 || !options.isActionable || !options.isRowActionable(row)) {
+        context.store.set({ active: null });
+      } else if (row !== active.row) {
+        context.store.set({ active: { row, col: 0 } });
+      }
     });
 
     const selection = createSelection(context, {
@@ -202,11 +249,14 @@ const collectionResults = definePrimitive({
           return;
         }
 
+        const target = event.key === 'Home' ? firstActionableRow() : lastActionableRow();
+
+        if (target === -1) {
+          return;
+        }
+
         event.preventDefault();
-        grid.focus(
-          { row: event.key === 'Home' ? 0 : context.options().rowIds.length - 1, col: 0 },
-          { reason: 'list-navigation', event },
-        );
+        grid.focus({ row: target, col: 0 }, { reason: 'list-navigation', event });
       },
       /** Moves focus to a row's action, scrolling a row a window has not rendered into view first. */
       focusRow: (row: number) => grid.focus({ row, col: 0 }),
@@ -268,7 +318,7 @@ const collectionResults = definePrimitive({
       open(id: unknown) {
         const row = context.options().rowIds.indexOf(String(id));
 
-        if (row === -1 || !context.options().isActionable) {
+        if (row === -1 || !context.options().isActionable || !context.options().isRowActionable(row)) {
           throw new Error(row === -1 ? `No row "${String(id)}" is in this table.` : 'The rows have no action now.');
         }
 

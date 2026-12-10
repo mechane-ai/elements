@@ -2,12 +2,141 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Expression, ObjectProperty, Program } from 'oxc-parser';
-import type { Catalog } from '../bin/catalog.d.mts';
+import type { Catalog, PublicExport } from '../bin/catalog.d.mts';
 import { checkElementsPaths } from '../bin/mechane-elements-check.mjs';
 import manifest from '../package.json' with { type: 'json' };
 import { parseSource, publicEntries } from './catalog-source.mts';
 
 const root = join(import.meta.dirname, '..');
+
+type CanonicalExportRecommendation = Omit<PublicExport, 'kind' | 'declaration'>;
+
+const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
+  Record<string, Readonly<Record<string, CanonicalExportRecommendation>>>
+> = {
+  '@mechane-ai/elements/layout': {
+    MechaneApp: {
+      task: 'Mount the canonical application root with ThemeProvider, Toaster, SkipLink, LoadingScope, coupled rail/sidebar areas, and document title coordination.',
+      ownerHost: 'MechaneApp',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+      canonicalRecipe: 'tabbed-workspace',
+    },
+    RecordPage: {
+      task: 'Build a unified record detail page with bounded status, inline facts, detailsSurface properties, or tabbed closed surfaces.',
+      ownerHost: 'RecordPage',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
+    },
+    WorkspacePage: {
+      task: 'Build an analysis, report, or settings destination from closed Surface descriptors (single, tabs, or route-tabs).',
+      ownerHost: 'WorkspacePage',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
+    },
+    WorkbenchPage: {
+      task: 'Build a full-height interactive canvas, replay, or trace viewer with workbenchSurface and a closed-by-default resizable inspector rail.',
+      ownerHost: 'WorkbenchPage',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+      canonicalRecipe: 'session-timeline',
+    },
+    FocusPage: {
+      task: 'Build a centered single-task page (sign-in, onboarding, focused form) from formSurface, readingSurface, or detailsSurface.',
+      ownerHost: 'FocusPage',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+      canonicalRecipe: 'consequential-form',
+    },
+    workbenchSurface: {
+      task: 'Pair a primary viewportSurface, chartSurface, collectionSurface, or readingSurface with an optional closed-by-default resizable inspector rail.',
+      ownerHost: 'WorkbenchPage',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+      canonicalRecipe: 'session-timeline',
+    },
+  },
+  '@mechane-ai/elements/collections': {
+    CollectionPage: {
+      task: 'Build a full-width collection index page using collectionSurface, typed tableColumns.*, atomic query state, and nullable rowAction.',
+      ownerHost: 'CollectionPage',
+      preferredImport: '@mechane-ai/elements/collections',
+      safetyTier: 'safe',
+      canonicalRecipe: 'searchable-collection',
+    },
+    collectionSurface: {
+      task: 'Create a full-bleed opaque collection Surface with owned DataTable chrome, branded tableColumns.*, and automatic column-matched placeholders.',
+      ownerHost: 'CollectionPage',
+      preferredImport: '@mechane-ai/elements/collections',
+      safetyTier: 'safe',
+      canonicalRecipe: 'searchable-collection',
+    },
+    detailsSurface: {
+      task: 'Create an inset opaque detail Surface backed by detailItems.* with an optional collapsed-by-default rawPayload JsonViewer.',
+      ownerHost: 'RecordPage',
+      preferredImport: '@mechane-ai/elements/collections',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
+    },
+  },
+  '@mechane-ai/elements/charts': {
+    chartSurface: {
+      task: 'Create an inset opaque chart Surface for CurveChart, BarChart, LineChart, AreaChart, ScatterPlot, Histogram, BreakdownBar, or Matrix with automatic ChartPlaceholder.',
+      ownerHost: 'WorkspacePage',
+      preferredImport: '@mechane-ai/elements/charts',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
+    },
+    matrixSurface: {
+      task: 'Create an inset opaque heatmap/confusion Matrix Surface with automatic cellValues, axis/cell actions, and ChartPlaceholder.',
+      ownerHost: 'WorkspacePage',
+      preferredImport: '@mechane-ai/elements/charts',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
+    },
+  },
+  '@mechane-ai/elements/content': {
+    viewportSurface: {
+      task: 'Create a bounded full-bleed viewport Surface for canvas, WebGL, media, or isolated iframes with ResizeObserver measurement and integrated playback controls.',
+      ownerHost: 'WorkbenchPage',
+      preferredImport: '@mechane-ai/elements/content',
+      safetyTier: 'safe',
+      canonicalRecipe: 'session-timeline',
+    },
+  },
+  '@mechane-ai/elements/feedback': {
+    useReadAll: {
+      task: 'Atomically combine multiple ReadState inputs into one resourceKey-scoped PageRead with last-complete-group retention and instant clear on forbidden.',
+      ownerHost: 'WorkspacePage',
+      preferredImport: '@mechane-ai/elements/feedback',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
+    },
+  },
+};
+
+function applyCanonicalRecommendations(
+  rawEntries: ReturnType<typeof publicEntries>,
+): Record<string, Record<string, PublicExport>> {
+  const enriched: Record<string, Record<string, PublicExport>> = {};
+
+  for (const [specifier, members] of Object.entries(rawEntries)) {
+    const overrides = CANONICAL_EXPORT_RECOMMENDATIONS[specifier];
+    const nextMembers: Record<string, PublicExport> = {};
+
+    for (const [name, member] of Object.entries(members)) {
+      const recommendation = overrides?.[name];
+
+      nextMembers[name] = recommendation !== undefined ? { ...member, ...recommendation } : member;
+    }
+
+    enriched[specifier] = nextMembers;
+  }
+
+  return enriched;
+}
 
 function unwrapOnce(node: Expression): Expression | undefined {
   if (node.type === 'TSSatisfiesExpression') {
@@ -206,7 +335,7 @@ function recipe(file: string, entries: ReturnType<typeof publicEntries>) {
 }
 
 function main(): void {
-  const entries = publicEntries();
+  const entries = applyCanonicalRecommendations(publicEntries());
   for (const members of Object.values(entries)) {
     for (const { declaration } of Object.values(members)) {
       assert.ok(existsSync(join(root, declaration)), `Missing public declaration ${declaration}`);

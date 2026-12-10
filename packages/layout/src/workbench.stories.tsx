@@ -1,97 +1,109 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Folder } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { expect } from 'storybook/test';
-import { Conversation, Message, PromptInput } from '../../ai/src/index.ts';
-import { Button, Heading, Muted, Row, Subheading } from '../../core/src/index.ts';
+import { conversationSurface } from '../../ai/src/index.ts';
+import { detailItems, detailsSurface } from '../../collections/src/index.ts';
+import { viewportSurface } from '../../content/src/index.ts';
+import { Muted } from '../../core/src/index.ts';
 import { AppShell } from './app-shell.tsx';
-import { PageInset } from './page-inset.tsx';
-import { PageLayout } from './page-layout.tsx';
-import { Navigation, NavigationLink } from './sidebar.tsx';
-import { Workbench, WorkbenchFooter, WorkbenchScroll } from './workbench.tsx';
+import { readingSurface } from './surfaces.tsx';
+import { WorkbenchFooter, WorkbenchPage, WorkbenchScroll, workbenchSurface } from './workbench.tsx';
 
 const meta = {
   title: 'Layout/Workbench',
-  component: Workbench,
+  component: WorkbenchPage,
   subcomponents: { WorkbenchFooter, WorkbenchScroll },
   parameters: {
     layout: 'fullscreen',
     docs: {
       description: {
         component:
-          'Supported. Workbench fills the available body of PageLayout. Its optional header is for content that needs a second heading. Place Conversation directly inside for its own scroll anchoring. WorkbenchScroll leaves the pane edges free for headers and collections. Put a PageInset around prose or controls. It requires an accessible label and remains keyboard focusable; applications supply scrollRestorationId when their router restores the region. WorkbenchFooter separates a persistent composer from the scroll region. For a full-page detail that preserves an inactive conversation, use ViewStack with AppShell focus. The optional inspector remains available for smaller contextual details. At a workbench width of at most 860px, it fills the content area while the main column stays mounted. Applications own navigation, closing, focus restoration, and data.',
+          'Supported. WorkbenchPage hosts a closed `workbenchSurface` pairing one primary viewport, chart, collection, or reading surface with an optional resizable inspector rail that defaults to closed. At a workbench width of at most 860px, the open inspector fills the content area while the primary pane stays mounted.',
       },
     },
   },
-} satisfies Meta<typeof Workbench>;
+} satisfies Meta<typeof WorkbenchPage>;
 
 export default meta;
 type Story = StoryObj;
 
+const inspectorConversation = conversationSurface({
+  label: 'Execution details',
+  data: [
+    { id: 'request', kind: 'user', author: 'You', text: 'What changed in this release?' },
+    {
+      id: 'reply',
+      kind: 'assistant',
+      author: 'Project assistant',
+      text: 'The release adds a closed workbench surface with a toggleable inspector rail.',
+    },
+  ],
+});
+
+const summarySurface = readingSurface({
+  title: 'Project assistant',
+  lead: 'Primary workbench pane paired with a collapsible inspector rail.',
+  sections: [
+    {
+      heading: 'Recorded evidence',
+      body: 'Open the inspector rail from the workbench toolbar or header action to review conversation history and execution metadata alongside the primary surface.',
+    },
+  ],
+});
+
 function Example(): ReactNode {
   const [isOpen, setOpen] = useState(false);
-  const [text, setText] = useState('');
 
   return (
     <AppShell
-      sidebar={
-        <Navigation>
-          <NavigationLink href="#workspace">Workspace</NavigationLink>
-        </Navigation>
-      }
+      appName="Workspace"
+      navigation={{
+        kind: 'single',
+        area: {
+          id: 'workspace',
+          label: 'Workspace',
+          icon: <Folder size={16} aria-hidden />,
+          href: '#workspace',
+          groups: [
+            {
+              links: [
+                {
+                  id: 'workspace',
+                  label: 'Workspace',
+                  href: '#workspace',
+                  icon: <Folder size={16} aria-hidden />,
+                  isSelected: true,
+                },
+              ],
+            },
+          ],
+        },
+      }}
     >
-      <PageLayout title="Conversation">
-        <Workbench
-          header={<Heading isCompact>Project assistant</Heading>}
-          inspector={
-            isOpen
-              ? {
-                  label: 'Execution details',
-                  content: (
-                    <PageInset>
-                      <Row shouldSpaceBetween>
-                        <Subheading>Execution details</Subheading>
-                        <Button onClick={() => setOpen(false)}>Close inspector</Button>
-                      </Row>
-                      <Muted>The application supplies recorded evidence here.</Muted>
-                    </PageInset>
-                  ),
-                }
-              : undefined
-          }
-        >
-          <Conversation.Root>
-            <Conversation.Viewport label="Example conversation">
-              <Conversation.Content>
-                <Conversation.Item messageId="request">
-                  <Message author="You" kind="user">
-                    What changed in this release?
-                  </Message>
-                </Conversation.Item>
-                <Conversation.Item messageId="reply">
-                  <Message
-                    author="Project assistant"
-                    actions={<Button onClick={() => setOpen(true)}>Inspect run</Button>}
-                  >
-                    The release adds a conversation view and a contextual inspector.
-                  </Message>
-                </Conversation.Item>
-              </Conversation.Content>
-            </Conversation.Viewport>
-            <Conversation.JumpToLatest />
-          </Conversation.Root>
-          <WorkbenchFooter>
-            <PromptInput
-              isCompact
-              label="Message"
-              value={text}
-              onValueChange={setText}
-              onSubmit={(event) => event.preventDefault()}
-              description="Example only. This composer does not send a message."
-            />
-          </WorkbenchFooter>
-        </Workbench>
-      </PageLayout>
+      <WorkbenchPage
+        title="Conversation"
+        actions={[
+          {
+            kind: 'local',
+            label: isOpen ? 'Close inspector' : 'Inspect run',
+            onAction: () => setOpen((open) => !open),
+          },
+        ]}
+        body={{
+          kind: 'single',
+          surface: workbenchSurface({
+            surface: summarySurface,
+            inspector: {
+              label: 'Execution details',
+              open: isOpen,
+              onOpenChange: setOpen,
+              body: { kind: 'single', surface: inspectorConversation },
+            },
+          }),
+        }}
+      />
     </AppShell>
   );
 }
@@ -99,28 +111,31 @@ function Example(): ReactNode {
 export const Recommended: Story = { render: () => <Example /> };
 export const Narrow: Story = { ...Recommended, globals: { viewport: { value: 'narrow', isRotated: false } } };
 
+const compactWorkbenchSurface = workbenchSurface({
+  surface: viewportSurface({
+    label: 'Recorded output',
+    render: () => <Muted>The main content remains mounted while its inspector is open.</Muted>,
+  }),
+  inspector: {
+    label: 'Execution details',
+    defaultOpen: true,
+    body: {
+      kind: 'single',
+      surface: detailsSurface({
+        fields: [
+          detailItems.text('Operation', 'Prepare release notes'),
+          detailItems.text('Layout', 'The inspector uses the full available column at this width.'),
+        ],
+      }),
+    },
+  },
+});
+
 export const EmbeddedInspector: Story = {
   tags: ['interaction'],
   render: () => (
-    <div style={{ width: 720, maxWidth: '100%' }}>
-      <PageLayout title="Selected operation">
-        <Workbench
-          header={<Subheading>Prepare release notes</Subheading>}
-          inspector={{
-            label: 'Execution details',
-            content: (
-              <PageInset>
-                <Subheading>Execution details</Subheading>
-                <Muted>The inspector uses the full available column at this width.</Muted>
-              </PageInset>
-            ),
-          }}
-        >
-          <WorkbenchScroll label="Recorded output">
-            <Muted>The main content remains mounted while its inspector is open.</Muted>
-          </WorkbenchScroll>
-        </Workbench>
-      </PageLayout>
+    <div style={{ width: 720, maxWidth: '100%', height: '100dvh' }}>
+      <WorkbenchPage title="Selected operation" body={{ kind: 'single', surface: compactWorkbenchSurface }} />
     </div>
   ),
   play: async ({ canvas, canvasElement }) => {

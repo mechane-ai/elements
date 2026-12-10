@@ -3,7 +3,7 @@ import { TreeDiagram } from '../../../charts/src/graph/index.ts';
 import type { TreeNode } from '../../../charts/src/graph/index.ts';
 import { formatValue } from '../../../charts/src/index.ts';
 import type { ChartTone, FigureProps, FigureSelectionProps, ValueFormat } from '../../../charts/src/index.ts';
-import { Details } from '../../../collections/src/index.ts';
+import { detailItems, Details } from '../../../collections/src/index.ts';
 import { Badge, Divider, Row, Stack, Status, Text } from '../../../core/src/index.ts';
 import { EmptyState } from '../../../feedback/src/index.ts';
 
@@ -176,25 +176,21 @@ export function MilestonePath({
               ...(active.metric === undefined
                 ? []
                 : [
-                    {
-                      label: labels.metric,
-                      value: formatValue({ value: active.metric, locale: figure.locale, format: valueFormat }),
-                    },
+                    detailItems.text(
+                      labels.metric,
+                      formatValue({ value: active.metric, locale: figure.locale, format: valueFormat }),
+                    ),
                   ]),
               ...(active.delta === undefined
                 ? []
                 : [
-                    {
-                      label: labels.delta,
-                      value: formatValue({
-                        value: active.delta,
-                        locale: figure.locale,
-                        format: deltaFormat ?? valueFormat,
-                      }),
-                    },
+                    detailItems.text(
+                      labels.delta,
+                      formatValue({ value: active.delta, locale: figure.locale, format: deltaFormat ?? valueFormat }),
+                    ),
                   ]),
-              ...(active.limitation === undefined ? [] : [{ label: labels.limitation, value: active.limitation }]),
-              ...(active.source === undefined ? [] : [{ label: labels.source, value: active.source }]),
+              ...(active.limitation === undefined ? [] : [detailItems.text(labels.limitation, active.limitation)]),
+              ...(active.source === undefined ? [] : [detailItems.text(labels.source, active.source)]),
             ]}
           />
         </Stack>

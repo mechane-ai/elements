@@ -7,7 +7,7 @@ destination can render cached content or reserve its pending area (`WorkspacePag
 while the read or route module loads. A placeholder delay controls only when the placeholder becomes visible.
 
 Use `ReadView` with `ReadState<T>` from `/feedback` for every async surface — or pass `read` directly to
-`RecordPage.View`, `CollectionPage`, or `CollectionSection`:
+`RecordPage`, `CollectionPage`, `WorkspacePage`, `WorkbenchPage`, or `CollectionSection`:
 
 - Renders a geometry-matching placeholder while pending (`WorkspacePagePlaceholder`, `DataTablePlaceholder`,
   `DetailsPlaceholder`, `ConversationPlaceholder`, `PromptInputPlaceholder`, `FieldPlaceholder` from `/feedback`,
@@ -21,8 +21,8 @@ Use `ReadView` with `ReadState<T>` from `/feedback` for every async surface — 
 - Keeps usable data mounted quietly during background refreshes, and when a background refresh fails while stale data is
   visible, displays a non-blocking inline failure banner with `Retry` above the retained content instead of dropping the
   error silently.
-- Compose derived or paired reads with `mapReadState(read, transform)` and `combineReadStates(first, second)` from
-  `/feedback`.
+- Compose derived, paired, or parent-dependent reads with `mapReadState(read, transform)`,
+  `combineReadStates(first, second)`, and `readAfter(parentRead, (parent) => childRead)` from `/feedback`.
 - Surface live subscription / sync health in page headers with `Freshness` (`FreshnessState`:
   `live | syncing | reconnecting | stale(onRetry) | offline(onRetry)`). `onRetry` is type-impossible while `live` or
   `syncing` — never add a manual Refresh button.

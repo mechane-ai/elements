@@ -1,17 +1,54 @@
 import * as stylex from '@stylexjs/stylex';
-import type { ComponentProps, MouseEvent, ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import type { ItemAction, SyncVoid } from '../../foundations/src/action.ts';
 import { Tooltip } from '../../overlays/src/index.ts';
 import { tableStyles as styles } from './data-table-styles.ts';
 import { TableRowButton, TableRowLink } from './table-results.tsx';
 
-export type DataTableRowAction<Row> = {
-  readonly label?: (row: Row) => string;
-  /** Show a hover tooltip repeating `label`. Defaults to false; `label` always provides `aria-label`. */
-  readonly showTooltip?: boolean;
-} & (
-  | { readonly href: (row: Row) => string; readonly onActivate?: (row: Row) => void; readonly disabled?: never }
-  | ({ readonly href?: never; readonly onActivate: (row: Row) => void } & Pick<ComponentProps<'button'>, 'disabled'>)
-);
+export type DataTableRowAction<Row> =
+  | (ItemAction<Row> & { readonly showTooltip?: boolean | undefined })
+  | ({
+      readonly kind?: undefined;
+      readonly label?: ((row: Row) => string) | undefined;
+      readonly showTooltip?: boolean | undefined;
+    } & (
+      | {
+          readonly href: (row: Row) => string | null;
+          readonly onActivate?: ((row: Row) => SyncVoid) | undefined;
+          readonly disabled?: never;
+        }
+      | {
+          readonly href?: never;
+          readonly onActivate: (row: Row) => SyncVoid;
+          readonly disabled?: boolean | undefined;
+          readonly isDisabled?: ((row: Row) => boolean) | undefined;
+        }
+    ));
+
+/** Resolves whether a specific row currently has an available primary action. */
+export function isRowActionAvailable<Row>(action: DataTableRowAction<Row> | undefined, row: Row): boolean {
+  if (action === undefined) {
+    return false;
+  }
+
+  if (action.kind === 'navigation') {
+    const href = action.href(row);
+
+    return href !== null && href.length > 0;
+  }
+
+  if (action.kind === 'local') {
+    return action.isDisabled?.(row) !== true;
+  }
+
+  if (action.href !== undefined) {
+    const href = action.href(row);
+
+    return href !== null && href.length > 0;
+  }
+
+  return action.disabled !== true && action.isDisabled?.(row) !== true;
+}
 
 function isPlainActivation(event: MouseEvent<HTMLElement>): boolean {
   if (event.defaultPrevented || event.button !== 0) {
@@ -38,37 +75,75 @@ type RowTriggerProps<Row> = {
   readonly children: ReactNode;
 };
 
-/** A row's primary link or button. It covers the row's plain cells, and the rows share one Tab stop. */
+/** A row's primary link or button. Renders plain children when the row's action is unavailable (`href === null`). */
 export function RowTrigger<Row>({ index, recordId, row, action, isActive, children }: RowTriggerProps<Row>): ReactNode {
-  const label = action.label?.(row);
+  if (!isRowActionAvailable(action, row)) {
+    return children;
+  }
 
-  const trigger =
-    action.href === undefined ? (
+  const label = action.label?.(row);
+  let trigger: ReactNode;
+
+  if (action.kind === 'navigation') {
+    const href = action.href(row);
+
+    if (href === null || href.length === 0) {
+      return children;
+    }
+
+    trigger = (
+      <TableRowLink
+        value={recordId}
+        row={index}
+        col={0}
+        aria-label={label}
+        href={href}
+        data-row-action
+        onClick={(event) => {
+          if (action.onNavigate !== undefined && isPlainActivation(event)) {
+            event.preventDefault();
+            action.onNavigate(row, href);
+          }
+        }}
+        {...stylex.props(styles.trigger)}
+      >
+        {children}
+      </TableRowLink>
+    );
+  } else if (action.kind === 'local') {
+    trigger = (
       <TableRowButton
         value={recordId}
         row={index}
         col={0}
         type="button"
-        disabled={action.disabled === true}
         aria-label={label}
         aria-pressed={isActive}
         data-row-action
         onClick={(event) => {
           if (isPlainActivation(event)) {
-            action.onActivate(row);
+            action.onAction(row);
           }
         }}
         {...stylex.props(styles.trigger)}
       >
         {children}
       </TableRowButton>
-    ) : (
+    );
+  } else if (action.href !== undefined) {
+    const href = action.href(row);
+
+    if (href === null || href.length === 0) {
+      return children;
+    }
+
+    trigger = (
       <TableRowLink
         value={recordId}
         row={index}
         col={0}
         aria-label={label}
-        href={action.href(row)}
+        href={href}
         data-row-action
         onClick={(event) => {
           if (action.onActivate !== undefined && isPlainActivation(event)) {
@@ -81,6 +156,27 @@ export function RowTrigger<Row>({ index, recordId, row, action, isActive, childr
         {children}
       </TableRowLink>
     );
+  } else {
+    trigger = (
+      <TableRowButton
+        value={recordId}
+        row={index}
+        col={0}
+        type="button"
+        aria-label={label}
+        aria-pressed={isActive}
+        data-row-action
+        onClick={(event) => {
+          if (isPlainActivation(event)) {
+            action.onActivate(row);
+          }
+        }}
+        {...stylex.props(styles.trigger)}
+      >
+        {children}
+      </TableRowButton>
+    );
+  }
 
   if (label === undefined || action.showTooltip !== true) {
     return trigger;

@@ -4,28 +4,36 @@ import { useState } from 'react';
 import { BarChart, BarChartPlaceholder } from '../../charts/src/cartesian/index.ts';
 import { ChartSeriesMarker } from '../../charts/src/index.ts';
 import { QueriedDataTable } from '../../collections/src/data-table.tsx';
-import { CollectionPage, DataTablePlaceholder, DataTableText } from '../../collections/src/index.ts';
+import {
+  CollectionPage,
+  collectionSurface,
+  DataTablePlaceholder,
+  DataTableText,
+  tableColumns,
+} from '../../collections/src/index.ts';
 import type { DataTableColumn } from '../../collections/src/index.ts';
 import { TableQueryFrame, useLocalTableQuery } from '../../collections/src/table-query.tsx';
 import { useCollectionControls } from '../../collections/src/use-collection-controls.tsx';
-import { Button } from '../../core/src/index.ts';
 import { AsyncRegion } from '../../feedback/src/async-region.tsx';
-import { EmptyState, Meter } from '../../feedback/src/index.ts';
+import { Meter } from '../../feedback/src/index.ts';
+import type { PageRead } from '../../feedback/src/index.ts';
 import { CollectionLayout } from './collection-layout.tsx';
 import { PageSection } from './page-layout.tsx';
 
-const records = Array.from({ length: 80 }, (_, index) => ({
+type RecordItem = { readonly id: string; readonly name: string; readonly count: number; readonly status: string };
+
+const records: ReadonlyArray<RecordItem> = Array.from({ length: 80 }, (_, index) => ({
   id: String(index),
   name: `Example record ${index + 1}`,
   count: index + 1,
   status: index % 3 === 0 ? 'Archived' : 'Active',
 }));
 
-const columns = [
-  { id: 'name', label: 'Record', role: 'primary', cell: (row) => row.name },
-  { id: 'status', label: 'Status', role: 'text', cell: (row) => row.status },
-  { id: 'count', label: 'Count', role: 'number', cell: (row) => row.count },
-] satisfies ReadonlyArray<DataTableColumn<(typeof records)[number]>>;
+const columns: ReadonlyArray<DataTableColumn<RecordItem>> = [
+  tableColumns.primary<RecordItem>({ id: 'name', label: 'Record', text: (row) => row.name }),
+  tableColumns.text<RecordItem>({ id: 'status', label: 'Status', text: (row) => row.status }),
+  tableColumns.number<RecordItem>({ id: 'count', label: 'Count', value: (row) => row.count }),
+];
 
 const styles = stylex.create({ frame: { height: '100dvh', display: 'flex', flexDirection: 'column', minHeight: 0 } });
 
@@ -55,37 +63,41 @@ type Story = StoryObj;
 
 type ReadState = 'ready' | 'pending' | 'failed' | 'empty';
 
+const recordsSurface = collectionSurface<RecordItem, ReadonlyArray<RecordItem>>({
+  data: (rows) => rows,
+  getRowId: (row) => row.id,
+  rowAction: { href: (row) => `#records/${row.id}`, label: (row) => `Open ${row.name}` },
+  columns,
+  query: {
+    mode: 'local',
+    search: (row) => row.name,
+    filters: [{ id: 'status', label: 'Status', value: (row) => row.status }],
+  },
+  emptyTitle: 'No records.',
+});
+
 function CollectionExample({ initialState = 'ready' }: { readonly initialState?: ReadState }) {
   const [state, setState] = useState(initialState);
 
-  const read =
+  const read: PageRead<ReadonlyArray<RecordItem>> =
     state === 'failed'
       ? {
-          state,
-          failure: (
-            <EmptyState
-              title="Records unavailable"
-              action={<Button onClick={() => setState('ready')}>Retry records</Button>}
-            />
-          ),
+          status: 'failed',
+          message: 'Records unavailable',
+          onRetry: () => setState('ready'),
+          resourceKey: 'layout:records',
         }
       : state === 'pending'
-        ? { state }
-        : { state: 'ready' as const, rows: state === 'empty' ? [] : records };
+        ? { status: 'pending', resourceKey: 'layout:records' }
+        : { status: 'ready', data: state === 'empty' ? [] : records, resourceKey: 'layout:records' };
 
   return (
-    <CollectionPage
+    <CollectionPage<ReadonlyArray<RecordItem>>
       title="Records"
       read={read}
-      getRowId={(row) => row.id}
-      rowAction={{ href: (row) => `#records/${row.id}`, label: (row) => `Open ${row.name}` }}
-      columns={columns}
-      query={{
-        mode: 'local',
-        search: (row) => row.name,
-        filters: [{ id: 'status', label: 'Status', value: (row) => row.status }],
-      }}
-      empty="No records."
+      errorTitle="Records unavailable"
+      retryLabel="Retry records"
+      body={{ kind: 'single', surface: recordsSurface }}
     />
   );
 }
@@ -132,17 +144,19 @@ function RecordReport({
   };
 
   const reportColumns = [
-    {
+    tableColumns.unsafeCell<Service>({
       id: 'name',
       label: 'Service',
       role: 'primary',
+      reason: 'Pairs ChartSeriesMarker with service name to link table rows with chart series.',
       cell: (row) => <DataTableText leading={<ChartSeriesMarker tone={row.tone} />}>{row.name}</DataTableText>,
-    },
-    { id: 'count', label: 'Requests', role: 'number', cell: (row) => row.count },
-    {
+    }),
+    tableColumns.number<Service>({ id: 'count', label: 'Requests', value: (row) => row.count }),
+    tableColumns.unsafeCell<Service>({
       id: 'share',
       label: 'Share of all requests',
       role: 'number',
+      reason: 'Renders inline Meter synced with chart series tone.',
       cell: (row) => (
         <Meter
           label={`${row.name} share`}
@@ -153,8 +167,8 @@ function RecordReport({
           tone={row.tone}
         />
       ),
-    },
-  ] satisfies ReadonlyArray<DataTableColumn<Service>>;
+    }),
+  ];
 
   const summary = hasSummary ? (
     isPending ? (

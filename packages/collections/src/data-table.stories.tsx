@@ -4,6 +4,7 @@ import { FileCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge, Button, Stack, Text } from '../../core/src/index.ts';
 import { CollectionPagination, CollectionToolbar, DisplayOptions, FilterChips } from './collection-controls.tsx';
+import { tableColumns } from './columns.tsx';
 import type { DataTableColumn } from './data-table-layout.tsx';
 import { DataTableText, DataTableTextPlaceholder } from './data-table-text.tsx';
 import { DataTable, DataTablePlaceholder, QueriedDataTable } from './data-table.tsx';
@@ -35,19 +36,29 @@ const runs: ReadonlyArray<Run> = [
 ];
 
 const columns: ReadonlyArray<DataTableColumn<Run>> = [
-  { id: 'name', label: 'Name', role: 'primary', cell: (run) => run.name, canSort: true },
-  { id: 'status', label: 'Status', role: 'status', cell: (run) => <Badge>{run.status}</Badge> },
-  { id: 'tokens', label: 'Tokens', role: 'number', cell: (run) => run.tokens.toLocaleString('en-US'), canSort: true },
+  tableColumns.primary<Run, true>({ id: 'name', label: 'Name', text: (run) => run.name, canSort: true }),
+  tableColumns.badge<Run>({ id: 'status', label: 'Status', value: (run) => run.status }),
+  tableColumns.number<Run, true>({ id: 'tokens', label: 'Tokens', value: (run) => run.tokens, canSort: true }),
 ];
 
-const displayColumns = columns.map(({ canSort: _sortable, ...column }) => column);
+const displayColumns = [
+  tableColumns.primary<Run>({ id: 'name', label: 'Name', text: (run) => run.name }),
+  tableColumns.badge<Run>({ id: 'status', label: 'Status', value: (run) => run.status }),
+  tableColumns.number<Run>({ id: 'tokens', label: 'Tokens', value: (run) => run.tokens }),
+];
 
 const emptyColumns = [
   ...displayColumns,
-  { id: 'identifier', label: 'Run ID', role: 'text', isSecondary: true, cell: (run) => run.id },
-  { id: 'updated', label: 'Updated', role: 'timestamp', cell: () => 'Nov 13, 2026' },
-  { id: 'actions', label: 'Actions', role: 'actions', cell: () => <Button>Review</Button> },
-] satisfies ReadonlyArray<DataTableColumn<Run>>;
+  tableColumns.text<Run>({ id: 'identifier', label: 'Run ID', isSecondary: true, text: (run) => run.id }),
+  tableColumns.timestamp<Run>({ id: 'updated', label: 'Updated', ms: () => Date.UTC(2026, 10, 13) }),
+  tableColumns.unsafeCell<Run>({
+    id: 'actions',
+    label: 'Actions',
+    role: 'actions',
+    reason: 'Storybook example demonstrating an actions column in an empty table.',
+    cell: () => <Button>Review</Button>,
+  }),
+];
 
 function PreparedRows() {
   const query = useLocalTableQuery(runs, runQuery);
@@ -202,37 +213,56 @@ function LinkedInspection() {
 
 export const RowInspection: Story = { render: () => <LinkedInspection /> };
 
+type ReviewRecord = {
+  readonly id: string;
+  readonly name: string;
+  readonly status: string;
+  readonly count: number;
+  readonly updatedMs: number;
+};
+
+const reviewRecords: ReadonlyArray<ReviewRecord> = [
+  {
+    id: '1042',
+    name: 'Release checklist for production readiness and recorded artifact verification',
+    status: 'Ready',
+    count: 12,
+    updatedMs: Date.UTC(2026, 10, 4),
+  },
+  { id: '8', name: 'Quarterly plan', status: 'In review', count: 3, updatedMs: Date.UTC(2026, 10, 3) },
+];
+
+const reviewColumns = [
+  tableColumns.unsafeCell<ReviewRecord>({
+    id: 'name',
+    label: 'Name',
+    role: 'primary',
+    reason: 'Demonstrates DataTableText with trailing badge inside a primary cell.',
+    cell: (record) => (
+      <DataTableText secondary={`Record ${record.id}`} trailing={<Badge>Automatic</Badge>}>
+        {record.name}
+      </DataTableText>
+    ),
+  }),
+  tableColumns.identifier<ReviewRecord>({ id: 'identifier', label: 'Record ID', value: (record) => record.id }),
+  tableColumns.badge<ReviewRecord>({ id: 'status', label: 'Status', value: (record) => record.status }),
+  tableColumns.number<ReviewRecord>({ id: 'count', label: 'Reviews', value: (record) => record.count }),
+  tableColumns.timestamp<ReviewRecord>({ id: 'updated', label: 'Updated', ms: (record) => record.updatedMs }),
+  tableColumns.unsafeCell<ReviewRecord>({
+    id: 'actions',
+    label: 'Actions',
+    role: 'actions',
+    reason: 'Demonstrates an inline row action column.',
+    cell: () => <Button>Review</Button>,
+  }),
+];
+
 export const ColumnRoles: Story = {
   render: () => (
-    <QueriedDataTable
+    <QueriedDataTable<ReviewRecord>
       query={runQuery}
-      rows={[
-        {
-          id: '1042',
-          name: 'Release checklist for production readiness and recorded artifact verification',
-          status: 'Ready',
-          count: 12,
-          updated: 'Nov 4, 2026',
-        },
-        { id: '8', name: 'Quarterly plan', status: 'In review', count: 3, updated: 'Nov 3, 2026' },
-      ]}
-      columns={[
-        {
-          id: 'name',
-          label: 'Name',
-          role: 'primary',
-          cell: (record) => (
-            <DataTableText secondary={`Record ${record.id}`} trailing={<Badge>Automatic</Badge>}>
-              {record.name}
-            </DataTableText>
-          ),
-        },
-        { id: 'identifier', label: 'Record ID', role: 'text', cell: (record) => record.id },
-        { id: 'status', label: 'Status', role: 'status', cell: (record) => <Badge>{record.status}</Badge> },
-        { id: 'count', label: 'Reviews', role: 'number', cell: (record) => record.count.toString() },
-        { id: 'updated', label: 'Updated', role: 'timestamp', cell: (record) => record.updated },
-        { id: 'actions', label: 'Actions', role: 'actions', cell: () => <Button>Review</Button> },
-      ]}
+      rows={reviewRecords}
+      columns={reviewColumns}
       getRowId={(record) => record.id}
       rowAction={{ href: (record) => `#${record.id}`, label: (record) => `Open ${record.name}` }}
       caption="Records awaiting review"
@@ -300,9 +330,25 @@ export const Windowed: Story = {
   ),
 };
 
+const longLabelColumns = [
+  tableColumns.unsafeCell<Run>({
+    id: 'name',
+    label: 'Evaluation name and source reference',
+    role: 'primary',
+    reason: 'Demonstrates DataTableText with leading icon and secondary subtitle.',
+    cell: (run) => (
+      <DataTableText leading={<FileCheck size={16} />} secondary="Recorded against the repository’s current definition">
+        {run.name}
+      </DataTableText>
+    ),
+  }),
+  tableColumns.badge<Run>({ id: 'status', label: 'Latest recorded result', value: (run) => run.status }),
+  tableColumns.number<Run>({ id: 'tokens', label: 'Tokens', value: (run) => run.tokens }),
+];
+
 export const LongLabels: Story = {
   render: () => (
-    <QueriedDataTable
+    <QueriedDataTable<Run>
       query={runQuery}
       rows={[
         {
@@ -319,23 +365,7 @@ export const LongLabels: Story = {
           tokens: 6218,
         },
       ]}
-      columns={[
-        {
-          id: 'name',
-          label: 'Evaluation name and source reference',
-          role: 'primary',
-          cell: (run) => (
-            <DataTableText
-              leading={<FileCheck size={16} />}
-              secondary="Recorded against the repository’s current definition"
-            >
-              {run.name}
-            </DataTableText>
-          ),
-        },
-        { id: 'status', label: 'Latest recorded result', role: 'status', cell: (run) => <Badge>{run.status}</Badge> },
-        { id: 'tokens', label: 'Tokens', role: 'number', cell: (run) => run.tokens.toLocaleString('en-US') },
-      ]}
+      columns={longLabelColumns}
       rowAction={{ href: (run) => `#${run.id}`, label: (run) => `Open ${run.name}` }}
       getRowId={(run) => run.id}
       caption="Recorded runs with long titles"
@@ -346,9 +376,23 @@ export const LongLabels: Story = {
 
 export const Narrow: Story = { ...LongLabels, globals: { viewport: { value: 'narrow', isRotated: false } } };
 
+type ImportRow = { readonly id: string; readonly name: string; readonly detail: string; readonly complete: boolean };
+
+const importColumns = [
+  tableColumns.primary<ImportRow>({ id: 'name', label: 'Import', text: (row) => row.name }),
+  tableColumns.text<ImportRow>({ id: 'detail', label: 'Latest result', width: 320, text: (row) => row.detail }),
+  tableColumns.unsafeCell<ImportRow>({
+    id: 'action',
+    label: 'Action',
+    role: 'actions',
+    reason: 'Demonstrates a per-row retry button in a content-sized table.',
+    cell: (row) => <Button disabled={row.complete}>Retry</Button>,
+  }),
+];
+
 export const OperationalDetails: Story = {
   render: () => (
-    <QueriedDataTable
+    <QueriedDataTable<ImportRow>
       query={{
         mode: 'local',
         search: (row) => `${row.name} ${row.detail}`,
@@ -365,16 +409,7 @@ export const OperationalDetails: Story = {
           complete: false,
         },
       ]}
-      columns={[
-        { id: 'name', label: 'Import', role: 'primary', cell: (row) => row.name },
-        { id: 'detail', label: 'Latest result', role: 'text', width: 320, cell: (row) => <Text>{row.detail}</Text> },
-        {
-          id: 'action',
-          label: 'Action',
-          role: 'actions',
-          cell: (row) => <Button disabled={row.complete}>Retry</Button>,
-        },
-      ]}
+      columns={importColumns}
       getRowId={(row) => row.id}
       caption="Import health"
       empty="No imports."

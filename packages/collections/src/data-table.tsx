@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
 import { CollectionToolbar } from './collection-controls.tsx';
 import type { CollectionFilter } from './collection-filters.tsx';
-import { frameStyles } from './data-table-layout.tsx';
+import { createInternalTableColumn, frameStyles, tryResolveTableColumn } from './data-table-layout.tsx';
 import type { DataTableColumn, DataTableColumnLayout } from './data-table-layout.tsx';
 import { TableRows } from './data-table-rows.tsx';
 import type { OptionalSelection, RowInteraction, TableRowsProps } from './data-table-rows.tsx';
@@ -27,28 +27,69 @@ import type { CollectionControlsProps } from './use-collection-controls.tsx';
 
 export type StaticTableQuery = { readonly mode: 'static' } & TableQueryException;
 
-export type DataTablePlaceholderProps = Pick<
+export type DataTablePlaceholderColumn<Row = unknown> =
+  | DataTableColumn<Row>
+  | (DataTableColumnLayout & { readonly shouldTruncate?: boolean });
+
+export type DataTablePlaceholderProps<Row = unknown> = Pick<
   DataTableProps<object>,
   'caption' | 'hideCaption' | 'hideHeaders' | 'rowSizing' | 'window' | 'footer' | 'pagination'
 > & {
-  readonly columns: ReadonlyArray<DataTableColumnLayout & { readonly shouldTruncate?: boolean }>;
+  readonly columns: ReadonlyArray<DataTablePlaceholderColumn<Row>>;
   readonly rows?: number;
   readonly hasSelectionColumn?: boolean;
 };
 
-export function DataTablePlaceholder({
+function resolvePlaceholderColumnLayout<Row>(
+  column: DataTablePlaceholderColumn<Row>,
+): DataTableColumnLayout & { readonly shouldTruncate?: boolean } {
+  const registered = tryResolveTableColumn<Row>(column);
+
+  if (registered !== undefined) {
+    return {
+      id: registered.id,
+      label: registered.label,
+      role: registered.role,
+      ...(registered.width !== undefined && { width: registered.width }),
+      ...(registered.minimumWidth !== undefined && { minimumWidth: registered.minimumWidth }),
+      ...(registered.isSecondary !== undefined && { isSecondary: registered.isSecondary }),
+      ...(registered.placeholder !== undefined && { placeholder: registered.placeholder }),
+      ...(registered.shouldTruncate !== undefined && { shouldTruncate: registered.shouldTruncate }),
+    };
+  }
+
+  if (
+    typeof column !== 'object' ||
+    column === null ||
+    'cell' in column ||
+    !('role' in column) ||
+    typeof column.role !== 'string' ||
+    typeof column.label !== 'string'
+  ) {
+    throw new Error('Table columns must be created with tableColumns.* factories, not cloned or hand-built.');
+  }
+
+  return column;
+}
+
+export function DataTablePlaceholder<Row = unknown>({
   columns,
   rows = 3,
   hideCaption = true,
   ...props
-}: DataTablePlaceholderProps): ReactNode {
+}: DataTablePlaceholderProps<Row>): ReactNode {
   const sizing = typeof props.window?.height === 'string' ? props.window.height : 'content';
   const positions = Array.from({ length: rows }, (_, index) => ({ id: String(index) }));
 
-  const placeholders = columns.map(({ placeholder, ...column }) => ({
-    ...column,
-    cell: () => placeholder ?? <SkeletonText width="60%" />,
-  }));
+  const placeholders = columns.map((supplied) => {
+    const { placeholder, ...column } = resolvePlaceholderColumnLayout(supplied);
+
+    return createInternalTableColumn<{ readonly id: string }>({
+      ...column,
+      canSort: false,
+      cell: () => placeholder ?? <SkeletonText width="60%" />,
+    });
+  }) as ReadonlyArray<DataTableColumn<{ readonly id: string }> & { readonly canSort?: false }>;
 
   return (
     <div aria-hidden inert {...stylex.props(frameStyles[sizing], styles.placeholder)}>

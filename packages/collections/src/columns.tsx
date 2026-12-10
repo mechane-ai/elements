@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
-import { Badge, CopyValue, Identifier, Status, TextLink } from '../../core/src/index.ts';
+import { Badge, BarMeter, CopyValue, Identifier, Status, TextLink } from '../../core/src/index.ts';
+import type { BarMeterTone } from '../../core/src/index.ts';
 import { spacing } from '../../foundations/src/tokens.stylex.ts';
 import {
   formatCurrencyValue,
@@ -11,7 +12,8 @@ import {
   microUsdToUsd,
 } from './column-formatters.ts';
 import { DEFAULT_METRIC_MIN_WIDTH } from './data-table-geometry.ts';
-import type { DataTableColumn, DataTableColumnRole } from './data-table-layout.tsx';
+import { createInternalTableColumn } from './data-table-layout.tsx';
+import type { DataTableColumn, DataTableColumnRole, InternalTableColumn } from './data-table-layout.tsx';
 import { DataTableText } from './data-table-text.tsx';
 import type { TableSortValue } from './table-sort.ts';
 import { Timestamp } from './timestamp.tsx';
@@ -149,6 +151,24 @@ type LinkColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSo
   readonly isExternal?: boolean | undefined;
 };
 
+type BarColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+  readonly value: (row: Row) => number | null | undefined;
+  /** Shared column domain; must include zero (`domain[0] <= 0 && domain[1] >= 0`). */
+  readonly domain: readonly [number, number];
+  readonly format?: Intl.NumberFormatOptions | ((value: number, row: Row) => string) | undefined;
+  readonly tone?: ((row: Row) => BarMeterTone) | undefined;
+  readonly locale?: string | undefined;
+  readonly fallback?: string | undefined;
+  readonly minWidth?: number | undefined;
+};
+
+type ProgressColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+  readonly completed: (row: Row) => number | null | undefined;
+  readonly total: (row: Row) => number | null | undefined;
+  readonly fallback?: string | undefined;
+  readonly minWidth?: number | undefined;
+};
+
 type UnsafeCellColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
   readonly role?: DataTableColumnRole | undefined;
   /** Required explanation for why a standard `tableColumns.*` factory does not fit. */
@@ -157,13 +177,12 @@ type UnsafeCellColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec
   readonly cell: (row: Row) => ReactNode;
 };
 
+type BrandedColumn<Row, CanSort extends boolean> = DataTableColumn<Row> & { readonly canSort?: CanSort };
+
 function baseColumnProps<CanSort extends boolean = false>(
   spec: BaseColumnSpec<CanSort>,
-): { readonly __mechaneColumn: true } & Pick<DataTableColumn<never>, 'width' | 'isSecondary' | 'shouldTruncate'> & {
-    readonly canSort?: CanSort;
-  } {
+): Pick<InternalTableColumn<never>, 'width' | 'isSecondary' | 'shouldTruncate'> & { readonly canSort?: CanSort } {
   return {
-    __mechaneColumn: true as const,
     ...(spec.width !== undefined && { width: spec.width }),
     ...(spec.isSecondary !== undefined && { isSecondary: spec.isSecondary }),
     ...(spec.shouldTruncate !== undefined && { shouldTruncate: spec.shouldTruncate }),
@@ -197,10 +216,8 @@ function formatNumberCell<Row>(params: {
  * copyable IDs.
  */
 export const tableColumns = {
-  primary<Row, CanSort extends boolean = false>(
-    spec: PrimaryColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
-    return {
+  primary<Row, CanSort extends boolean = false>(spec: PrimaryColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'primary',
@@ -211,13 +228,11 @@ export const tableColumns = {
 
         return <DataTableText secondary={secondary}>{spec.text(row)}</DataTableText>;
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  text<Row, CanSort extends boolean = false>(
-    spec: TextColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
-    return {
+  text<Row, CanSort extends boolean = false>(spec: TextColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'text',
@@ -229,15 +244,13 @@ export const tableColumns = {
 
         return <DataTableText secondary={secondary}>{value ?? spec.fallback ?? '—'}</DataTableText>;
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  status<Row, CanSort extends boolean = false>(
-    spec: StatusColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  status<Row, CanSort extends boolean = false>(spec: StatusColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
     const variant = spec.variant ?? 'status';
 
-    return {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'status',
@@ -254,13 +267,11 @@ export const tableColumns = {
 
         return variant === 'badge' ? <Badge tone={tone}>{text}</Badge> : <Status tone={tone}>{text}</Status>;
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  badge<Row, CanSort extends boolean = false>(
-    spec: BadgeColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
-    return {
+  badge<Row, CanSort extends boolean = false>(spec: BadgeColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'status',
@@ -277,13 +288,13 @@ export const tableColumns = {
 
         return <Badge tone={tone}>{text}</Badge>;
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
   identifier<Row, CanSort extends boolean = false>(
     spec: IdentifierColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
-    return {
+  ): BrandedColumn<Row, CanSort> {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'text',
@@ -300,13 +311,11 @@ export const tableColumns = {
 
         return <Identifier title={raw}>{shown}</Identifier>;
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  copyId<Row, CanSort extends boolean = false>(
-    spec: CopyIdColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
-    return {
+  copyId<Row, CanSort extends boolean = false>(spec: CopyIdColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'text',
@@ -331,16 +340,14 @@ export const tableColumns = {
           </span>
         );
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  number<Row, CanSort extends boolean = false>(
-    spec: NumberColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  number<Row, CanSort extends boolean = false>(spec: NumberColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
     const locale = spec.locale ?? 'en-US';
     const fallback = spec.fallback ?? '—';
 
-    return {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'number',
@@ -359,15 +366,97 @@ export const tableColumns = {
           </DataTableText>
         );
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  metric<Row, CanSort extends boolean = false>(
-    spec: MetricColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  bar<Row, CanSort extends boolean = false>(spec: BarColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    const locale = spec.locale ?? 'en-US';
     const fallback = spec.fallback ?? '—';
 
-    return {
+    return createInternalTableColumn({
+      id: spec.id,
+      label: spec.label,
+      role: 'number',
+      minimumWidth: spec.minWidth ?? 168,
+      ...baseColumnProps(spec),
+      sortValue: (row) => {
+        const value = spec.value(row);
+
+        return value === null || value === undefined || !Number.isFinite(value) ? null : value;
+      },
+      cell: (row): ReactNode => {
+        const raw = spec.value(row);
+        const value = raw === null || raw === undefined || !Number.isFinite(raw) ? null : raw;
+        const formatted = formatNumberCell({ value, row, locale, format: spec.format, fallback });
+        const tone = spec.tone === undefined ? 'neutral' : spec.tone(row);
+
+        return <BarMeter value={value} domain={spec.domain} formattedValue={formatted} tone={tone} />;
+      },
+    }) as BrandedColumn<Row, CanSort>;
+  },
+
+  progress<Row, CanSort extends boolean = false>(spec: ProgressColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    const fallback = spec.fallback ?? '—';
+
+    return createInternalTableColumn({
+      id: spec.id,
+      label: spec.label,
+      role: 'number',
+      minimumWidth: spec.minWidth ?? 156,
+      ...baseColumnProps(spec),
+      sortValue: (row) => {
+        const done = spec.completed(row);
+        const total = spec.total(row);
+
+        if (
+          done === null ||
+          done === undefined ||
+          total === null ||
+          total === undefined ||
+          !Number.isFinite(done) ||
+          !Number.isFinite(total) ||
+          total <= 0
+        ) {
+          return null;
+        }
+
+        return done / total;
+      },
+      cell: (row): ReactNode => {
+        const done = spec.completed(row);
+        const total = spec.total(row);
+
+        if (
+          done === null ||
+          done === undefined ||
+          total === null ||
+          total === undefined ||
+          !Number.isFinite(done) ||
+          !Number.isFinite(total) ||
+          total <= 0
+        ) {
+          return <DataTableText>{fallback}</DataTableText>;
+        }
+
+        const ratio = Math.max(0, Math.min(1, done / total));
+        const formatted = formatRatioValue(done, total, fallback);
+
+        return (
+          <BarMeter
+            value={ratio}
+            domain={[0, 1]}
+            formattedValue={formatted}
+            tone={ratio >= 1 ? 'positive' : 'neutral'}
+          />
+        );
+      },
+    }) as BrandedColumn<Row, CanSort>;
+  },
+
+  metric<Row, CanSort extends boolean = false>(spec: MetricColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    const fallback = spec.fallback ?? '—';
+
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'number',
@@ -381,16 +470,14 @@ export const tableColumns = {
 
         return <DataTableText secondary={secondary}>{display}</DataTableText>;
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  percent<Row, CanSort extends boolean = false>(
-    spec: PercentColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  percent<Row, CanSort extends boolean = false>(spec: PercentColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
     const scale = spec.scale ?? '0-1';
     const fallback = spec.fallback ?? '—';
 
-    return {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'number',
@@ -420,15 +507,13 @@ export const tableColumns = {
           </DataTableText>
         );
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  ratio<Row, CanSort extends boolean = false>(
-    spec: RatioColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  ratio<Row, CanSort extends boolean = false>(spec: RatioColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
     const fallback = spec.fallback ?? '—';
 
-    return {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'number',
@@ -460,15 +545,13 @@ export const tableColumns = {
           </DataTableText>
         );
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  duration<Row, CanSort extends boolean = false>(
-    spec: DurationColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  duration<Row, CanSort extends boolean = false>(spec: DurationColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
     const fallback = spec.fallback ?? '—';
 
-    return {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'number',
@@ -484,12 +567,10 @@ export const tableColumns = {
 
         return <DataTableText secondary={secondary}>{formatDurationValue(spec.ms(row), fallback)}</DataTableText>;
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  currency<Row, CanSort extends boolean = false>(
-    spec: CurrencyColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  currency<Row, CanSort extends boolean = false>(spec: CurrencyColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
     const fallback = spec.fallback ?? '—';
 
     function resolveUsd(row: Row): number | null {
@@ -504,7 +585,7 @@ export const tableColumns = {
       return microUsdToUsd(micro);
     }
 
-    return {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'number',
@@ -520,15 +601,15 @@ export const tableColumns = {
           </DataTableText>
         );
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
   timestamp<Row, CanSort extends boolean = false>(
     spec: TimestampColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  ): BrandedColumn<Row, CanSort> {
     const locale = spec.locale ?? 'en-US';
 
-    return {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'timestamp',
@@ -559,13 +640,11 @@ export const tableColumns = {
           />
         );
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
-  link<Row, CanSort extends boolean = false>(
-    spec: LinkColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
-    return {
+  link<Row, CanSort extends boolean = false>(spec: LinkColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: 'text',
@@ -588,23 +667,23 @@ export const tableColumns = {
           </TextLink>
         );
       },
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 
   unsafeCell<Row, CanSort extends boolean = false>(
     spec: UnsafeCellColumnSpec<Row, CanSort>,
-  ): DataTableColumn<Row> & { readonly __mechaneColumn: true; readonly canSort?: CanSort } {
+  ): BrandedColumn<Row, CanSort> {
     if (spec.reason.trim().length === 0) {
       throw new Error('tableColumns.unsafeCell requires a non-empty reason.');
     }
 
-    return {
+    return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
       role: spec.role ?? 'text',
       ...baseColumnProps(spec),
       ...(spec.sortValue !== undefined && { sortValue: spec.sortValue }),
       cell: spec.cell,
-    };
+    }) as BrandedColumn<Row, CanSort>;
   },
 } as const;

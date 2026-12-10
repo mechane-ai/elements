@@ -1,6 +1,5 @@
-import { ActionCallout, Stack, Status, TextLink } from '@mechane-ai/elements';
-import { SmallMultiples } from '@mechane-ai/elements/charts/cartesian';
-import { CollectionSection, Details, Metric, MetricGrid, tableColumns } from '@mechane-ai/elements/collections';
+import { chartSurface } from '@mechane-ai/elements/charts';
+import { collectionSurface, detailItems, detailsSurface, tableColumns } from '@mechane-ai/elements/collections';
 import type { FreshnessState } from '@mechane-ai/elements/feedback';
 import { RecordPage, WorkspacePage } from '@mechane-ai/elements/layout';
 
@@ -52,68 +51,61 @@ const formatDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'nume
 const defaultFreshness: FreshnessState = { state: 'live' };
 
 /**
- * Build a workspace dashboard with charts, data tables, linked metrics, live Freshness, and a drill-down RecordPage
- * view with ActionCallout notices. The sidebar and workspace picker persist across destinations, and missing
- * observations stay unknown.
+ * Build a workspace dashboard with tabbed `chartSurface` and `collectionSurface` views, inline facts, live Freshness,
+ * and a drill-down `RecordPage` with domain status, inline alert, and `detailsSurface`. Missing observations stay
+ * unknown.
  */
 export function WorkspaceReport({ days, selectedDay, dayHref, reportHref, freshness = defaultFreshness }: ReportProps) {
   if (selectedDay !== undefined) {
     const hasMissingTiming = selectedDay.queueSeconds === null || selectedDay.executionSeconds === null;
+    const statusLabel = selectedDay.failed > 0 ? `${selectedDay.failed} failed` : 'All passed';
+    const statusTone = selectedDay.failed > 0 ? 'warning' : 'positive';
 
     return (
-      <RecordPage.View
-        backLabel="Deployment timings"
-        backHref={reportHref}
+      <RecordPage
+        back={{ label: 'Deployment timings', href: reportHref }}
         title={selectedDay.date}
         freshness={freshness}
-        description="Deployment timings · UTC"
+        status={{ label: statusLabel, tone: statusTone }}
+        alert={
+          hasMissingTiming
+            ? {
+                tone: 'warning',
+                title: 'Timing samples missing',
+                message: 'Queue or execution timings were not recorded for this day.',
+                action: { kind: 'navigation', label: 'All days', href: reportHref },
+              }
+            : null
+        }
         body={{
           kind: 'single',
-          content: (
-            <Stack>
-              {hasMissingTiming && (
-                <ActionCallout
-                  tone="warning"
-                  title="Timing samples missing"
-                  description="Queue or execution timings were not recorded for this day."
-                  action={<TextLink href={reportHref}>All days</TextLink>}
-                />
-              )}
-              <Details
-                items={[
-                  {
-                    label: 'Status',
-                    value: (
-                      <Status tone={selectedDay.failed > 0 ? 'warning' : 'positive'}>
-                        {selectedDay.failed > 0 ? `${selectedDay.failed} failed` : 'All passed'}
-                      </Status>
-                    ),
-                  },
-                  { label: 'Completed runs', value: selectedDay.runs },
-                  { label: 'Failed runs', value: selectedDay.failed },
-                  { label: 'Median queue', value: duration(selectedDay.queueSeconds) },
-                  { label: 'Median execution', value: duration(selectedDay.executionSeconds) },
-                ]}
-              />
-            </Stack>
-          ),
+          facts: [
+            { label: 'Completed runs', value: selectedDay.runs },
+            { label: 'Failed runs', value: selectedDay.failed },
+            { label: 'Median queue', value: duration(selectedDay.queueSeconds) },
+            { label: 'Median execution', value: duration(selectedDay.executionSeconds) },
+          ],
+          surface: detailsSurface({
+            fields: [
+              detailItems.status('Status', statusLabel, statusTone),
+              detailItems.text('Completed runs', selectedDay.runs),
+              detailItems.text('Failed runs', selectedDay.failed),
+              detailItems.text('Median queue', duration(selectedDay.queueSeconds)),
+              detailItems.text('Median execution', duration(selectedDay.executionSeconds)),
+            ],
+          }),
         }}
       />
     );
   }
 
-  const charts = measures.map(({ id, title, tone }) => ({
+  const totalRuns = days.reduce((sum, day) => sum + day.runs, 0);
+  const totalFailed = days.reduce((sum, day) => sum + day.failed, 0);
+  const series = measures.map(({ id, title, tone }) => ({
     id,
-    title,
-    valueFormat: seconds,
-    series: [
-      {
-        id,
-        label: 'Median',
-        tone,
-        points: days.map((day) => ({ timestamp: Date.parse(`${day.date}T00:00:00Z`), value: day[id] })),
-      },
-    ],
+    label: title,
+    tone,
+    points: days.map((day) => ({ timestamp: Date.parse(`${day.date}T00:00:00Z`), value: day[id] })),
   }));
 
   return (
@@ -127,59 +119,52 @@ export function WorkspaceReport({ days, selectedDay, dayHref, reportHref, freshn
           {
             id: 'overview',
             label: 'Overview',
-            content: {
-              kind: 'summary-and-surface',
-              summary: (
-                <MetricGrid layout="columns">
-                  <Metric
-                    label="Completed runs"
-                    value={days.reduce((sum, day) => sum + day.runs, 0).toLocaleString('en-US')}
-                  />
-                  <Metric
-                    label="Failed runs"
-                    value={days.reduce((sum, day) => sum + day.failed, 0).toLocaleString('en-US')}
-                  />
-                </MetricGrid>
-              ),
-              surface: (
-                <SmallMultiples
-                  charts={charts}
-                  timestampUnit="milliseconds"
-                  timeFormat={(time) => formatDate.format(time)}
-                  height="compact"
-                  locale="en-US"
-                />
-              ),
+            body: {
+              kind: 'single',
+              facts: [
+                { label: 'Completed runs', value: totalRuns.toLocaleString('en-US') },
+                { label: 'Failed runs', value: totalFailed.toLocaleString('en-US') },
+              ],
+              surface: chartSurface({
+                chart: 'line',
+                title: 'Deployment timings',
+                props: {
+                  series,
+                  timestampUnit: 'milliseconds',
+                  timeFormat: (time) => formatDate.format(time),
+                  valueFormat: seconds,
+                  valueLabel: 'Duration (s)',
+                  height: 'compact',
+                  locale: 'en-US',
+                },
+              }),
             },
           },
           {
             id: 'timings',
             label: 'Daily timings',
-            content: {
+            body: {
               kind: 'single',
-              bleed: 'full',
-              surface: (
-                <CollectionSection
-                  caption="Daily timings"
-                  read={{ status: 'ready', data: days }}
-                  columns={columns}
-                  getRowId={(day) => day.date}
-                  query={{
-                    mode: 'local',
-                    search: (day) => day.date,
-                    filters: [
-                      {
-                        id: 'timing',
-                        label: 'Timing samples',
-                        value: (day) => (day.queueSeconds === null ? 'Missing' : 'Measured'),
-                      },
-                    ],
-                  }}
-                  empty="No deployments in this workspace."
-                  filteredEmpty="No days match this search."
-                  rowAction={{ href: dayHref, label: (day) => `Open timings for ${day.date}` }}
-                />
-              ),
+              surface: collectionSurface<ReportDay>({
+                caption: 'Daily timings',
+                data: days,
+                columns,
+                getRowId: (day) => day.date,
+                query: {
+                  mode: 'local',
+                  search: (day) => day.date,
+                  filters: [
+                    {
+                      id: 'timing',
+                      label: 'Timing samples',
+                      value: (day) => (day.queueSeconds === null ? 'Missing' : 'Measured'),
+                    },
+                  ],
+                },
+                emptyTitle: 'No deployments in this workspace.',
+                filteredEmptyTitle: 'No days match this search.',
+                rowAction: { kind: 'navigation', href: dayHref, label: (day) => `Open timings for ${day.date}` },
+              }),
             },
           },
         ],

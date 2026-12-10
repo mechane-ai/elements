@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, Row, Stack, Status } from '../../core/src/index.ts';
 import { createAgent } from '../../foundations/src/agent/index.ts';
-import type { DataTableColumn } from './data-table-layout.tsx';
+import { tableColumns } from './columns.tsx';
 import { QueriedDataTable } from './data-table.tsx';
 
 const queryActions: ReadonlySet<string> = new Set(['setQuery', 'setFilter']);
@@ -14,10 +14,17 @@ const projects = [
   { name: 'Research archive', status: 'Archived' },
 ];
 
+type Project = (typeof projects)[number];
+
 const columns = [
-  { id: 'name', label: 'Project', role: 'primary', cell: (project) => project.name },
-  { id: 'status', label: 'Status', role: 'status', cell: (project) => project.status },
-] satisfies ReadonlyArray<DataTableColumn<(typeof projects)[number]>>;
+  tableColumns.primary<Project>({ id: 'name', label: 'Project', text: (project) => project.name }),
+  tableColumns.status<Project>({
+    id: 'status',
+    label: 'Status',
+    value: (project) => project.status,
+    tone: (project) => (project.status === 'Active' ? 'positive' : 'neutral'),
+  }),
+];
 
 function ProjectSearch(): ReactNode {
   const [error, setError] = useState('');

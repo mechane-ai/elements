@@ -18,8 +18,8 @@ import type {
   ReadState,
   ReadViewProps,
 } from '../packages/feedback/src/index.ts';
-import { createSurfaceDescriptor, isSurfaceDescriptor } from '../packages/foundations/src/surface-descriptor.ts';
-import type { SurfaceBleed, SurfaceDescriptor } from '../packages/foundations/src/surface-descriptor.ts';
+import { createSurface, isSurface, resolveSurfaceRecord } from '../packages/foundations/src/surface-descriptor.ts';
+import type { Surface, SurfaceBleed, SurfaceDescriptor } from '../packages/foundations/src/surface-descriptor.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -161,36 +161,45 @@ export type Stage2ATypeContracts = readonly [
   ReadViewProps<number>,
   ReadFailureKind,
   AsyncRegionReadState,
+  Surface,
   SurfaceBleed,
   SurfaceDescriptor,
 ];
 
 await describe('Stage 2A foundation contracts and ReadView hardening', async () => {
-  await test('createSurfaceDescriptor produces an opaque, frozen descriptor verified by isSurfaceDescriptor', () => {
-    const descriptor = createSurfaceDescriptor({
+  await test('createSurface produces an opaque, frozen WeakMap-backed descriptor verified by isSurface', () => {
+    const descriptor = createSurface({
       kind: 'collection',
       bleed: 'full',
-      node: 'table-node',
       title: 'Runs',
-      hideHeader: true,
+      render: () => 'table-node',
+      renderPlaceholder: () => 'table-placeholder',
     });
 
-    assert.equal(isSurfaceDescriptor(descriptor), true);
+    assert.equal(isSurface(descriptor), true);
     assert.equal(Object.isFrozen(descriptor), true);
-    assert.equal(descriptor.kind, 'collection');
-    assert.equal(descriptor.bleed, 'full');
-    assert.equal(descriptor.node, 'table-node');
-    assert.equal(descriptor.title, 'Runs');
-    assert.equal(descriptor.hideHeader, true);
+    assert.deepEqual(Object.keys(descriptor), [], 'Opaque surface descriptor must expose no public properties');
 
-    assert.equal(isSurfaceDescriptor(null), false);
-    assert.equal(isSurfaceDescriptor(undefined), false);
-    assert.equal(isSurfaceDescriptor('plain'), false);
+    const record = resolveSurfaceRecord(descriptor);
+
+    assert.equal(record.kind, 'collection');
+    assert.equal(record.bleed, 'full');
+    assert.equal(record.title, 'Runs');
+    assert.equal(record.render(undefined, { surfaceId: 's-1', owner: 'page', isTabSoleSurface: false }), 'table-node');
     assert.equal(
-      isSurfaceDescriptor({ kind: 'collection', bleed: 'full', node: 'forged' }),
-      false,
-      'Plain objects without the descriptor brand must be rejected',
+      record.renderPlaceholder({ surfaceId: 's-1', owner: 'page', isTabSoleSurface: false }),
+      'table-placeholder',
     );
+
+    assert.equal(isSurface(null), false);
+    assert.equal(isSurface(undefined), false);
+    assert.equal(isSurface('plain'), false);
+    assert.equal(
+      isSurface({ kind: 'collection', bleed: 'full', node: 'forged' }),
+      false,
+      'Plain objects not registered in the internal WeakMap must be rejected',
+    );
+    assert.throws(() => resolveSurfaceRecord({} as never), TypeError);
   });
 
   await test('ReadView keeps a single content branch, guards resourceKey mismatch, and emits explicit read-state markers', () => {

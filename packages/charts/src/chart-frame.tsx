@@ -4,6 +4,7 @@ import { Children, useId } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { accessibility } from '../../foundations/src/accessibility.ts';
 import { headerStyles } from '../../foundations/src/header-styles.ts';
+import { useChartHeaderOwner } from '../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, pageGeometry, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { ChartHeading } from './chart-heading.tsx';
 import { ChartSeriesMarker } from './chart-series-marker.tsx';
@@ -24,7 +25,6 @@ export type ChartSeriesReport =
 
 export type ChartFrameProps = {
   readonly title: ReactNode;
-  readonly hideTitle?: boolean | undefined;
   readonly description?: ReactNode;
   readonly children: ReactNode;
   readonly actions?: ReactNode;
@@ -143,7 +143,6 @@ const styles = stylex.create({
  */
 export function ChartFrame({
   title,
-  hideTitle = false,
   description,
   children,
   actions,
@@ -155,8 +154,9 @@ export function ChartFrame({
   scaleLegend,
 }: ChartFrameProps): ReactNode {
   const titleId = useId();
-  const isTitleHidden = useIsCaptioned() || hideTitle;
-  const isHeadingUnprinted = isTitleHidden && actions === undefined && description === undefined;
+  const headerOwner = useChartHeaderOwner();
+  const isCaptioned = useIsCaptioned();
+  const isHostOwned = isCaptioned || headerOwner.kind === 'host';
 
   const body = (
     <>
@@ -188,6 +188,7 @@ export function ChartFrame({
     return (
       <figure
         data-mechane-chart=""
+        data-mechane-chart-header-owner="self"
         {...mergeProps(figure, { 'aria-labelledby': titleId }, stylex.props(styles.frame, styles.report))}
       >
         <figcaption>
@@ -202,22 +203,46 @@ export function ChartFrame({
     );
   }
 
+  if (isHostOwned) {
+    const isHeadingUnprinted = actions === undefined && description === undefined;
+
+    return (
+      <figure
+        data-mechane-chart=""
+        data-mechane-chart-header-owner="host"
+        {...mergeProps(
+          figure,
+          { 'aria-labelledby': headerOwner.kind === 'host' ? headerOwner.headingId : titleId },
+          stylex.props(styles.frame),
+        )}
+      >
+        <figcaption {...stylex.props(styles.heading, isHeadingUnprinted && styles.unprinted)}>
+          <div {...stylex.props(styles.title)}>
+            <p id={titleId} data-mechane-sr-only="" {...stylex.props(styles.caption, accessibility.hidden)}>
+              {title}
+            </p>
+            {description !== undefined && <p {...stylex.props(styles.description)}>{description}</p>}
+          </div>
+          {actions !== undefined && <div {...stylex.props(headerStyles.actions)}>{actions}</div>}
+        </figcaption>
+        {body}
+      </figure>
+    );
+  }
+
   return (
-    <figure data-mechane-chart="" {...mergeProps(figure, { 'aria-labelledby': titleId }, stylex.props(styles.frame))}>
-      <figcaption {...stylex.props(styles.heading, isHeadingUnprinted && styles.unprinted)}>
-        <div {...stylex.props(styles.title)}>
-          <p
-            id={titleId}
-            data-mechane-sr-only={isTitleHidden ? '' : undefined}
-            {...stylex.props(styles.caption, isTitleHidden && accessibility.hidden)}
-          >
-            {title}
-          </p>
-          {description !== undefined && <p {...stylex.props(styles.description)}>{description}</p>}
-        </div>
-        {actions !== undefined && <div {...stylex.props(headerStyles.actions)}>{actions}</div>}
+    <figure
+      data-mechane-chart=""
+      data-mechane-chart-header-owner="self"
+      {...mergeProps(figure, { 'aria-labelledby': titleId }, stylex.props(styles.frame, styles.report))}
+    >
+      <figcaption>
+        <ChartHeading id={titleId} title={title} actions={actions} />
       </figcaption>
-      {body}
+      <div {...stylex.props(styles.reportBody)}>
+        {description !== undefined && <p {...stylex.props(styles.description)}>{description}</p>}
+        {body}
+      </div>
     </figure>
   );
 }

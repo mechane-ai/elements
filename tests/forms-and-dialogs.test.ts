@@ -377,7 +377,7 @@ await describe('Form transaction model, FormDialog dismissal, and ComboboxContro
       transactionSource,
       /finalFocus=\{restoreFocusTo !== undefined \? \(\) => restoreFocusTo\.current : 'trigger'\}/,
     );
-    assert.match(transactionSource, /createSurfaceDescriptor\(\{\s*kind: 'form',\s*bleed: 'reading'/);
+    assert.match(transactionSource, /createSurface\(\{\s*kind: 'form',\s*bleed: 'reading'/);
   });
 
   await test('ComboboxControl selection guards disabled items and resolves labels across remote option refreshes', () => {

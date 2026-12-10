@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import { CollectionPage } from './collection-page.tsx';
+import { tableColumns } from './columns.tsx';
+import { collectionSurface } from './surfaces.tsx';
 
 const meta = {
   title: 'Collections/Collection Page',
@@ -18,36 +20,48 @@ const meta = {
 
 export default meta;
 
-const records = [
+type StudyRecord = { readonly id: string; readonly name: string; readonly status: string };
+
+const records: ReadonlyArray<StudyRecord> = [
   { id: 'calibration', name: 'Calibration', status: 'Active' },
   { id: 'replication', name: 'Replication', status: 'Complete' },
 ];
 
+const studiesSurface = collectionSurface<StudyRecord>({
+  data: records,
+  getRowId: (record) => record.id,
+  rowAction: { href: (record) => `#studies/${record.id}`, label: (record) => `Open ${record.name}` },
+  columns: [
+    tableColumns.primary<StudyRecord>({ id: 'name', label: 'Study', text: (record) => record.name }),
+    tableColumns.status<StudyRecord>({
+      id: 'status',
+      label: 'Status',
+      value: (record) => record.status,
+      tone: (record) => (record.status === 'Complete' ? 'positive' : 'neutral'),
+    }),
+  ],
+  query: {
+    mode: 'local',
+    search: (record) => record.name,
+    filters: [{ id: 'status', label: 'Status', value: (record) => record.status }],
+  },
+  emptyTitle: 'No studies.',
+});
+
 export const WithRouteNavigation: StoryObj = {
   render: () => (
-    <CollectionPage
+    <CollectionPage<void, 'list' | 'activity'>
       title="Studies"
-      navigation={{
+      body={{
+        kind: 'route-tabs',
         label: 'Study views',
         selectedId: 'list',
-        items: [
+        tabs: [
           { id: 'list', href: '#list', label: 'List' },
           { id: 'activity', href: '#activity', label: 'Activity' },
         ],
+        body: { kind: 'single', surface: studiesSurface },
       }}
-      read={{ state: 'ready', rows: records }}
-      getRowId={(record) => record.id}
-      rowAction={{ href: (record) => `#studies/${record.id}`, label: (record) => `Open ${record.name}` }}
-      columns={[
-        { id: 'name', label: 'Study', role: 'primary', cell: (record) => record.name },
-        { id: 'status', label: 'Status', role: 'status', cell: (record) => record.status },
-      ]}
-      query={{
-        mode: 'local',
-        search: (record) => record.name,
-        filters: [{ id: 'status', label: 'Status', value: (record) => record.status }],
-      }}
-      empty="No studies."
     />
   ),
   play: async ({ canvas, userEvent }) => {

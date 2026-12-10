@@ -20,6 +20,8 @@ export type { AgentAvatarShape } from './agent-avatar-glyphs.tsx';
 export { agentAvatarShapes } from './agent-avatar-glyphs.tsx';
 export type { AgentAppearance, AgentAvatarColor, AgentAvatarProps, AgentAvatarSize } from './agent-avatar.tsx';
 export { AgentAvatar, agentAppearance, agentAvatarColors } from './agent-avatar.tsx';
+export type { BarMeterProps, BarMeterTone } from './bar-meter.tsx';
+export { BarMeter } from './bar-meter.tsx';
 export { CopyValue } from './copy-value.tsx';
 export type { FilterChipOption, FilterChipsProps } from './filter-chips.tsx';
 export { FilterChips } from './filter-chips.tsx';

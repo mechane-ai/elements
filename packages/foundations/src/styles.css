@@ -17,7 +17,25 @@
 }
 
 @layer reset {
-  [data-mechane-viewport-stage] > :is(iframe, canvas, video) {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  [data-mechane-viewport-stage] > :is(canvas, video, iframe, img),
+  [data-mechane-viewport-stage] > [data-mechane-viewport-measure] > :is(canvas, video, iframe, img) {
     display: block;
     width: 100%;
     height: 100%;

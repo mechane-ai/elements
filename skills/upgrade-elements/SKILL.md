@@ -26,17 +26,18 @@ is large.
    pnpm exec mechane-elements-catalog filepicker
    ```
 
-5. Search the app for what the type check cannot see: agent component names in an `allow` function, role or Tab-order
-   assumptions in tests, and CSS that targets elements internals. After 0.47, also search for `MAX_` limit constants,
-   `selection={` and `ChartSelection`, `@visx` imports your app relied on elements to install, chart `height` numbers,
-   and `format` function props or missing `locale` props passed through spread objects.
-6. Run `pnpm exec mechane-elements-check src` (an `oxc-parser` AST check with 16 semantic rules; pass `--max-unsafe=<N>`
-   or `--allow-unsafe` temporarily if migrating off `@mechane-ai/elements/unsafe` incrementally), assert structural DOM
-   invariants in unit tests with `verifyMechaneDocument` (Vitest/JSDOM), verify live DOM geometry in browser tests with
-   `verifyMechanePage` / `formatVerifyReport`, and verify cached route round-trips with `verifyNavigationNoFlash` /
-   `assertNoNavigationFlash` from `@mechane-ai/elements/verify`. Copy
-   `node_modules/@mechane-ai/elements/templates/contract/CONTRACT.md` into `.contracts/mechane-elements/CONTRACT.md` to
-   adopt the canonical Tenet `0.50.1` contract.
+5. Search the app for what the type check cannot see: local `.css` imports and `<style>` blocks (delete them—in 0.131.0
+   `@mechane-ai/elements/styles.css` ships the global `@layer reset` and consumer CSS is forbidden), reserved
+   `data-mechane-*` attributes, agent component names in an `allow` function, role or Tab-order assumptions in tests,
+   `StagePipeline` usage (deleted in 0.131.0), `RecordPage.View` / `hideTitle` / `SidebarSwitcher.eyebrow` references,
+   and plain object literals passed as `TableColumn` or `DetailItem` (must use `tableColumns.*` and `detailItems.*`).
+6. Run `pnpm exec mechane-elements-check src` (34 `oxc-parser` AST rules; pass `--max-unsafe=<N>` or `--allow-unsafe`
+   temporarily if migrating off `@mechane-ai/elements/unsafe` incrementally), assert structural DOM invariants in unit
+   tests with `verifyMechaneDocument` and across routes, rail areas, and tabs with `verifyMechaneRoutes` /
+   `assertMechaneRoutes`, verify cached route round-trips with `verifyNavigationNoFlash` / `assertNoNavigationFlash`,
+   and verify form/write invariants with `verifyMutationLock` and `verifyDraftRetention` from
+   `@mechane-ai/elements/verify`. Copy `node_modules/@mechane-ai/elements/templates/contract/CONTRACT.md` into
+   `.contracts/mechane-elements/CONTRACT.md` to adopt the canonical Tenet `0.50.1` contract.
 7. Query the installed catalog using the task that prompted the upgrade. Exercise its recommended composition through
    the app's regular import boundary. Remove local wrappers that duplicate a behavior the new package owns. Review the
    rendered page using the version-matched `review-elements` skill.

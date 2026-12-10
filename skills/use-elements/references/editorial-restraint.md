@@ -1,83 +1,90 @@
 # Editorial restraint & one task per page
 
-## 1–2 blocks per view
+## Reference-First Design Gate
 
-Lead with the action the reader came to take. Cap every screen or active tab to **1–2 blocks**: one primary surface, or
-one inset summary strip (`<= 5` `Metric` items) paired with one primary surface. When a destination needs more views,
-put them into unified full-width sticky top tabs on `WorkspacePage` or `RecordPage.View`
-(`body={{ kind: 'tabs' | 'route-tabs', ... }}`, `>= 2` tabs) or separate sidebar routes — never stack three or more
-vertical sections down one scrolling page or nest page archetypes inside each other. Keep the `48px` top navbar
-single-row and completely free of `<Badge>`, `<Status>`, or `meta` pills; tabbed `RecordPage.View` allows zero
-`description`, `metrics`, or `hero` content above the tab bar—place record metadata in `Details` inside the first tab.
+Before creating a new screen or section, name the user job in one sentence and pick a concrete reference screen from
+Linear, Vercel, Stripe, GitHub Actions, or Tinker. Map the screen directly to one of the 5 closed page archetypes and 10
+opaque `Surface<Kind, Data>` factories. Never invent custom card stacks, KPI walls, or bespoke status widgets—and never
+write consumer CSS to work around a missing primitive (use the `extend-elements` Reference-First Admission Gate
+instead).
 
-Separate dashboards (KPIs and charts in `WorkspacePage`) from full collection lists (`CollectionPage`) so each route has
-one clear job. Full-page `RecordPage.View` drill-down is mandatory and `rowAction` is required on every table: link each
-entity record to its detail route via `rowAction={{ href }}` so people can copy the address, open another tab, and
-return to their place (opt out explicitly with `rowAction={{ mode: 'static', reason }}` only for static reference
-tables). Keep `tableColumns.*` `secondary` subtext short and scannable — never multi-word prose sentences. Right-edge
-slide-out inspector drawers and list pop-out panels are forbidden. Reserve `WorkbenchPage` / `Workbench` strictly for
-tasks that genuinely require simultaneous context, such as inspecting a trace while scrubbing its timeline.
+## Closed surfaces & 1–2 blocks per view
 
-Give an overview one representation of its records. A stream timeline places a normal table-weight label on its bar or
-beside its milestone. Short intervals keep their measured length. Open the source from the mark and put related
-investigations on their own routes. When sources coincide, offer their distinct destinations in one chooser.
+Lead with the action the reader came to take. Every route uses one of five unified archetypes (`CollectionPage`,
+`RecordPage`, `WorkspacePage`, `WorkbenchPage`, `FocusPage`) sharing `title`, `read`, `actions`, `status`, `alert`, and
+`body`, with legacy slots (`children`, `content`, `items`, `bleed`, `metrics`, `hero`, `placeholder`, `description`,
+`aside`, `banner`, `header`) rejected statically.
 
-## Intrinsic geometry & zero card bloat
+- **`SingleBody`**: one primary `surface`, optional `0–4` inline `facts`, and optional `properties` (`detailsSurface`).
+- **`TabbedBody` / `RouteTabsBody`**: `>= 2` full-width sticky top tabs (`{ id, label, body }`). Forbids `facts` and
+  `properties` above the tab bar.
+- **Toolbar restraint:** Keep the `48px` top navbar single-row and completely free of `<Badge>`, `<Status>`, or `meta`
+  pills (domain `status` renders in the body identity row). `PageAction` bans `appearance: 'link'`, `trailingIcon`, and
+  toolbar `variant`/`tone` overrides.
 
-Let the 5 page archetypes own spacing, bleed, and borders. Never wrap tables, metrics, or charts in bordered cards
-(`UnsafePanel`) or manual inset wrappers (`UnsafePageInset`):
+Separate dashboards (`WorkspacePage` with `metricsSurface` / `chartSurface`) from full collection lists
+(`CollectionPage` with `collectionSurface`) so each route owns one job. Full-page `RecordPage` drill-down is mandatory
+and `rowAction` is required on every table: link entity rows via
+`rowAction: { kind: 'navigation', href: (row) => string | null }` so ready rows open their shareable URL while pending
+rows without a destination stay plain and non-interactive (zero hover or link chrome). Opt out only for static reference
+tables (`{ kind: 'static', reason }`). Keep `tableColumns.*` `secondary` subtext short and scannable—never prose
+sentences. Right-edge slide-out inspector drawers over collections are forbidden; reserve `WorkbenchPage` /
+`workbenchSurface` (whose inspector rail defaults to **closed**) strictly for genuine simultaneous-context workflows.
 
-- `CollectionPage` and `CollectionSection` span edge-to-edge (`bleed="full"`); their title header, search/filter
-  controls, and cells own their own inner padding.
-- `RecordPage.View` applies its standard page inset intrinsically.
-- `WorkspacePage` applies `bleed="inset"` by default for charts/grids, `bleed="full"` for edge-to-edge tables or
-  calendars, and `bleed="reading"` (or `ReadingColumn`) for centered prose or bounded-measure forms.
-- Use `LinkCard` for flat destination link cards and `ActionCallout` for inline attention/decision strips instead of
-  generic bordered `Panel` containers.
+## Live run & job progress (Linear / Vercel / GitHub Actions pattern)
 
-Give each sentence a job. A label identifies a choice. A qualification identifies a material limit on the data. A
-validation or access error explains what the user can do. Put optional methods and long identifiers in the detail view
-or a named disclosure. Remove copy that narrates ordinary controls, repeats the heading, or describes internal matching
-rules. Chart descriptions can identify a non-obvious sample, split, or source.
+`StagePipeline` was removed in `0.131.0`. Present live runs, evaluations, and jobs calmly without bespoke progress
+widgets:
 
-## No manual Refresh buttons
+- Put the run's execution state (`Queued`, `Running`, `Failed`, `Completed`) in `RecordPage` `status`.
+- Put concise progress counters (`Completed`, `Elapsed`) in `body.facts` (0–4 inline facts).
+- List individual jobs or matches in `collectionSurface` using `tableColumns.progress`, `tableColumns.duration`, and
+  nullable `rowAction: { kind: 'navigation', href: (job) => (job.isReady ? \`/jobs/\${job.id}\` : null) }`.
+- Attach `properties: detailsSurface({ fields, rawPayload })` for metadata and collapsed raw JSON.
+- **Keep execution state strictly separate from win/loss or score outcomes.** A finished job that lost or scored low is
+  `Completed` in execution state and carries its outcome in a dedicated score/result column.
 
-Never place a manual `Refresh`, `Reload`, or `Refetch` button, icon-only refresh trigger, or toolbar action in a page
-header. `PageAction` bans manual refresh labels at compile time (`NonRefreshLabel`) and runtime. Live reads update
-quietly in the background while keeping authorized results in place (`ReadView`, `RecordPage.View` `read`, or
-`CollectionPage` `read` retaining data). Show live/syncing/reconnecting/stale/offline status with `Freshness` (which
-only offers `Retry` when `stale` or `offline`), and expose `Retry` **only** inside inline failure states (`ReadView`'s
-initial error or stale-data failure banner, `EmptyState`, or a collection header failure popover). A reconnect or status
-change must leave the row under the pointer in place.
+## Intrinsic geometry, zero consumer CSS & zero card bloat
 
-## Scope controls and loading discipline
+Let `@mechane-ai/elements/styles.css` (with built-in `@layer reset`), the 5 page archetypes, and the 10 closed surface
+factories own all spacing, bleed (`full`, `inset`, `reading`), borders, and loading skeletons. Delete all consumer
+`.css` files, inline `style`, ad-hoc layout `className`s, and `UnsafePanel` card wrappers. Use `LinkCard` for flat
+destination links and `ActionCallout` (or page `alert`) for inline attention strips.
 
-Never render unbounded entity lists (worlds, apps, tenants, projects) as `SegmentedControl` pills in a page header —
-`SegmentedControl` is strictly for 2–4 fixed views (never dynamic `.map` lists). Put global scope pickers in
-`SidebarSwitcher` inside `AppShell.sidebarHeader`, and filterable entity selectors in `Combobox`, `SelectControl`, or
+Give each sentence a job. Remove copy that narrates ordinary controls (`"Click any row…"`), repeats the heading, or
+exposes internal `snake_case` field names. Standalone charts render `ChartHeading` unconditionally (`hideTitle` is
+removed; only sole-surface tabs and article figures suppress duplicate headings via `ChartHeaderOwnerContext`).
+
+## No manual Refresh buttons & honest multi-read composition
+
+Never place a manual `Refresh`, `Reload`, or `Refetch` button or toolbar action (`NonRefreshLabel`). Live reads update
+quietly while keeping authorized content mounted; `Freshness` stays silent while `live` and exposes `Retry` only when
+`stale` or `offline`.
+
+Never print visible `"Loading…"`, `"Checking…"`, or `"Fetching…"` text (`NonLoadingLabel`), `"None"`, `0`, or
+`EmptyState` while async data is pending, and never flash skeletons on back-navigation. Back reads with `@tanstack/db`
+or `@tanstack/query-core`, combine multi-read pages atomically with `useReadAll` (retains the last complete group during
+refreshes and clears immediately on `resourceKey` change or `kind: 'forbidden'`), and chain dependent reads with
+`readAfter`. Rely on each surface's built-in geometry-matched skeleton instead of writing manual `placeholder` JSX.
+
+## Scope controls
+
+Never render unbounded entity lists (worlds, apps, tenants, projects) as `SegmentedControl` pills (`2–4` fixed options
+only, never dynamic `.map`). Put global scope pickers in `MechaneApp` `scope` (`SidebarSwitcher` derives its eyebrow
+from shell `appName` with deduplication), and filterable entity selectors in `ComboboxControl`, `SelectControl`, or
 `CollectionPage` filters.
-
-Never print visible `"Loading…"`, `"Checking…"`, or `"Fetching…"` text (`NonLoadingLabel`), narrating filler
-(`"Click any row…"` / `"Auto-updating every…"`), `"None"`, `0`, or `EmptyState` while async data is pending, and never
-flash skeletons on back-navigation to a previously visited route. Back reads with a persistent client cache (`@tanstack/db` or `@tanstack/query-core` /
-`@tanstack/react-query`) and wrap async surfaces in `ReadView` (from `/feedback`) — or pass `read` directly to
-`RecordPage.View` / `CollectionPage` / `CollectionSection` — with a placeholder matching the final rendered height
-(`WorkspacePagePlaceholder`, `DataTablePlaceholder`, `DetailsPlaceholder`, `ConversationPlaceholder`,
-`FieldPlaceholder`, `ChartPlaceholder`, `Metric isLoading`) so cold loads settle with zero layout shift.
 
 ## Automated checks
 
 Enforce these defaults in CI and local checks:
 
-- Static `oxc-parser` AST check (22 semantic rules, plus `--max-unsafe=<N>` migration ratchet):
-  `pnpm exec mechane-elements-check src`
-- Synchronous Vitest/JSDOM DOM check (including `toolbar-badge-soup`, `visible-loading-text`, `raw-snake-case-label`,
-  `table-too-many-columns`, `multiple-metric-grids`, `duplicate-tab-heading`, `metric-detail-too-long`,
-  `table-secondary-too-long`, `tab-bar-not-top-level`, `flush-tab-to-full-bleed-gap`, and `cell-alignment-mismatch`):
+- Static `oxc-parser` AST check (34 rules including CSS lockdown, `closed-page-body`, `no-compound-nav-label`, plus
+  `--max-unsafe=<N>` migration ratchet): `pnpm exec mechane-elements-check src`
+- Synchronous Vitest/JSDOM DOM check (`unowned-page-content`, `surface-owner-mismatch`, `unexpected-nested-surface`,
+  `chart-header-owner-missing`, `invalid-summary-content`, `rail-sidebar-area-mismatch`, `toolbar-action-appearance`,
+  `toolbar-badge-soup`, `visible-loading-text`, `raw-snake-case-label`, `table-too-many-columns`, etc.):
   `verifyMechaneDocument(root?, options?)` from `@mechane-ai/elements/verify`
-- Live browser DOM geometry check: `verifyMechanePage(page, options?)` / `formatVerifyReport(report)` from
-  `@mechane-ai/elements/verify`
-- Route matrix, tab, and revisit verifier: `verifyMechaneRoutes(options)` / `assertMechaneRoutes(options)` from
-  `@mechane-ai/elements/verify`
-- Cached route revisit check: `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` from
-  `@mechane-ai/elements/verify`
+- Route matrix, rail-area click, tab click, and revisit verifier: `verifyMechaneRoutes(options)` /
+  `assertMechaneRoutes(options)` from `@mechane-ai/elements/verify`
+- Cached route revisit check: `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)`
+- Optional live browser DOM geometry check: `verifyMechanePage(page, options?)` / `formatVerifyReport(report)`

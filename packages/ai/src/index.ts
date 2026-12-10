@@ -15,6 +15,8 @@ export type {
   ConversationPlaceholderProps,
 } from './conversation.tsx';
 export { Conversation, ConversationPlaceholder } from './conversation.tsx';
+export type { ConversationSurfaceMessage, ConversationSurfaceSpec } from './surfaces.tsx';
+export { conversationSurface } from './surfaces.tsx';
 export type { MessageKind, MessageSpeakerTone, MessageProps, MessageAttachmentProps } from './message.tsx';
 export { Message, MessageAttachment } from './message.tsx';
 export type {

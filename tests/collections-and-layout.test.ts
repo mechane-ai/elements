@@ -52,7 +52,6 @@ export type LabelGuardChecks = readonly [
 
 const sampleSwitcherProps: SidebarSwitcherProps<'alpha' | 'beta'> = {
   label: 'Switch division',
-  eyebrow: 'Arena',
   title: 'Alpha',
   value: 'alpha',
   options: [
@@ -235,12 +234,12 @@ await describe('Single-row PageToolbar, WorkspacePage breadcrumb, and SidebarSwi
   });
 
   await test('WorkspacePage renders explicit / breadcrumb separators without nesting <nav>', () => {
-    const source = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/workspace-page.tsx'), 'utf8');
+    const source = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/page-host.tsx'), 'utf8');
 
     assert.doesNotMatch(source, /<Breadcrumb\.Root/);
-    assert.match(source, /<Breadcrumb\.List>/);
     assert.match(source, /styles\.breadcrumbSeparator/);
-    assert.match(source, /styles\.breadcrumbAncestor/);
+    assert.match(source, /styles\.breadcrumbLink/);
+    assert.match(source, /styles\.breadcrumbCurrent/);
   });
 
   await test('SidebarSwitcher fits 2-line eyebrow+title and renders collapsed monogram + tooltip', () => {
@@ -381,7 +380,7 @@ await describe('v0.120 host-stamped ergonomics', async () => {
 
   await test('wires MutationButton, PageAction mutate, auto filteredEmpty, Clear all, AppShell SkipLink, useOptionalTheme, and Details rawPayload', () => {
     const mutationSource = readFileSync(resolve(REPO_ROOT, 'packages/core/src/mutation.tsx'), 'utf8');
-    const workspaceSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/workspace-page.tsx'), 'utf8');
+    const pageHostSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/page-host.tsx'), 'utf8');
     const appShellSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/app-shell.tsx'), 'utf8');
     const routeLinkSource = readFileSync(resolve(REPO_ROOT, 'packages/core/src/route-link.tsx'), 'utf8');
     const sidebarSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/sidebar.tsx'), 'utf8');
@@ -403,8 +402,8 @@ await describe('v0.120 host-stamped ergonomics', async () => {
     assert.match(mutationSource, /toast\.success/);
     assert.match(mutationSource, /toast\.error/);
 
-    assert.match(workspaceSource, /readonly kind:\s*'mutate'/);
-    assert.match(workspaceSource, /<MutationButton/);
+    assert.match(pageHostSource, /action\.kind === 'mutate'/);
+    assert.match(pageHostSource, /<MutationButton/);
 
     assert.match(appShellSource, /mainId = 'app-content'/);
     assert.match(appShellSource, /!hideSkipLink && <SkipLink href=\{`#\$\{mainId\}`\}>\{skipLinkLabel\}<\/SkipLink>/);

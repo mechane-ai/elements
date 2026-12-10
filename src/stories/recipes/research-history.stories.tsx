@@ -1,6 +1,5 @@
-import { Text } from '@mechane-ai/elements';
 import type { StreamTimelineMark, StreamTimelineRow } from '@mechane-ai/elements/charts/timeline';
-import { WorkspacePage } from '@mechane-ai/elements/layout';
+import { readingSurface, WorkspacePage } from '@mechane-ai/elements/layout';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ResearchHistory } from '../../../recipes/research-history.tsx';
 
@@ -179,6 +178,6 @@ export const Source: StoryObj<{ record: string }> = {
   render: ({ record }) => {
     const { title, body } = sourceRecord(record);
 
-    return <WorkspacePage title={title} body={{ kind: 'single', surface: <Text>{body}</Text> }} />;
+    return <WorkspacePage title={title} body={{ kind: 'single', surface: readingSurface({ sections: [{ body }] }) }} />;
   },
 };

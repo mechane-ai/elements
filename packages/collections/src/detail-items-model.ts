@@ -10,6 +10,7 @@ import {
   resolveTimestampMs,
 } from './column-formatters.ts';
 import type { TimestampFormatOption, TimestampInput } from './column-formatters.ts';
+import { createInternalDetailItem } from './inspector.tsx';
 import type { DetailItem } from './inspector.tsx';
 
 export type DetailStatusTone = 'neutral' | 'positive' | 'warning' | 'negative';
@@ -109,20 +110,20 @@ export function createDetailItems(components: DetailItemsComponents): DetailItem
       const fallback = options?.fallback ?? DEFAULT_FALLBACK;
 
       if (value === null || value === undefined) {
-        return { label, value: fallback };
+        return createInternalDetailItem(label, fallback);
       }
 
       if (typeof value === 'number') {
-        return { label, value: Number.isFinite(value) ? String(value) : fallback };
+        return createInternalDetailItem(label, Number.isFinite(value) ? String(value) : fallback);
       }
 
-      return { label, value: value.length === 0 ? fallback : value };
+      return createInternalDetailItem(label, value.length === 0 ? fallback : value);
     },
 
     percent(label, value, options) {
-      return {
+      return createInternalDetailItem(
         label,
-        value: formatPercent(value, {
+        formatPercent(value, {
           columnId: label,
           source: 'detailItems.percent',
           scale: options?.scale,
@@ -130,49 +131,49 @@ export function createDetailItems(components: DetailItemsComponents): DetailItem
           decimals: options?.decimals,
           fallback: options?.fallback,
         }),
-      };
+      );
     },
 
     ratio(label, numerator, denominator, options) {
-      return { label, value: formatRatio(numerator, denominator, options?.fallback) };
+      return createInternalDetailItem(label, formatRatio(numerator, denominator, options?.fallback));
     },
 
     duration(label, ms, options) {
-      return { label, value: formatDuration(ms, options?.fallback) };
+      return createInternalDetailItem(label, formatDuration(ms, options?.fallback));
     },
 
     currency(label, options) {
       const usd = options.usd !== undefined ? options.usd : microUsdToUsd(options.microUsd);
 
-      return {
+      return createInternalDetailItem(
         label,
-        value: formatCurrency(usd, { decimals: options.decimals, locale: options.locale, fallback: options.fallback }),
-      };
+        formatCurrency(usd, { decimals: options.decimals, locale: options.locale, fallback: options.fallback }),
+      );
     },
 
     copyId(label, value, options) {
       if (value === null || value === undefined || value.length === 0) {
-        return { label, value: options?.fallback ?? DEFAULT_FALLBACK };
+        return createInternalDetailItem(label, options?.fallback ?? DEFAULT_FALLBACK);
       }
 
       const shown = options?.display === undefined ? value : options.display(value);
 
-      return {
+      return createInternalDetailItem(
         label,
-        value: createElement(
+        createElement(
           CopyValue,
           { value, label: options?.copyLabel ?? label },
           createElement(Identifier, { title: value }, shown),
         ),
-      };
+      );
     },
 
     status(label, statusLabel, tone = 'neutral', options) {
       if (statusLabel === null || statusLabel === undefined || statusLabel.length === 0) {
-        return { label, value: options?.fallback ?? DEFAULT_FALLBACK };
+        return createInternalDetailItem(label, options?.fallback ?? DEFAULT_FALLBACK);
       }
 
-      return { label, value: createElement(Status, { tone }, statusLabel) };
+      return createInternalDetailItem(label, createElement(Status, { tone }, statusLabel));
     },
 
     timestamp(label, date, options) {
@@ -185,17 +186,17 @@ export function createDetailItems(components: DetailItemsComponents): DetailItem
       });
 
       if (formatted === null) {
-        return { label, value: options?.fallback ?? DEFAULT_FALLBACK };
+        return createInternalDetailItem(label, options?.fallback ?? DEFAULT_FALLBACK);
       }
 
-      return {
+      return createInternalDetailItem(
         label,
-        value: createElement(Timestamp, {
+        createElement(Timestamp, {
           dateTime: formatted.iso,
           label: formatted.label,
           ...(formatted.title !== undefined && { title: formatted.title }),
         }),
-      };
+      );
     },
 
     link(label, text, href, onNavigate, options) {
@@ -207,12 +208,12 @@ export function createDetailItems(components: DetailItemsComponents): DetailItem
         href === undefined ||
         href.length === 0
       ) {
-        return { label, value: options?.fallback ?? DEFAULT_FALLBACK };
+        return createInternalDetailItem(label, options?.fallback ?? DEFAULT_FALLBACK);
       }
 
-      return {
+      return createInternalDetailItem(
         label,
-        value: createElement(
+        createElement(
           TextLink,
           {
             href,
@@ -221,7 +222,7 @@ export function createDetailItems(components: DetailItemsComponents): DetailItem
           },
           text,
         ),
-      };
+      );
     },
   };
 }

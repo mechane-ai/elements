@@ -6,7 +6,7 @@ import { Skeleton } from '../../../feedback/src/skeleton.tsx';
 import { accessibility } from '../../../foundations/src/accessibility.ts';
 import { conditions } from '../../../foundations/src/constants.stylex.ts';
 import type { NonLoadingLabel } from '../../../foundations/src/labels.ts';
-import { useIsTabSoleSurface } from '../../../foundations/src/tab-sole-surface-context.tsx';
+import { useChartHeaderOwner } from '../../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartFrame } from '../chart-frame.tsx';
 import type { ChartLegendItem } from '../chart-frame.tsx';
@@ -76,7 +76,6 @@ export type FigureFrameProps = FigureFrameInput & {
  */
 export function FigureFrame({
   title,
-  hideTitle,
   description,
   report,
   actions,
@@ -94,8 +93,8 @@ export function FigureFrame({
   children,
 }: FigureFrameProps): ReactNode {
   const isCaptioned = useIsCaptioned();
-  const isTabSoleSurface = useIsTabSoleSurface();
-  const isTitleHidden = isCaptioned || (hideTitle ?? isTabSoleSurface);
+  const headerOwner = useChartHeaderOwner();
+  const isTitleHidden = isCaptioned || headerOwner.kind === 'host';
   const isPartial = coverage !== undefined && coverage.shown < coverage.total;
   const partial = isPartial ? coverageText(coverage, locale) : undefined;
   const notes = [isTitleHidden ? partial : undefined, source, ...transforms].filter((note) => note !== undefined);
@@ -118,7 +117,6 @@ export function FigureFrame({
     <ChartFrame
       figure={{ ...figure, ...reportMark, 'aria-busy': status === 'ready' ? undefined : true }}
       title={isTitleHidden ? title : shownTitle}
-      hideTitle={isTitleHidden}
       description={isCaptioned ? undefined : description}
       report={report}
       actions={actions}

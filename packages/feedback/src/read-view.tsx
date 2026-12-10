@@ -1,7 +1,11 @@
 import * as stylex from '@stylexjs/stylex';
 import { CircleAlert } from 'lucide-react';
+import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../../core/src/index.ts';
+import type { SingleBody } from '../../foundations/src/page-types.ts';
+import { resolveSurfaceRecord } from '../../foundations/src/surface-descriptor.ts';
+import type { SurfaceKind } from '../../foundations/src/surface-descriptor.ts';
 import { colors, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { AsyncRegion } from './async-region.tsx';
 import type { AsyncRegionReadState } from './async-region.tsx';
@@ -62,6 +66,22 @@ export type ReadState<Data> =
     }
   | { readonly status: 'ready'; readonly data: Data; readonly resourceKey?: string | undefined };
 
+/** Page-scoped `ReadState` carrying a required `resourceKey` so route switches never leak stale data. */
+export type PageRead<Data> =
+  | { readonly status: 'pending'; readonly data?: Data | undefined; readonly resourceKey: string }
+  | {
+      readonly status: 'failed';
+      readonly message: string;
+      readonly kind?: ReadFailureKind | undefined;
+      readonly onRetry?: (() => void) | undefined;
+      readonly data?: Data | undefined;
+      readonly resourceKey: string;
+    }
+  | { readonly status: 'ready'; readonly data: Data; readonly resourceKey: string };
+
+/** Extracts the resolved data type from a `ReadState`. */
+export type ReadData<Read> = Read extends ReadState<infer Data> ? Data : never;
+
 /** Transforms the data inside a `ReadState` while preserving pending/failed metadata, resourceKey, and retry handlers. */
 export function mapReadState<Input, Output>(
   read: ReadState<Input>,
@@ -106,28 +126,165 @@ function combineResourceKeys(firstKey: string | undefined, secondKey: string | u
 }
 
 /**
+ * Composes a dependent read snapshot whose prerequisite must finish first. Does not call hooks or initiate fetches:
+ * while `parent` has no ready data, returns a pending/failed state so downstream verdicts never render prematurely.
+ */
+export function readAfter<Parent, Child>(
+  parent: ReadState<Parent>,
+  selectRead: (parent: Parent) => ReadState<Child>,
+): ReadState<Child> {
+  if (parent.status === 'failed' && (parent.data === undefined || parent.kind === 'forbidden')) {
+    return {
+      status: 'failed',
+      message: parent.message,
+      ...(parent.kind !== undefined && { kind: parent.kind }),
+      ...(parent.onRetry !== undefined && { onRetry: parent.onRetry }),
+      ...(parent.resourceKey !== undefined && { resourceKey: parent.resourceKey }),
+    };
+  }
+
+  if (parent.data === undefined) {
+    return { status: 'pending', ...(parent.resourceKey !== undefined && { resourceKey: parent.resourceKey }) };
+  }
+
+  const child = selectRead(parent.data);
+  const resourceKey = combineResourceKeys(parent.resourceKey, child.resourceKey);
+
+  if (parent.status === 'failed') {
+    const childRetry = child.status === 'failed' ? child.onRetry : undefined;
+    const parentRetry = parent.onRetry;
+    const hasRetry = parentRetry !== undefined || childRetry !== undefined;
+
+    return {
+      status: 'failed',
+      message: parent.message,
+      ...(parent.kind !== undefined && { kind: parent.kind }),
+      ...(hasRetry && {
+        onRetry: () => {
+          parentRetry?.();
+          childRetry?.();
+        },
+      }),
+      ...(parent.kind !== 'forbidden' && child.data !== undefined && { data: child.data }),
+      ...(resourceKey !== undefined && { resourceKey }),
+    };
+  }
+
+  if (parent.status === 'pending' && child.status === 'ready') {
+    return { status: 'pending', data: child.data, ...(resourceKey !== undefined && { resourceKey }) };
+  }
+
+  return resourceKey !== undefined && child.resourceKey !== resourceKey ? { ...child, resourceKey } : child;
+}
+
+export type UseReadAllOptions<Reads extends Readonly<Record<string, ReadState<unknown>>>> = {
+  readonly resourceKey: string;
+  readonly reads: Reads;
+};
+
+/**
+ * Atomically combines multiple required `ReadState` inputs into one `PageRead` with strict last-complete-group
+ * retention:
+ * - While any required read lacks initial data, returns `pending` with no partial data.
+ * - Once all required reads are `ready`, records and returns the complete snapshot.
+ * - During refreshes or refresh failures, retains the previous complete group (never mixing new and old members).
+ * - When `resourceKey` changes or any read reports `kind: 'forbidden'`, immediately discards retained data.
+ */
+export function useReadAll<const Reads extends Readonly<Record<string, ReadState<unknown>>>>({
+  resourceKey,
+  reads,
+}: UseReadAllOptions<Reads>): PageRead<{ readonly [Key in keyof Reads]: ReadData<Reads[Key]> }> {
+  type Combined = { readonly [Key in keyof Reads]: ReadData<Reads[Key]> };
+
+  const lastCompleteRef = useRef<{ readonly resourceKey: string; readonly data: Combined } | null>(null);
+
+  if (lastCompleteRef.current !== null && lastCompleteRef.current.resourceKey !== resourceKey) {
+    lastCompleteRef.current = null;
+  }
+
+  const entries = Object.entries(reads) as ReadonlyArray<readonly [keyof Reads, ReadState<unknown>]>;
+  const hasForbidden = entries.some(([, read]) => read.status === 'failed' && read.kind === 'forbidden');
+
+  if (hasForbidden) {
+    lastCompleteRef.current = null;
+  }
+
+  const allReady = entries.every(([, read]) => read.status === 'ready');
+
+  if (allReady) {
+    const combined = {} as Record<keyof Reads, unknown>;
+
+    for (const [key, read] of entries) {
+      combined[key] = (read as Extract<ReadState<unknown>, { readonly status: 'ready' }>).data;
+    }
+
+    const complete = combined as Combined;
+
+    lastCompleteRef.current = { resourceKey, data: complete };
+
+    return { status: 'ready', data: complete, resourceKey };
+  }
+
+  const retained = lastCompleteRef.current?.resourceKey === resourceKey ? lastCompleteRef.current.data : undefined;
+  const failures = entries
+    .map(([, read]) => read)
+    .filter((read): read is Extract<ReadState<unknown>, { readonly status: 'failed' }> => read.status === 'failed');
+
+  if (failures.length > 0) {
+    const primary = failures.find((failure) => failure.kind === 'forbidden') ?? failures[0]!;
+    const retries = failures.map((failure) => failure.onRetry).filter((fn): fn is () => void => fn !== undefined);
+
+    return {
+      status: 'failed',
+      message: primary.message,
+      ...(primary.kind !== undefined && { kind: primary.kind }),
+      ...(retries.length > 0 && {
+        onRetry: () => {
+          for (const retry of retries) {
+            retry();
+          }
+        },
+      }),
+      ...(retained !== undefined && { data: retained }),
+      resourceKey,
+    };
+  }
+
+  return { status: 'pending', ...(retained !== undefined && { data: retained }), resourceKey };
+}
+
+/**
  * Combines a pair of independent reads into one `ReadState`. Surfaces any failure with a combined retry handler, stays
- * pending until both values have loaded, and preserves stale paired data during refreshes.
+ * pending until both values have loaded, and discards stale data on `forbidden` auth loss.
  */
 export function combineReadStates<First, Second>(
   first: ReadState<First>,
   second: ReadState<Second>,
 ): ReadState<readonly [First, Second]> {
+  const isForbidden =
+    (first.status === 'failed' && first.kind === 'forbidden') ||
+    (second.status === 'failed' && second.kind === 'forbidden');
   const pairedData: readonly [First, Second] | undefined =
-    first.data !== undefined && second.data !== undefined ? [first.data, second.data] : undefined;
+    !isForbidden && first.data !== undefined && second.data !== undefined ? [first.data, second.data] : undefined;
   const resourceKey = combineResourceKeys(first.resourceKey, second.resourceKey);
 
   if (first.status === 'failed' || second.status === 'failed') {
-    const message = first.status === 'failed' ? first.message : second.status === 'failed' ? second.message : '';
-    const kind = first.status === 'failed' ? first.kind : second.status === 'failed' ? second.kind : undefined;
+    const primary =
+      first.status === 'failed' && first.kind === 'forbidden'
+        ? first
+        : second.status === 'failed' && second.kind === 'forbidden'
+          ? second
+          : first.status === 'failed'
+            ? first
+            : (second as Extract<ReadState<Second>, { readonly status: 'failed' }>);
     const firstRetry = first.status === 'failed' ? first.onRetry : undefined;
     const secondRetry = second.status === 'failed' ? second.onRetry : undefined;
     const hasRetry = firstRetry !== undefined || secondRetry !== undefined;
 
     return {
       status: 'failed',
-      message,
-      ...(kind !== undefined && { kind }),
+      message: primary.message,
+      ...(primary.kind !== undefined && { kind: primary.kind }),
       ...(hasRetry && {
         onRetry: () => {
           firstRetry?.();
@@ -150,7 +307,17 @@ export function combineReadStates<First, Second>(
   };
 }
 
-export type ReadViewProps<Data> = {
+export type ReadViewDescriptorProps<Data, Kind extends SurfaceKind = SurfaceKind> = {
+  readonly label?: string | undefined;
+  readonly read: PageRead<Data>;
+  readonly body: SingleBody<Data, Kind>;
+  readonly errorTitle?: string | undefined;
+  readonly retryLabel?: string | undefined;
+  readonly placeholder?: never;
+  readonly render?: never;
+};
+
+export type ReadViewInternalProps<Data> = {
   readonly label: string;
   readonly read: ReadState<Data>;
   readonly placeholder: ReactNode;
@@ -159,27 +326,59 @@ export type ReadViewProps<Data> = {
   readonly errorTitle?: string | undefined;
   readonly retryLabel?: string | undefined;
   readonly render: (data: Data) => ReactNode;
+  readonly body?: never;
 };
+
+export type ReadViewProps<Data, Kind extends SurfaceKind = SurfaceKind> =
+  | ReadViewDescriptorProps<Data, Kind>
+  | ReadViewInternalProps<Data>;
+
+function isDescriptorReadView<Data, Kind extends SurfaceKind>(
+  props: ReadViewProps<Data, Kind>,
+): props is ReadViewDescriptorProps<Data, Kind> {
+  return 'body' in props && props.body !== undefined;
+}
 
 /**
  * Renders a geometry-preserving loading placeholder while pending, an inline error with Retry on retryable failures,
  * and the ready surface only when authorized data for the expected `resourceKey` is present. Keeps one stable content
  * branch mounted across `ready -> refreshing -> refresh-failed -> ready` so local UI state is never remounted.
  */
-export function ReadView<Data>({
-  label,
-  read,
-  placeholder,
-  resourceKey,
-  errorTitle,
-  retryLabel = 'Retry',
-  render,
-}: ReadViewProps<Data>): ReactNode {
+export type SurfaceReadViewProps<Data, Kind extends SurfaceKind = SurfaceKind> = ReadViewDescriptorProps<Data, Kind>;
+
+/** Descriptor-only public wrapper over `ReadView` accepting closed `SingleBody` surfaces only. */
+export function SurfaceReadView<Data, Kind extends SurfaceKind = SurfaceKind>(
+  props: SurfaceReadViewProps<Data, Kind>,
+): ReactNode {
+  return <ReadView {...props} />;
+}
+
+/** Internal read boundary supporting library-owned `placeholder`/`render` compositions. */
+export const InternalReadView = ReadView;
+
+export function ReadView<Data, Kind extends SurfaceKind = SurfaceKind>(props: ReadViewProps<Data, Kind>): ReactNode {
+  const isDescriptor = isDescriptorReadView(props);
+  const label = props.label ?? 'Content';
+  const read = props.read;
+  const resourceKey = isDescriptor ? props.read.resourceKey : props.resourceKey;
+  const errorTitle = props.errorTitle;
+  const retryLabel = props.retryLabel ?? 'Retry';
+
+  const descriptorRecord = isDescriptor ? resolveSurfaceRecord(props.body.surface) : null;
+  const surfaceHost = {
+    surfaceId: `read-view-${descriptorRecord?.kind ?? 'surface'}`,
+    owner: 'read-view' as const,
+    isTabSoleSurface: false,
+  };
+
+  const placeholder = isDescriptor ? descriptorRecord!.renderPlaceholder(surfaceHost) : props.placeholder;
+
   const isResourceMismatch =
     resourceKey !== undefined && read.resourceKey !== undefined && read.resourceKey !== resourceKey;
   const effectiveRead: ReadState<Data> = isResourceMismatch ? { status: 'pending', resourceKey } : read;
   const resolvedResourceKey = resourceKey ?? effectiveRead.resourceKey;
-  const hasData = effectiveRead.data !== undefined;
+  const isForbidden = effectiveRead.status === 'failed' && effectiveRead.kind === 'forbidden';
+  const hasData = !isForbidden && effectiveRead.data !== undefined;
 
   if (!hasData && effectiveRead.status === 'pending') {
     return (
@@ -222,7 +421,12 @@ export function ReadView<Data>({
     );
   }
 
-  const content = effectiveRead.data === undefined ? null : render(effectiveRead.data);
+  const content =
+    effectiveRead.data === undefined
+      ? null
+      : isDescriptor
+        ? descriptorRecord!.render(effectiveRead.data, surfaceHost)
+        : props.render(effectiveRead.data);
   const staleFailure = effectiveRead.status === 'failed' ? effectiveRead : null;
   const isStaleRetryable = staleFailure !== null && (staleFailure.kind ?? 'retryable') === 'retryable';
   const readStateMarker: AsyncRegionReadState = effectiveRead.status === 'ready' ? 'ready' : 'retained';

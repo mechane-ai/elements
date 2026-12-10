@@ -1,9 +1,7 @@
 import { Text } from '@mechane-ai/elements';
-import { formatValue } from '@mechane-ai/elements/charts';
+import { chartSurface, formatValue } from '@mechane-ai/elements/charts';
 import type { ChartTone, ValueFormat } from '@mechane-ai/elements/charts';
-import { BreakdownBar, BridgeChart } from '@mechane-ai/elements/charts/cartesian';
 import type { BridgeStep, ChartReferenceLine } from '@mechane-ai/elements/charts/cartesian';
-import { FlowDiagram } from '@mechane-ai/elements/charts/graph';
 import type { FlowLink, FlowNode } from '@mechane-ai/elements/charts/graph';
 import { WorkspacePage } from '@mechane-ai/elements/layout';
 
@@ -30,9 +28,9 @@ const REMAINDER_ID = 'remainder';
 const REMAINDER_TONE: ChartTone = 'series2';
 
 /**
- * Explain how one total divides among commitments and what remains, with the parts strip above one explanatory chart.
- * Use a BridgeChart for the path from total to remainder, or a FlowDiagram when commitments divide again. Give each
- * commitment one tone everywhere; the application computes amounts and writes the report's one-sentence headline.
+ * Explain how one total divides among commitments and what remains using closed `WorkspacePage` tabs pairing a
+ * `chartSurface` breakdown bar with a bridge or flow diagram. Give each commitment one tone everywhere; the
+ * application computes amounts and writes the report's one-sentence headline.
  */
 export function AllocationReport({
   title,
@@ -48,6 +46,8 @@ export function AllocationReport({
 }: AllocationProps) {
   const remainder = total - commitments.reduce((sum, commitment) => sum + commitment.amount, 0);
   const report = { summary: <Text>{headline}</Text> };
+  const formattedTotal = formatValue({ value: total, locale, format: valueFormat });
+  const formattedRemainder = formatValue({ value: remainder, locale, format: valueFormat });
 
   const steps: ReadonlyArray<BridgeStep> = [
     { id: 'total', label: totalLabel, kind: 'start', value: total, tone: 'series1' },
@@ -83,43 +83,71 @@ export function AllocationReport({
     { id: `total-${REMAINDER_ID}`, sourceId: 'total', targetId: REMAINDER_ID, value: remainder },
   ];
 
+  const explanationLabel = explanation === 'bridge' ? 'Bridge' : 'Flow';
+  const explanationTitle =
+    explanation === 'bridge'
+      ? `From ${totalLabel.toLowerCase()} to ${remainderLabel.toLowerCase()}`
+      : `Where ${totalLabel.toLowerCase()} goes`;
+
   return (
     <WorkspacePage
       title={title}
       body={{
-        kind: 'summary-and-surface',
-        summary: (
-          <BreakdownBar
-            title={`${totalLabel}: ${formatValue({ value: total, locale, format: valueFormat })}`}
-            locale={locale}
-            items={[
-              ...commitments.map(({ id, label, amount, tone }) => ({ id, label, value: amount, tone })),
-              { id: REMAINDER_ID, label: remainderLabel, value: remainder, tone: REMAINDER_TONE },
-            ]}
-            total={total}
-            valueFormat={valueFormat}
-          />
-        ),
-        surface:
-          explanation === 'bridge' ? (
-            <BridgeChart
-              title={`From ${totalLabel.toLowerCase()} to ${remainderLabel.toLowerCase()}`}
-              locale={locale}
-              report={report}
-              steps={steps}
-              valueFormat={valueFormat}
-              referenceLines={target === undefined ? [] : [target]}
-            />
-          ) : (
-            <FlowDiagram
-              title={`Where ${totalLabel.toLowerCase()} goes`}
-              locale={locale}
-              report={report}
-              nodes={nodes}
-              links={links}
-              valueFormat={valueFormat}
-            />
-          ),
+        kind: 'tabs',
+        label: 'Allocation views',
+        defaultSelectedId: 'breakdown',
+        tabs: [
+          {
+            id: 'breakdown',
+            label: 'Breakdown',
+            body: {
+              kind: 'single',
+              facts: [
+                { label: totalLabel, value: formattedTotal },
+                { label: remainderLabel, value: formattedRemainder },
+              ],
+              surface: chartSurface({
+                chart: 'breakdown',
+                title: `${totalLabel}: ${formattedTotal}`,
+                props: {
+                  locale,
+                  report,
+                  items: [
+                    ...commitments.map(({ id, label, amount, tone }) => ({ id, label, value: amount, tone })),
+                    { id: REMAINDER_ID, label: remainderLabel, value: remainder, tone: REMAINDER_TONE },
+                  ],
+                  total,
+                  valueFormat,
+                },
+              }),
+            },
+          },
+          {
+            id: 'explanation',
+            label: explanationLabel,
+            body: {
+              kind: 'single',
+              surface:
+                explanation === 'bridge'
+                  ? chartSurface({
+                      chart: 'bridge',
+                      title: explanationTitle,
+                      props: {
+                        locale,
+                        report,
+                        steps,
+                        valueFormat,
+                        referenceLines: target === undefined ? [] : [target],
+                      },
+                    })
+                  : chartSurface({
+                      chart: 'flow',
+                      title: explanationTitle,
+                      props: { locale, report, nodes, links, valueFormat },
+                    }),
+            },
+          },
+        ],
       }}
     />
   );

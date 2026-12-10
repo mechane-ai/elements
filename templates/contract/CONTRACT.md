@@ -1,8 +1,8 @@
 ---
 name: mechane-elements
 description:
-  Build every application route with closed mechane elements 0.130.0 page archetypes, host-owned forms and atomic
-  collection queries, unified actions, clickable tables, persistent cached reads, and automated verification.
+  Build every application route with mechane elements 0.131.0 unified 5-page closed surface descriptors, coupled
+  MechaneApp shell, branded tables and details, honest reads, zero consumer CSS, and automated verification.
 governs:
   - 'src/**/*.ts'
   - 'src/**/*.tsx'
@@ -12,203 +12,149 @@ governs:
 
 # mechane elements
 
-## Compose every route from closed page archetypes with single-row 48px navbars, top sticky tabs, and zero unsafe imports.
+## Mount MechaneApp once, delete consumer CSS, and compose every route from the 5 closed page archetypes.
 
-Stated by mechane elements 0.130.0 on 2026-12-10.
+Stated by mechane elements 0.131.0 on 2026-12-10.
 
-Mount one `AppShell` around the router outlet (`AppShell` defaults `mainId="app-content"` and renders `<SkipLink>`
-automatically unless `hideSkipLink={true}`) and wrap the application root in `ThemeProvider` from
-`@mechane-ai/elements/theme` so portaled overlays inherit light and dark themes (use `useOptionalTheme()` in portable
-menus or widgets that may mount outside `ThemeProvider`). Never import `@ui-sdk/*` directly alongside
-`@mechane-ai/elements`. Use `onNavigate` on `RouteLink`, `TextLink`, and `NavigationLink` for client-side routing
-instead of duplicating modified-click helpers. Place workspace or scope pickers in `SidebarSwitcher` inside
-`AppShell.sidebarHeader`, and pass `sidebarFooter={{ menu }}` for a rail-free account menu in single-area apps (reserve
-`NavigationRail` for multi-area shells). Build every route with exactly one of the five closed page archetypes and never
-nest page archetypes inside each other:
+Import `@mechane-ai/elements/styles.css` once at the app entry. It includes the global `@layer reset`, so consumer apps
+author zero local `.css` files, zero custom `<style>` / `style` overrides, and zero reserved `data-mechane-*` markers.
+Mount `MechaneApp` from `@mechane-ai/elements/layout` as the single application root—it owns `ThemeProvider`, `Toaster`,
+`SkipLink`, `LoadingScope` (keyed by `route.key`), `document.title`, and coupled `areas` navigation (`route.areaId ===
+null` renders `FocusPage` cleanly without nesting `<main>`). Never import `@ui-sdk/*` directly alongside
+`@mechane-ai/elements`.
 
-| Route role                                             | Archetype                     | Entry                              |
-| ------------------------------------------------------ | ----------------------------- | ---------------------------------- |
-| Primary searchable or filterable list                  | `CollectionPage`              | `@mechane-ai/elements/collections` |
-| Full-page record detail with back link                 | `RecordPage.View`             | `@mechane-ai/elements/layout`      |
-| Overview, analytics, or multi-view workspace           | `WorkspacePage`               | `@mechane-ai/elements/layout`      |
-| Simultaneous-context split pane (e.g. trace + details) | `WorkbenchPage` / `Workbench` | `@mechane-ai/elements/layout`      |
-| Centered single-column task (sign-in, confirmation)    | `FocusPage`                   | `@mechane-ai/elements/layout`      |
+Build every route with exactly one of the five closed page archetypes and never nest archetypes inside each other:
 
-Keep the `48px` top page navbar single-row and free of `<Badge>`, `<Status>`, or `meta` pills—render record metadata
-(`Status`, `Badge`, `CopyValue`, `Timestamp`) in a `Details` block built with `detailItems.*` inside the page body or
-first tab. Cap each screen or active tab to 1–2 blocks (one primary surface, or one inset summary strip with `<= 5`
-`Metric` items paired with one primary surface). Move additional views into unified top full-width sticky tabs
-(`kind: 'tabs'` with explicit `onSelect` when controlled, or `kind: 'route-tabs'` for router outlets; minimum 2 tabs) on
-`WorkspacePage` or `RecordPage.View`, or onto separate sidebar routes.
+| Route role                                           | Archetype        | Entry                              |
+| ---------------------------------------------------- | ---------------- | ---------------------------------- |
+| Primary searchable or filterable entity index        | `CollectionPage` | `@mechane-ai/elements/collections` |
+| Full-page record detail with back link               | `RecordPage`     | `@mechane-ai/elements/layout`      |
+| Overview, analytics, charts, or multi-view workspace | `WorkspacePage`  | `@mechane-ai/elements/layout`      |
+| Simultaneous-context split pane (inspector closed)   | `WorkbenchPage`  | `@mechane-ai/elements/layout`      |
+| Centered single-column task (sign-in, onboarding)    | `FocusPage`      | `@mechane-ai/elements/layout`      |
 
-Keep tabbed `RecordPage.View` headers flush above the tab bar: render zero `description`, `metrics`, or `hero` blocks
-above tabs. Omit `CollectionSection.title` inside a named tab so the panel never repeats the active tab title; a chart
-hosted as the sole surface inside a named tab suppresses its duplicate visible title automatically via
-`TabSoleSurfaceContext`.
+All five archetypes share the same top-level slots: `title`, `read`, `actions`, `status`, `alert`, and `body`. Legacy
+slots (`children`, `content`, `items`, `bleed`, `metrics`, `hero`, `placeholder`, `description`, `aside`, `banner`,
+`header`) are forbidden at compile time and by `mechane/closed-page-body`. Pass only opaque `Surface<Kind, Data>`
+descriptors (`collectionSurface`, `detailsSurface`, `metricsSurface`, `chartSurface`, `matrixSurface`, `formSurface`,
+`readingSurface`, `viewportSurface`, `conversationSurface`, `workbenchSurface`); every surface automatically derives its
+own geometry-matched loading skeleton with zero manual `placeholder` JSX.
 
-Let archetypes own bleed and spacing: render tables and collections full-bleed (`bleed: 'full'` or `CollectionPage` /
-`CollectionSection`), charts and grids in `bleed: 'inset'`, and prose or forms in `bleed: 'reading'`. Inside a tabbed
-`WorkspacePage` (`single` or `summary-and-surface`) or `RecordPage.View`, let `CollectionSection` hoist its search,
-filter, and action controls into the top tab bar automatically. Never wrap tables, metrics, or charts in bordered cards,
-never add inline `style` or ad-hoc layout `className` utilities, and keep `@mechane-ai/elements/unsafe` and
-`@mechane-ai/elements/unsafe/plot` imports at zero (or strictly ratcheted with `--max-unsafe=<N>` during an explicit
-migration).
+Keep `SingleBody` to `{ kind: 'single', surface, facts?, properties? }` (`facts`: 0–4 inline facts; `properties`:
+`detailsSurface`). Move multi-view destinations into `TabbedBody` (`{ kind: 'tabs', label, tabs: [{ id, label, body },
+...] }`, `>= 2` tabs) or `RouteTabsBody` (`{ kind: 'route-tabs', label, tabs, selectedId, onNavigate?, body }`), which
+forbid `facts` and `properties` above the tab bar. Keep `@mechane-ai/elements/unsafe` and
+`@mechane-ai/elements/unsafe/plot` imports at zero (or ratcheted with `--max-unsafe=<N>` during an explicit migration).
 
 ```tsx
-import { CollectionSection, Details, DetailsPlaceholder, detailItems } from '@mechane-ai/elements/collections';
+import { collectionSurface, detailsSurface, detailItems, tableColumns } from '@mechane-ai/elements/collections';
 import { RecordPage } from '@mechane-ai/elements/layout';
 
-<RecordPage.View
-  backLabel="Runs"
-  backHref="/runs"
-  resourceKey={runId}
+<RecordPage
+  back={{ label: 'Runs', href: '/runs' }}
   read={runRead}
-  placeholder={<DetailsPlaceholder rows={4} />}
-  render={(run) => ({
-    title: run.name,
-    freshness: runFreshness,
-    body: {
-      kind: 'tabs',
-      label: 'Run sections',
-      items: [
-        {
-          id: 'overview',
-          label: 'Overview',
-          bleed: 'inset',
-          content: (
-            <Details
-              items={[
-                detailItems.status('Status', run.status, run.tone),
-                detailItems.percent('Pass rate', run.passRate),
-                detailItems.duration('Duration', run.durationMs),
-                detailItems.copyId('Run ID', run.id),
-              ]}
-              rawPayload={run.raw}
-            />
-          ),
+  title={(run) => run.name}
+  status={(run) => ({ label: run.statusLabel, tone: run.tone })}
+  freshness={runFreshness}
+  body={{
+    kind: 'tabs',
+    label: 'Run sections',
+    tabs: [
+      {
+        id: 'jobs',
+        label: 'Jobs',
+        body: {
+          kind: 'single',
+          facts: [
+            { label: 'Completed', value: (run) => `${run.completedJobs} / ${run.totalJobs}` },
+            { label: 'Elapsed', value: (run) => run.elapsedLabel },
+          ],
+          surface: collectionSurface({
+            caption: 'Run jobs',
+            data: (run) => run.jobs,
+            columns: jobColumns,
+            getRowId: (job) => job.id,
+            rowAction: { kind: 'navigation', href: (job) => (job.isReady ? `/jobs/${job.id}` : null) },
+          }),
+          properties: detailsSurface({
+            fields: (run) => [
+              detailItems.status('Status', run.statusLabel, run.tone),
+              detailItems.copyId('Run ID', run.id),
+            ],
+            rawPayload: (run) => run.raw,
+          }),
         },
-        {
-          id: 'artifacts',
-          label: 'Artifacts',
-          bleed: 'full',
-          content: <CollectionSection caption="Artifacts" {...artifactsProps} />,
+      },
+      {
+        id: 'summary',
+        label: 'Summary',
+        body: {
+          kind: 'single',
+          surface: detailsSurface({
+            fields: (run) => [
+              detailItems.percent('Pass rate', run.passRate),
+              detailItems.duration('Duration', run.durationMs),
+            ],
+          }),
         },
-      ],
-    },
-  })}
-/>;
-```
-
-## Use atomic collection queries, clickable rows, typed `tableColumns.*`, and scoped bulk selection.
-
-Stated by mechane elements 0.130.0 on 2026-12-10.
-
-Use `CollectionPage` or `CollectionSection` for every searchable or filterable list so query controls attach to the
-title header or parent tab bar; reserve standalone `DataTable` strictly for small static breakdowns
-(`query={{ mode: 'static', reason }}`). For server-paged or URL-backed lists, use `query={{ mode: 'atomic', value, onQueryChange }}`
-paired with `createQueryCodec` from `@mechane-ai/elements/collections` so search, filters, sort, pagination, and
-`"Clear all"` update atomically without stale closures. For in-memory lists, `mode: 'local'` sorts directly via
-`sortTableRows` using `tableColumns.*` `sortValue` accessors.
-
-Pass `rowAction` on every `CollectionPage`, `CollectionSection`, and `DataTable`. Link entity rows to their full-page
-`RecordPage.View` route with `rowAction={{ href }}` (or `rowAction={{ onAction }}` for non-route activation) instead of
-opening right-edge slide-out drawers over lists. Opt out only for genuinely static reference tables with
-`rowAction={{ mode: 'static', reason: '…' }}`.
-
-Define columns with `tableColumns.*` (`primary`, `text`, `status`, `badge`, `identifier`, `copyId`, `number`, `percent`,
-`ratio`, `duration`, `currency`, `metric`, `timestamp`, `link`). Cap primary visible columns at `<= 7` (mark overflow
-columns `isSecondary: true`), keep column labels short (`<= 28` chars) and human-readable (never raw `snake_case`), and
-keep `secondary` subtext short and scannable (never multi-word prose sentences). When supporting bulk mutations, pass
-`selectionActions` so `CollectionPage` captures an immutable `SelectionSnapshot` when confirmation opens.
-
-```tsx
-import { CollectionPage, createQueryCodec, tableColumns } from '@mechane-ai/elements/collections';
-
-const statusOptions = [
-  { value: '', label: 'All statuses' },
-  { value: 'running', label: 'Running' },
-  { value: 'completed', label: 'Completed' },
-] as const;
-
-const columns = [
-  tableColumns.primary({
-    id: 'name',
-    label: 'Run',
-    canSort: true,
-    text: (r: Run) => r.name,
-    secondary: (r: Run) => r.model,
-  }),
-  tableColumns.status({ id: 'status', label: 'Status', value: (r: Run) => r.status, tone: (r: Run) => r.tone }),
-  tableColumns.percent({ id: 'pass', label: 'Pass rate', canSort: true, value: (r: Run) => r.passRate }),
-  tableColumns.duration({ id: 'duration', label: 'Duration', canSort: true, ms: (r: Run) => r.durationMs }),
-  tableColumns.currency({ id: 'cost', label: 'Cost', canSort: true, usd: (r: Run) => r.costUsd }),
-  tableColumns.timestamp({
-    id: 'updated',
-    label: 'Updated',
-    ms: (r: Run) => r.updatedAtMs,
-    format: 'relative',
-    tooltip: true,
-  }),
-];
-
-export const runsQueryCodec = createQueryCodec({
-  filters: [{ id: 'status', defaultValue: '', options: statusOptions }],
-  columns,
-  pageSize: 25,
-});
-
-<CollectionPage
-  title="Runs"
-  columns={columns}
-  getRowId={(run) => run.id}
-  read={runsRead}
-  freshness={runsFreshness}
-  empty="No runs."
-  query={{
-    mode: 'atomic',
-    value: query,
-    search: { label: 'Find runs' },
-    filters: [{ id: 'status', label: 'Status', defaultValue: '', options: statusOptions }],
-    sortableColumns: runsQueryCodec.sortableColumns,
-    pageSize: 25,
-    onQueryChange,
+      },
+    ],
   }}
-  rowAction={{ href: (run) => `/runs/${run.id}` }}
 />;
 ```
 
-## Own forms, mutations, cached reads, and charts through host primitives without visible `"Loading…"` copy or manual Refresh buttons.
+## Use branded `tableColumns.*`, nullable `rowAction`, atomic queries, and unconditional chart chrome.
 
-Stated by mechane elements 0.130.0 on 2026-12-10.
+Stated by mechane elements 0.131.0 on 2026-12-10.
 
-Build forms with `Form`, `FormDialog`, and `FormField.{Text,Textarea,Select,Checkbox,Switch,Combobox}` from
-`@mechane-ai/elements/forms` (passing `recordKey` to preserve dirty edits across refreshes, and `consequence="destructive"`
-with `confirm` for hard-to-undo submissions). Trigger standalone async writes with `MutationButton`, `useMutationAction`,
-or `PageAction` `{ kind: 'mutate' }` (declaring `consequence: 'destructive'` + `confirm` for destructive mutations, and
-never passing `async` functions to synchronous `SyncVoid` callbacks such as `onSelect`, `onNavigate`, or `kind: 'local'`).
+Define every table column via `tableColumns.*` (`primary`, `text`, `status`, `badge`, `identifier`, `copyId`, `number`,
+`bar`, `progress`, `metric`, `percent`, `ratio`, `duration`, `currency`, `timestamp`, `link`, or audited
+`tableColumns.unsafeCell` with a static `reason` >= 10 chars) and every detail field via `detailItems.*`. Cap primary
+visible columns at `<= 7`, keep labels short (`<= 28` chars) and human-readable (never raw `snake_case`), and keep
+`secondary` subtext short and scannable (never prose sentences).
 
-Store page reads in a persistent client cache (`@tanstack/db`, `@tanstack/query-core`, or `@tanstack/react-query`)
-rather than ephemeral component-local `useState` + `useEffect` fetches, and keep raw `fetch(...)` calls out of `pages/`
-and `components/`. Pass `read: ReadState<T>` and `resourceKey` directly into `ReadView`, `RecordPage.View`,
-`CollectionPage`, `CollectionSection`, or named chart components (`LineChart`, `AreaChart`, `BarChart`, `ScatterPlot`,
-`CurveChart`, `Histogram`, `Matrix`, `Sparkline`). Keep charts on `LineChart` / `AreaChart` supplying an explicit
-`rangeStep` whenever `onRangeChange` is enabled, and never print visible `"Loading…"`, `"Checking…"`, or `"Fetching…"`
-text (`NonLoadingLabel`), narrating filler, or manual `Refresh` / `Reload` / `Refetch` buttons (`NonRefreshLabel`).
+Pass `rowAction` on every table. For entity rows, use `{ kind: 'navigation', href: (row) => string | null }` so pending
+rows without a destination render as plain non-interactive rows (zero hover/link chrome) and activate in place once
+ready. Opt out only for static reference tables with `{ kind: 'static', reason: '…' }`. For server-paged or URL-backed
+lists, use `query={{ mode: 'atomic', value, onQueryChange }}` paired with `createQueryCodec`.
 
-## Verify static grammar, rendered DOM structure, route matrices, and interaction invariants in CI.
+Keep standalone chart headings unconditional (`hideTitle` is removed; only internal `ChartHeaderOwnerContext` from a
+sole-surface tab or article figure suppresses the heading). On `Matrix`, rely on default `cellValues="auto"`, use
+`axisLabel` for compact axis labels in both `values` and `strip` modes, set `cell.ariaLabel` where helpful, and use
+`cellAction`/`rowAction`/`columnAction` (mutually exclusive with `selected`/`onSelectedChange`).
 
-Stated by mechane elements 0.130.0 on 2026-12-10.
+## Compose honest reads with `useReadAll` and `readAfter`, and own writes through canonical actions and forms.
 
-Default automated CI and local UI verification uses the provenance-aware static AST checker plus synchronous JSDOM
-checks (keeping inner-loop checks under 5 seconds without launching Chromium):
+Stated by mechane elements 0.131.0 on 2026-12-10.
+
+Store reads in a persistent client cache (`@tanstack/db`, `@tanstack/query-core`, or `@tanstack/react-query`) and keep
+raw `fetch(...)` calls out of `pages/` and `components/`. Combine multi-read pages atomically with `useReadAll({
+resourceKey, reads })` (retains the last complete group during refreshes and flushes immediately on `resourceKey` change
+or `kind: 'forbidden'`) and express dependent reads with `readAfter(parent, (data) => childRead)`.
+
+Build forms with `formSurface` / `Form` / `FormDialog` / `FormField.*` from `@mechane-ai/elements/forms` (passing
+`recordKey` to preserve dirty edits across refreshes, and `consequence="destructive"` + `confirm` for hard-to-undo
+writes). Trigger standalone async writes with `MutationButton`, `useMutationAction`, or `PageAction` `{ kind: 'mutate' }`
+(never passing `async` functions to `SyncVoid` callbacks). Never render manual `Refresh` / `Reload` / `Refetch` controls
+(`NonRefreshLabel`), visible `"Loading…"` / `"Checking…"` / `"Fetching…"` text (`NonLoadingLabel`), narrating filler, or
+toolbar `appearance: 'link'` / `trailingIcon` / `variant` / `tone` overrides.
+
+## Verify static AST rules, rendered DOM structure, rail/tab route matrices, and interaction invariants in CI.
+
+Stated by mechane elements 0.131.0 on 2026-12-10.
+
+Run the 34-rule provenance-aware static AST checker on every change (keeping inner-loop checks under 5 seconds without
+launching Chromium):
 
 ```sh
 pnpm exec mechane-elements-check src
 ```
 
-Assert rendered DOM structure across every route and tab in one pass with `assertMechaneRoutes` / `verifyMechaneRoutes`
-(which also reject empty DOM renders and inert tabs), plus `verifyNavigationNoFlash`, `verifyMutationLock`, and
-`verifyDraftRetention` from `@mechane-ai/elements/verify`:
+Assert rendered DOM structure across every route, rail area, and tab in Vitest/JSDOM with `assertMechaneRoutes` /
+`verifyMechaneRoutes` and `verifyMechaneDocument` (covering `unowned-page-content`, `surface-owner-mismatch`,
+`unexpected-nested-surface`, `chart-header-owner-missing`, `invalid-summary-content`, `rail-sidebar-area-mismatch`, and
+`toolbar-action-appearance`), plus `verifyNavigationNoFlash`, `verifyMutationLock`, and `verifyDraftRetention` from
+`@mechane-ai/elements/verify`:
 
 ```ts
 import { assertMechaneRoutes } from '@mechane-ai/elements/verify';
@@ -220,5 +166,4 @@ await assertMechaneRoutes({
 });
 ```
 
-Playwright browser verification (`verifyMechanePage`) is strictly optional and reserved for manual or release-only
-visual/layout qualification when a regression cannot be detected by static AST checks and JSDOM verification.
+Reserve Playwright browser verification (`verifyMechanePage`) for manual or release-only visual/layout qualification.

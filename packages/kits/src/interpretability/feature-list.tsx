@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 import { BarCell, SparkCell } from '../../../charts/src/cells/index.ts';
 import { formatValue } from '../../../charts/src/index.ts';
 import type { FigureStatus, NumericDomain, ValueFormat } from '../../../charts/src/index.ts';
+import { createInternalTableColumns } from '../../../collections/src/data-table-layout.tsx';
 import { CollectionSection, DataTableText } from '../../../collections/src/index.ts';
-import type { DataTableColumn, DataTableSort } from '../../../collections/src/index.ts';
+import type { DataTableSort } from '../../../collections/src/index.ts';
 import { Status } from '../../../core/src/index.ts';
 import { featureLimits, matchesQuery, repeatedFeatureId, useFeatureHighlight } from './features.ts';
 import type { FeatureSummary, InterpretabilityChangeDetails } from './features.ts';
@@ -141,7 +142,7 @@ export function FeatureList({
   const shown = features.filter((feature) => matchesQuery(feature, query));
   const rows = sort === undefined ? shown : shown.toSorted(byColumn(sort));
 
-  const columns: ReadonlyArray<DataTableColumn<FeatureListRow>> = [
+  const columns = createInternalTableColumns<FeatureListRow>([
     {
       id: 'label',
       label: labels.feature,
@@ -201,7 +202,7 @@ export function FeatureList({
           },
         ]
       : []),
-  ];
+  ]);
 
   return (
     <CollectionSection

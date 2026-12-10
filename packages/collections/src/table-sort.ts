@@ -1,12 +1,17 @@
+import { tryResolveTableColumn } from './table-column-registry.ts';
+import type { DataTableColumn, TableSortValue } from './table-column-registry.ts';
+
+export type { TableSortValue };
+
 export type DataTableSort = { readonly columnId: string; readonly direction: 'ascending' | 'descending' };
 
-export type TableSortValue = number | string | null | undefined;
-
-export type SortableColumn<Row> = {
-  readonly id: string;
-  readonly canSort?: boolean | undefined;
-  readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
-};
+export type SortableColumn<Row> =
+  | DataTableColumn<Row>
+  | {
+      readonly id: string;
+      readonly canSort?: boolean | undefined;
+      readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
+    };
 
 function isMissingSortValue(value: TableSortValue): value is null | undefined {
   if (value === null || value === undefined) {
@@ -61,11 +66,17 @@ export function sortTableRows<Row>(
 
   const column = columns.find((candidate) => candidate.id === sort.columnId);
 
-  if (column?.sortValue === undefined) {
+  if (column === undefined) {
     return rows;
   }
 
-  const getValue = column.sortValue;
+  const resolved = tryResolveTableColumn<Row>(column);
+  const getValue = resolved !== undefined ? resolved.sortValue : 'sortValue' in column ? column.sortValue : undefined;
+
+  if (getValue === undefined) {
+    return rows;
+  }
+
   const decorated = rows.map((row, index) => ({ row, index, value: getValue(row) }));
 
   decorated.sort((left, right) => {

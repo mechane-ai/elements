@@ -18,6 +18,7 @@ import { frame, frameConditions } from './frame.stylex.ts';
 import type { PageActionMenuItem } from './page-action-types.ts';
 
 type SidebarState = {
+  readonly appName?: string | undefined;
   readonly isFocusMode: boolean;
   readonly isExpanded: boolean;
   readonly sidebarId: string;
@@ -525,8 +526,8 @@ export type SidebarSwitcherProps<Value extends string = string> = {
   readonly label: string;
   /** Active scope or product name displayed in the 48px sidebar header. */
   readonly title: string;
-  /** Optional tiny static product label above the active scope name (e.g. "Arena"). */
-  readonly eyebrow?: string | undefined;
+  /** Forbidden caller eyebrow — product name is derived automatically from `AppShell` / `MechaneApp`. */
+  readonly eyebrow?: never;
   readonly icon?: ReactNode;
   readonly value: Value;
   readonly options: ReadonlyArray<SidebarSwitcherOption<Value>>;
@@ -535,14 +536,12 @@ export type SidebarSwitcherProps<Value extends string = string> = {
 };
 
 /**
- * Single-row workspace/scope switcher for the 48px `AppShell.sidebarHeader`, replacing a static `SidebarBrand` plus a
- * stacked select control. Falls back to non-interactive brand styling when only one option exists and no footer actions
- * are supplied.
+ * Single-row workspace/scope switcher for the 48px `AppShell` header, replacing a static `SidebarBrand` plus a
+ * stacked select control. Derives any product eyebrow from the shell `appName` and suppresses duplicates automatically.
  */
 export function SidebarSwitcher<Value extends string = string>({
   label,
   title,
-  eyebrow,
   icon,
   value,
   options,
@@ -551,6 +550,12 @@ export function SidebarSwitcher<Value extends string = string>({
 }: SidebarSwitcherProps<Value>): ReactNode {
   const sidebar = useContext(SidebarContext);
   const isCollapsed = sidebar !== null && !sidebar.isExpanded;
+  const derivedEyebrow =
+    sidebar?.appName !== undefined &&
+    sidebar.appName.trim().length > 0 &&
+    sidebar.appName.trim().toLowerCase() !== title.trim().toLowerCase()
+      ? sidebar.appName.trim()
+      : undefined;
   const hasFooterActions = footerActions !== undefined && footerActions.length > 0;
   const isInteractive = options.length > 1 || hasFooterActions;
   const hasIcon = icon !== undefined && icon !== null;
@@ -571,7 +576,7 @@ export function SidebarSwitcher<Value extends string = string>({
         )
       )}
       <div {...stylex.props(styles.brandText, isCollapsed && styles.collapsedLabel)}>
-        {eyebrow !== undefined && <span {...stylex.props(styles.brandSubtitle)}>{eyebrow}</span>}
+        {derivedEyebrow !== undefined && <span {...stylex.props(styles.brandSubtitle)}>{derivedEyebrow}</span>}
         <span {...stylex.props(styles.brandTitle)}>{title}</span>
       </div>
     </>
@@ -610,7 +615,7 @@ export function SidebarSwitcher<Value extends string = string>({
           title={title}
           {...stylex.props(
             styles.switcherTrigger,
-            eyebrow !== undefined && styles.switcherTwoLine,
+            derivedEyebrow !== undefined && styles.switcherTwoLine,
             isCollapsed && styles.collapsedButton,
           )}
         />

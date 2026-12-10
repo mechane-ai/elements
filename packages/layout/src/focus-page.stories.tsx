@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Button, Heading, Muted } from '../../core/src/index.ts';
+import { FormField, formSurface } from '../../forms/src/index.ts';
 import { FocusPage } from './focus-page.tsx';
 
 const meta = {
@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Supported. A standalone page for sign-in, workspace selection, or an initial access error. It supplies a main landmark and a centered, narrow column without application navigation. The application supplies its own wordmark, heading, and action.',
+          'Supported. A standalone centered page for sign-in, onboarding, or short isolated forms. It supplies a main landmark and a centered narrow column without application navigation, accepting closed `form`, `reading`, or `detail` surfaces.',
       },
     },
   },
@@ -19,15 +19,24 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof FocusPage>;
 
-export const Recommended: Story = {
-  render: () => (
-    <FocusPage>
-      <strong>Workspace</strong>
-      <Heading>Welcome back.</Heading>
-      <Muted>Sign in to pick up where you left off.</Muted>
-      <Button variant="solid">Continue</Button>
-    </FocusPage>
+const signInSurface = formSurface({
+  initialValue: { email: '' },
+  submitLabel: 'Continue',
+  onSubmit: async () => ({ status: 'ok' }),
+  children: (
+    <FormField.Text
+      name="email"
+      label="Work email"
+      type="email"
+      placeholder="name@example.com"
+      hint="Sign in to pick up where you left off."
+      required
+    />
   ),
+});
+
+export const Recommended: Story = {
+  render: () => <FocusPage title="Welcome back." body={{ kind: 'single', surface: signInSurface }} />,
 };
 
 export const Narrow: Story = { ...Recommended, globals: { viewport: { value: 'narrow', isRotated: false } } };

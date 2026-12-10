@@ -28,10 +28,14 @@ Hold a slow read, fail one, and return an empty result.
 
 - Try an immediate result, then hold a slow first read and release it while the placeholder fades in. Only the slow read
   needs a visible placeholder. Check for one delayed loading announcement, stable focus and a smooth reveal. Never flash
-  `"None"`, `0`, or `EmptyState` while async data is pending; size every placeholder to match the final rendered height
-  (`WorkspacePagePlaceholder`, `ChartPlaceholder`, `DataTablePlaceholder`, `Metric isLoading`, `RecordPage.View` `read`
-  - `placeholder`) so the heading, charts, and dividers retain their positions with zero layout shift. Repeat a
-    background reconnect with a row under the pointer.
+  `"None"`, `0`, or `EmptyState` while async data is pending; rely on closed surface descriptors (`collectionSurface`,
+  `detailsSurface`, `metricsSurface`, `chartSurface`, `matrixSurface`, `formSurface`, `readingSurface`,
+  `viewportSurface`, `conversationSurface`, `workbenchSurface`) which derive geometry-matched loading skeletons
+  automatically with zero manual `placeholder` JSX and zero layout shift. Repeat a background reconnect with a row under
+  the pointer.
+- For multi-read pages, verify `useReadAll` retains the last complete group during refreshes (never mixing old and new
+  members) and clears immediately when `resourceKey` changes or any read returns `kind: 'forbidden'`. For dependent
+  reads, verify `readAfter` holds downstream verdicts pending until the prerequisite resolves.
 - A refresh keeps the last result, its focus and any draft on screen, with quiet status (`Freshness`) or an inline
   failure banner with `Retry` (`ReadView`) beside it.
 - A failed first read shows an `EmptyState` with Retry in place. A successful empty result shows an `EmptyState`.
@@ -88,8 +92,15 @@ When the app enables the bridge from `/agent`, print `agent.snapshot()` on the p
 
 ## 7. Read the code once
 
-- Imports come from `@mechane-ai/elements` entries. No second component library renders the same kind of control.
-- No class or inline style changes a control's size, padding, radius or focus ring. `xstyle` carries placement only.
+- Imports come from `@mechane-ai/elements` entries. No second component library or direct `@ui-sdk/*` import renders the
+  same kind of control.
+- Zero consumer `.css` stylesheets, zero inline `style={{ ... }}`, zero ad-hoc layout `className`s, zero style
+  overrides or DOM style injection, and zero consumer `data-mechane-*` markers. `@mechane-ai/elements/styles.css` owns
+  the global reset and component styling.
+- Every route uses one of the 5 closed archetypes (`CollectionPage`, `RecordPage`, `WorkspacePage`, `WorkbenchPage`,
+  `FocusPage`) with opaque `Surface<Kind, Data>` descriptors—no legacy slots (`children`, `content`, `items`, `bleed`,
+  `metrics`, `hero`, `placeholder`, `description`, `aside`, `banner`, `header`).
+- Every table column comes from `tableColumns.*` (branded) and every detail item from `detailItems.*`.
 - No custom `onKeyDown`, tooltip or scroll effect duplicates what the component already does.
 - Each value has one owner: controlled with its callback, or an uncontrolled default.
 - The server authorizes every read and mutation. The UI's disabled state is not the permission check.
@@ -138,56 +149,44 @@ and its readout.
 ## 9. Editorial restraint & layout defaults
 
 - **Automated gates first.** Run `pnpm exec mechane-elements-check src` (pass `--max-unsafe=<N>` during migration;
-  `oxc-parser` AST check covering 22 rules: `no-refresh-button`, `no-visible-loading-copy`, `no-narrating-ui-copy`,
-  `no-header-badge-soup`, `max-table-columns` (`<= 7`), `max-metric-grid-items` (`<= 5`), `concise-ui-labels`,
-  `max-blocks-per-view`, `no-detached-table-query`, `no-panel-card-bloat`, `no-prose-in-table-secondary`,
-  `no-ephemeral-page-fetch`, `no-unsafe-import`, `no-unsafe-without-reason` >=10 chars + aliased imports,
-  `no-inline-style`, `no-adhoc-layout-classname`, `no-raw-html-controls`, `no-segmented-control-overcrowded`,
-  `no-dual-controlled-props`, `no-nested-page-archetypes`, `no-ui-sdk-alongside-elements`, and `parse-error`). Assert
-  structural DOM invariants synchronously in Vitest/JSDOM with `verifyMechaneDocument(root?, options?)`, live browser
-  geometry in Playwright with `verifyMechanePage(page, options?)` and `formatVerifyReport(report)`, and zero
-  back-navigation skeleton flash with `verifyNavigationNoFlash(root?)` / `assertNoNavigationFlash(root?)` from
-  `@mechane-ai/elements/verify` (covering `toolbar-wrapped`, `toolbar-badge-soup`, `visible-loading-text`,
-  `raw-snake-case-label`, `table-too-many-columns`, `multiple-metric-grids`, `duplicate-tab-heading`,
-  `metric-detail-too-long`, `table-in-inset-bleed`, `chart-in-full-bleed`, `tab-bar-not-top-level`,
-  `flush-tab-to-full-bleed-gap`, `cell-alignment-mismatch`, `table-secondary-too-long`, `too-many-toolbar-actions`,
-  `segmented-control-overcrowded`, and `navigation-flash`).
-- **Single-row 48px navbar, zero badge soup & zero manual Refresh buttons.** Verify the top navbar never wraps past
-  `48px` and contains zero `<Badge>`, `<Status>`, or `meta` pills (record metadata lives in `Details` inside the body).
-  Reject any `Refresh`, `Reload`, or `Refetch` button, icon-only refresh trigger, or toolbar action. Live reads update
-  quietly while keeping authorized content mounted; `Freshness` stays silent while `live` and only renders `Retry` when
-  `stale` or `offline`.
-- **`<= 2` blocks per view & unified top full-width tabs.** Each screen or active tab renders at most 1 primary surface
-  (optionally paired with 1 summary strip of `<= 5` `Metric` items). Require `WorkspacePage` or `RecordPage.View`
-  `body={{ kind: 'tabs' | 'route-tabs', ... }}` (`>= 2` tabs) or separate sidebar routes whenever a view would otherwise
-  stack 3+ sections. Tabbed `RecordPage.View` renders zero `description`, `metrics`, or `hero` content above the tab bar,
-  a hosted `CollectionSection` hoists its controls into the tab bar automatically and omits `title` so panels do not
-  repeat the active tab label (or charts pass `hideTitle`). Never nest page archetypes inside each other.
-- **Header-fused queries, clickable rows & short aligned subtext.** Searchable or filterable lists must use
-  `CollectionPage` or `CollectionSection` so search and filter controls sit inside the title header or parent tab bar —
-  never a detached query toolbar above a `DataTable`. Standalone `DataTable` is strictly
-  `query={{ mode: 'static', reason }}`. Every table requires `rowAction` (`{ href }` / `{ onAction }`, or explicit
-  `{ mode: 'static', reason }`). Keep `tableColumns.*` `secondary` subtext concise (no prose sentences) and
-  numeric/timestamp columns right-aligned.
-- **Intrinsic geometry & zero card bloat.** Metrics use flat `MetricGrid`, lists use full-width `CollectionPage` /
-  `CollectionSection` / `DataTable` (`bleed="full"`), charts sit in `WorkspacePage` `bleed="inset"` or `ChartGrid`,
-  destination cards use `LinkCard`, inline decision strips use `ActionCallout`, and prose/forms render inside
-  `RecordPage.View`, `WorkspacePage` `bleed="reading"`, or `ReadingColumn` — never wrap tables, metrics, or charts in
-  bordered `UnsafePanel` cards or manual `UnsafePageInset` wrappers.
-- **Zero floating clutter on hover.** Hovering table rows must not pop tooltips over adjacent rows, and hovering charts
-  must use inline readouts that never obscure curves or clip at container edges.
-- **Read the first screen.** Remove explanatory rows that repeat labels or narrate ordinary interaction. Separate
-  dashboards (KPIs and charts in `WorkspacePage`) from full collection lists (`CollectionPage`) so each route owns one
-  job. Full-page `RecordPage.View` drill-down is mandatory for collection rows: verify a user can open a record, copy
-  its URL, and return to their place. Reject right-edge slide-out inspector drawers and list pop-out panels over
-  collections; reserve `WorkbenchPage` / `Workbench` for genuine simultaneous-context workflows.
-- **Bounded scope controls & rail-free single-area shells.** Never render unbounded entity lists (worlds, apps, tenants)
-  as `SegmentedControl` pills in a page header (cap at 2–4 fixed options, no `.map`); require `SidebarSwitcher` in
-  `AppShell.sidebarHeader`, `Combobox`, `SelectControl`, or `CollectionPage` filters instead. Use
-  `AppShell.sidebarFooter={{ menu }}` for single-area apps rather than a single-icon `NavigationRail`.
-- **Pinned shell & area-forking rail.** Scrolling `<main>` keeps the sidebar (and optional multi-area rail) fixed; rail
-  icons fork top-level areas rather than duplicating sidebar links; theme and environment controls live behind the
-  account/settings menu.
+  34 `oxc-parser` AST rules covering CSS ownership `no-consumer-stylesheet`, `no-consumer-style-authoring`,
+  `no-style-override`, `no-style-injection`, `no-reserved-markers`, closed page grammar `closed-page-body`,
+  `no-compound-nav-label`, `no-nested-page-archetypes`, `max-blocks-per-view`, `no-single-icon-rail`, plus
+  `no-refresh-button`, `no-visible-loading-copy`, `no-narrating-ui-copy`, `no-header-badge-soup`, `max-table-columns`,
+  `max-metric-grid-items`, `concise-ui-labels`, `no-raw-json-tab`, `no-detached-table-query`, `no-panel-card-bloat`,
+  `no-prose-in-table-secondary`, `prefer-metric-column`, `no-ephemeral-page-fetch`, `no-duplicate-descriptor-id`,
+  `no-async-sync-action`, `no-unsafe-import`, `no-unsafe-without-reason`, `no-inline-style`,
+  `no-adhoc-layout-classname`, `no-raw-html-controls`, `no-segmented-control-overcrowded`, `no-dual-controlled-props`,
+  `no-ui-sdk-alongside-elements`, and `parse-error`). Assert structural DOM invariants synchronously in Vitest/JSDOM with
+  `verifyMechaneDocument` and across routes, rail areas, and tabs with `verifyMechaneRoutes` / `assertMechaneRoutes`
+  (covering `unowned-page-content`, `surface-owner-mismatch`, `unexpected-nested-surface`, `chart-header-owner-missing`,
+  `invalid-summary-content`, `rail-sidebar-area-mismatch`, `toolbar-action-appearance`, `toolbar-wrapped`,
+  `toolbar-badge-soup`, `visible-loading-text`, `raw-snake-case-label`, `table-too-many-columns`,
+  `multiple-metric-grids`, `duplicate-tab-heading`, `metric-detail-too-long`, `table-in-inset-bleed`,
+  `chart-in-full-bleed`, `tab-bar-not-top-level`, `flush-tab-to-full-bleed-gap`, `cell-alignment-mismatch`,
+  `table-secondary-too-long`, `too-many-toolbar-actions`, `segmented-control-overcrowded`, `empty-route-render`,
+  `inert-tab`, and `navigation-flash`), plus `verifyMutationLock`, `verifyDraftRetention`, and optional Playwright
+  `verifyMechanePage`.
+- **Single-row 48px navbar, canonical `PageAction`, zero badge soup & zero manual Refresh buttons.** Verify the top
+  navbar stays `48px` with zero `<Badge>`, `<Status>`, or `meta` pills (domain `status` renders in the body identity
+  row), zero `appearance: 'link'` / `trailingIcon` / toolbar `variant` / `tone` overrides, and zero `Refresh`, `Reload`,
+  or `Refetch` controls. `Freshness` stays silent while `live` and only renders `Retry` when `stale` or `offline`.
+- **Closed surfaces, top sticky tabs & unconditional chart chrome.** Verify `SingleBody` uses one `surface`, optional
+  0–4 `facts`, and optional `properties` (`detailsSurface`), while `TabbedBody` / `RouteTabsBody` render zero `facts` or
+  `properties` above the tab bar. Verify standalone charts render `ChartHeading` unconditionally (`hideTitle` does not
+  exist; only sole-surface tabs and article figures suppress headings via `ChartHeaderOwnerContext`). Verify `Matrix`
+  renders legible values (`cellValues="auto"`), concise `axisLabel`, and non-conflicting cell/axis actions.
+- **Branded tables, nullable `rowAction`, & live run discipline.** Every table uses branded `tableColumns.*` and
+  requires `rowAction`. For live runs/jobs, verify pending rows returning `href: null` render as plain non-interactive
+  rows (zero hover or link chrome) and become clickable in place once ready, and verify execution state (`Queued`,
+  `Running`, `Failed`, `Completed`) stays separate from win/loss outcomes. Keep `secondary` subtext concise (no prose).
+- **Inspector rail closed by default & coupled `MechaneApp` navigation.** Verify `WorkbenchPage` / `workbenchSurface`
+  opens with its inspector rail **closed** and restores focus on close. Verify `MechaneApp` / `AppShell` couples rail
+  areas and sidebar groups (`rail-sidebar-area-mismatch`), clicking rail areas updates sidebar links, `SidebarSwitcher`
+  deduplicates the app eyebrow, and `FocusPage` routes (`route.areaId === null`) render without nested `<main>`.
+- **Zero floating clutter & read the first screen.** Hovering table rows must not pop tooltips over adjacent rows, and
+  hovering charts must use inline readouts that never clip. Remove narrating filler and separate dashboards
+  (`WorkspacePage`) from full collection lists (`CollectionPage`). Reject right-edge slide-out drawers over lists.
 
 Not covered by this review: a real screen reader, a physical touch device and right-to-left text. Say so in the report
 unless you ran them.

@@ -12,6 +12,7 @@ import type {
 } from '../../../charts/src/index.ts';
 // Deep import: the shared figure frame is not exported from the charts index yet.
 import { FigureInvalid } from '../../../charts/src/plot/index.ts';
+import { createInternalTableColumns } from '../../../collections/src/data-table-layout.tsx';
 import { DataTable, DataTablePlaceholder, DataTableText } from '../../../collections/src/index.ts';
 import type { DataTableColumn } from '../../../collections/src/index.ts';
 import { spacing } from '../../../foundations/src/tokens.stylex.ts';
@@ -162,7 +163,7 @@ function ComparisonBody(props: ModelComparisonProps): ReactNode {
 
   const hasIntervals = rows.some((row) => row.interval !== undefined);
 
-  const columns: ReadonlyArray<DataTableColumn<ComparisonRow> & { readonly canSort?: false }> = [
+  const columns = createInternalTableColumns<ComparisonRow>([
     { id: 'benchmark', label: labels.benchmark, role: 'primary', cell: (row) => row.label },
     {
       id: 'difference',
@@ -199,7 +200,7 @@ function ComparisonBody(props: ModelComparisonProps): ReactNode {
       width: columnWidths.reading,
       cell: (row) => <DataTableText secondary={row.note}>{reading(row)}</DataTableText>,
     },
-  ];
+  ]) as ReadonlyArray<DataTableColumn<ComparisonRow> & { readonly canSort?: false }>;
 
   return (
     <div {...stylex.props(styles.stack)}>

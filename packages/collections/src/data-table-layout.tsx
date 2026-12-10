@@ -12,10 +12,42 @@ import {
 import type { DataTableColumnLayout, DataTableColumnRole } from './data-table-geometry.ts';
 import { tableStyles as styles } from './data-table-styles.ts';
 import { tableCellAlign, TableCellAlignContext } from './table-cell-align.ts';
-import type { TableSortValue } from './table-sort.ts';
+import {
+  createInternalTableColumn,
+  createInternalTableColumns,
+  isInternalTableColumn,
+  resolveTableColumn,
+  tryResolveTableColumn,
+  withColumnSortable,
+} from './table-column-registry.ts';
+import type {
+  DataTableColumn,
+  InternalTableColumn,
+  InternalTableColumnInput,
+  TableColumn,
+} from './table-column-registry.ts';
 
-export { computeColumnMinimumWidth, hasOpposingAlignGutter, isCompactIntrinsicRole, prepareColumns, tableWidths };
-export type { DataTableColumnLayout, DataTableColumnRole };
+export {
+  computeColumnMinimumWidth,
+  createInternalTableColumn,
+  createInternalTableColumns,
+  hasOpposingAlignGutter,
+  isCompactIntrinsicRole,
+  isInternalTableColumn,
+  prepareColumns,
+  resolveTableColumn,
+  tableWidths,
+  tryResolveTableColumn,
+  withColumnSortable,
+};
+export type {
+  DataTableColumn,
+  DataTableColumnLayout,
+  DataTableColumnRole,
+  InternalTableColumn,
+  InternalTableColumnInput,
+  TableColumn,
+};
 
 const compactTableQuery = conditions.compactTable.slice('@media '.length);
 const recordTextTypes: ReadonlySet<string> = new Set(['string', 'number']);
@@ -46,15 +78,6 @@ export const viewportStyles = { content: styles.content, fill: styles.fillViewpo
   TableSizing,
   stylex.StyleXStyles
 >;
-
-export type DataTableColumn<Row> = DataTableColumnLayout & {
-  /** Brand applied by `tableColumns.*` factories to distinguish structured columns cleanly. */
-  readonly __mechaneColumn?: true;
-  readonly cell: (row: Row) => ReactNode;
-  readonly shouldTruncate?: boolean;
-  readonly canSort?: boolean;
-  readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
-};
 
 export function subscribeToCompactTable(onChange: () => void): () => void {
   const query = globalThis.matchMedia(compactTableQuery);

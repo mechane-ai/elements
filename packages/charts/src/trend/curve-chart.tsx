@@ -172,7 +172,6 @@ export function CurveChart(props: CurveChartProps): ReactNode {
         title={rest.title}
         locale={rest.locale}
         description={rest.description}
-        hideTitle={rest.hideTitle}
         height={rest.height ?? 'regular'}
         hasLegend={(rest.labels ?? 'legend') === 'legend'}
         read={read}

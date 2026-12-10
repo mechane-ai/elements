@@ -5,7 +5,6 @@ import { accessibility } from '../../../foundations/src/accessibility.ts';
 import type { SyncVoid } from '../../../foundations/src/action.ts';
 import { conditions, layers } from '../../../foundations/src/constants.stylex.ts';
 import { isCurrentPageClick } from '../../../foundations/src/current-page-click.ts';
-import { useIsTabSoleSurface } from '../../../foundations/src/tab-sole-surface-context.tsx';
 import {
   chartColors,
   colors,
@@ -91,7 +90,6 @@ export interface StatusMatrixCell {
 
 export interface StatusMatrixProps {
   readonly title: ReactNode;
-  readonly hideTitle?: boolean | undefined;
   readonly description?: ReactNode;
   readonly report?: ChartReport | undefined;
   readonly locale: string;
@@ -982,7 +980,6 @@ function buildReadoutLine(args: {
  */
 export function StatusMatrix({
   title,
-  hideTitle,
   description,
   report,
   locale,
@@ -995,8 +992,6 @@ export function StatusMatrix({
   selected = null,
   onSelectedChange,
 }: StatusMatrixProps): ReactNode {
-  const isTabSoleSurface = useIsTabSoleSurface();
-  const effectiveHideTitle = hideTitle ?? isTabSoleSurface;
   const titleHeadingId = useId();
   const readoutId = useId();
   const cellRefs = useRef(new Map<string, HTMLElement>());
@@ -1149,7 +1144,6 @@ export function StatusMatrix({
   return (
     <ChartFrame
       title={<span id={titleHeadingId}>{title}</span>}
-      hideTitle={effectiveHideTitle}
       description={description}
       report={report}
       actions={headerStatus}

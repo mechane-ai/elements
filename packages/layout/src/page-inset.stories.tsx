@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { expect } from 'storybook/test';
 import { BarChart, BarChartPlaceholder } from '../../charts/src/cartesian/index.ts';
 import { CollectionToolbar } from '../../collections/src/collection-controls.tsx';
-import { DataTable, Metric, MetricGrid } from '../../collections/src/index.ts';
+import { DataTable, Metric, MetricGrid, tableColumns } from '../../collections/src/index.ts';
 import { Button } from '../../core/src/index.ts';
 import { SectionHeading } from '../../core/src/section-heading.tsx';
 import { ButtonPlaceholder, FieldPlaceholder } from '../../feedback/src/control-placeholders.tsx';
@@ -51,6 +51,24 @@ const meta = {
 export default meta;
 type Story = StoryObj;
 
+type PendingReviewRow = {
+  readonly id: string;
+  readonly title: string;
+  readonly owner: string;
+  readonly waiting: string;
+};
+
+const pendingReviewRows: ReadonlyArray<PendingReviewRow> = [
+  { id: 'review-a', title: 'Release checklist', owner: 'Avery', waiting: '12 min' },
+  { id: 'review-b', title: 'Documentation updates', owner: 'Morgan', waiting: '4 min' },
+];
+
+const pendingReviewColumns = [
+  tableColumns.primary<PendingReviewRow>({ id: 'title', label: 'Record', text: (record) => record.title }),
+  tableColumns.text<PendingReviewRow>({ id: 'owner', label: 'Owner', text: (record) => record.owner }),
+  tableColumns.metric<PendingReviewRow>({ id: 'waiting', label: 'Waiting', value: (record) => record.waiting }),
+];
+
 export const ReportWithRecords: Story = {
   tags: ['interaction'],
   render: () => (
@@ -68,20 +86,13 @@ export const ReportWithRecords: Story = {
           </MetricGrid>
         }
       >
-        <DataTable
+        <DataTable<PendingReviewRow>
           query={{ mode: 'static', reason: 'Two synthetic review rows demonstrate PageSection alignment.' }}
           rowAction={{ href: (record) => `#reviews/${record.id}`, label: (record) => `Open ${record.title}` }}
           caption="Pending reviews"
           hideCaption
-          rows={[
-            { id: 'review-a', title: 'Release checklist', owner: 'Avery', waiting: '12 min' },
-            { id: 'review-b', title: 'Documentation updates', owner: 'Morgan', waiting: '4 min' },
-          ]}
-          columns={[
-            { id: 'title', label: 'Record', role: 'primary', cell: (record) => record.title },
-            { id: 'owner', label: 'Owner', role: 'text', cell: (record) => record.owner },
-            { id: 'waiting', label: 'Waiting', role: 'number', cell: (record) => record.waiting },
-          ]}
+          rows={pendingReviewRows}
+          columns={pendingReviewColumns}
           getRowId={(record) => record.id}
           empty="No pending reviews."
         />
@@ -114,6 +125,18 @@ export const NarrowReport: Story = {
   ...ReportWithRecords,
   globals: { viewport: { value: 'narrow', isRotated: false } },
 };
+
+type OperationSummaryRow = { readonly id: string; readonly label: string; readonly count: number };
+
+const operationSummaryRows: ReadonlyArray<OperationSummaryRow> = [
+  { id: 'build', label: 'Build', count: 360 },
+  { id: 'publish', label: 'Publish', count: 120 },
+];
+
+const operationSummaryColumns = [
+  tableColumns.primary<OperationSummaryRow>({ id: 'label', label: 'Type', text: (row) => row.label }),
+  tableColumns.number<OperationSummaryRow>({ id: 'count', label: 'Completed', value: (row) => row.count }),
+];
 
 function ActivityReport({ isLoading = false }: { readonly isLoading?: boolean }) {
   const report = {
@@ -165,21 +188,15 @@ function ActivityReport({ isLoading = false }: { readonly isLoading?: boolean })
           )}
         </>
       </PageInset>
-      <DataTable
+      <DataTable<OperationSummaryRow>
         query={{ mode: 'static', reason: 'Two synthetic operation categories summarize the chart breakdown.' }}
         rowAction={{
           mode: 'static',
           reason: 'Two-row summary breakdown illustrates chart-to-table alignment without drill-down.',
         }}
         caption="Completed operations by type"
-        rows={[
-          { id: 'build', label: 'Build', count: 360 },
-          { id: 'publish', label: 'Publish', count: 120 },
-        ]}
-        columns={[
-          { id: 'label', label: 'Type', role: 'primary', cell: (row) => row.label },
-          { id: 'count', label: 'Completed', role: 'number', cell: (row) => row.count.toLocaleString() },
-        ]}
+        rows={operationSummaryRows}
+        columns={operationSummaryColumns}
         getRowId={(row) => row.id}
         empty="No completed operations."
       />

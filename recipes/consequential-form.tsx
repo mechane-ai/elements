@@ -1,4 +1,4 @@
-import { Form, FormDialog, FormField } from '@mechane-ai/elements/forms';
+import { FormDialog, FormField, formSurface } from '@mechane-ai/elements/forms';
 import type { FormSubmitResult } from '@mechane-ai/elements/forms';
 import { WorkspacePage } from '@mechane-ai/elements/layout';
 
@@ -37,9 +37,9 @@ async function submitArchive(
 }
 
 /**
- * Build a form for a consequential mutation with Form, FormField.*, business validation, destructive confirmation,
- * pending state, double-submit locking, and inline retry. The application authorizes the mutation and resolves it
- * only after the server acknowledges success.
+ * Build a form for a consequential mutation with `formSurface`, `FormField.*`, business validation, destructive
+ * confirmation, pending state, double-submit locking, and inline retry. The application authorizes the mutation and
+ * resolves it only after the server acknowledges success.
  */
 export function ConsequentialForm({ projectId, project, onArchive }: ArchiveProps) {
   return (
@@ -47,31 +47,29 @@ export function ConsequentialForm({ projectId, project, onArchive }: ArchiveProp
       title="Archive project"
       body={{
         kind: 'single',
-        bleed: 'reading',
-        surface: (
-          <Form<ArchiveValues>
-            recordKey={projectId}
-            initialValue={{ reason: '' }}
-            validate={validateArchive}
-            submitLabel="Archive project"
-            pendingLabel="Archiving…"
-            consequence="destructive"
-            confirm={{
-              title: `Archive ${project}?`,
-              description: 'Members will lose write access to this project.',
-              confirmLabel: 'Archive project',
-              tone: 'negative',
-            }}
-            onSubmit={(values) => submitArchive(projectId, project, values, onArchive)}
-          >
+        surface: formSurface<ArchiveValues>({
+          recordKey: projectId,
+          initialValue: { reason: '' },
+          validate: validateArchive,
+          submitLabel: 'Archive project',
+          pendingLabel: 'Archiving…',
+          consequence: 'destructive',
+          confirm: {
+            title: `Archive ${project}?`,
+            description: 'Members will lose write access to this project.',
+            confirmLabel: 'Archive project',
+            tone: 'negative',
+          },
+          onSubmit: (values) => submitArchive(projectId, project, values, onArchive),
+          children: (
             <FormField.Text
               name="reason"
               label={`Reason for archiving ${project}`}
               hint="Recorded in the project audit log."
               required
             />
-          </Form>
-        ),
+          ),
+        }),
       }}
     />
   );

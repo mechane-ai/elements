@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import * as stylex from '@stylexjs/stylex';
+import { MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { PromptInput } from '../../ai/src/index.ts';
@@ -8,9 +10,12 @@ import { AppShell } from './app-shell.tsx';
 import { PageInset } from './page-inset.tsx';
 import { PageLayout } from './page-layout.tsx';
 import { ToolbarAction } from './page-toolbar.tsx';
-import { Navigation, NavigationItem, NavigationSection } from './sidebar.tsx';
 import { ViewStack } from './view-stack.tsx';
-import { Workbench, WorkbenchFooter, WorkbenchScroll } from './workbench.tsx';
+import { WorkbenchFooter, WorkbenchScroll } from './workbench.tsx';
+
+const styles = stylex.create({
+  pane: { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 },
+});
 
 const meta = {
   title: 'Layout/ViewStack',
@@ -36,19 +41,36 @@ function Example(): ReactNode {
 
   return (
     <AppShell
+      appName="Project assistant"
       shouldFocus={isFocused}
-      sidebar={
-        <Navigation>
-          <NavigationSection label="Overview">
-            <NavigationItem isSelected>Conversations</NavigationItem>
-          </NavigationSection>
-        </Navigation>
-      }
+      navigation={{
+        kind: 'single',
+        area: {
+          id: 'overview',
+          label: 'Overview',
+          icon: <MessageSquare size={16} aria-hidden />,
+          href: '#conversations',
+          groups: [
+            {
+              label: 'Overview',
+              links: [
+                {
+                  id: 'conversations',
+                  label: 'Conversations',
+                  href: '#conversations',
+                  icon: <MessageSquare size={16} aria-hidden />,
+                  isSelected: true,
+                },
+              ],
+            },
+          ],
+        },
+      }}
     >
       <ViewStack.Root>
         <ViewStack.Panel isActive={!isFocused}>
           <PageLayout title="Project assistant">
-            <Workbench>
+            <div {...stylex.props(styles.pane)}>
               <WorkbenchScroll label="Conversation" scrollRestorationId="example-conversation">
                 <PageInset>
                   <Stack>
@@ -68,7 +90,7 @@ function Example(): ReactNode {
                   onSubmit={(event) => event.preventDefault()}
                 />
               </WorkbenchFooter>
-            </Workbench>
+            </div>
           </PageLayout>
         </ViewStack.Panel>
         {isFocused && (
@@ -77,13 +99,13 @@ function Example(): ReactNode {
               title="Run details"
               leading={<ToolbarAction onClick={() => setFocused(false)}>Back</ToolbarAction>}
             >
-              <Workbench>
+              <div {...stylex.props(styles.pane)}>
                 <WorkbenchScroll label="Run details">
                   <PageInset>
                     <Prose>This detail uses the full application width. The conversation remains mounted.</Prose>
                   </PageInset>
                 </WorkbenchScroll>
-              </Workbench>
+              </div>
             </PageLayout>
           </>
         )}

@@ -1,10 +1,12 @@
+import { transformSync } from '@swc/core';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createElement, isValidElement } from 'react';
 import type { ReactElement, ReactNode } from 'react';
-import { createDetailItems } from '../packages/collections/src/detail-items-model.ts';
 import type {
   AtomicTableQuery,
   CollectionBulkAction,
@@ -35,10 +37,10 @@ import {
   resolveBulkActionConfirmation,
   stageBulkAction,
 } from '../packages/collections/src/selection.ts';
-import { createCollectionSurfaceFactories } from '../packages/collections/src/surfaces-model.ts';
 import { compareSortValues, sortTableRows } from '../packages/collections/src/table-sort.ts';
-import type { ReadState } from '../packages/feedback/src/index.ts';
-import { isSurfaceDescriptor } from '../packages/foundations/src/surface-descriptor.ts';
+import type { PageRead, ReadState } from '../packages/feedback/src/index.ts';
+import { isSurface, resolveSurfaceRecord } from '../packages/foundations/src/surface-descriptor.ts';
+import type { Surface } from '../packages/foundations/src/surface-descriptor.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -61,7 +63,7 @@ const invalidDestructiveBulkAction: CollectionBulkAction<'Delete selected'> = {
 
 type SampleRow = { readonly id: string; readonly name: string; readonly status: string; readonly score: number | null };
 
-const sampleReadState: ReadState<ReadonlyArray<SampleRow>> = {
+const sampleReadState: PageRead<ReadonlyArray<SampleRow>> = {
   status: 'ready',
   data: [],
   resourceKey: 'runs:division-a',
@@ -86,16 +88,12 @@ const sampleAtomicQuery: AtomicTableQuery<{ readonly status: string }> = {
   onQueryChange: (_next, _details) => {},
 };
 
-const sampleCollectionPageProps: CollectionPageProps<SampleRow, 'Runs', { readonly status: string }> = {
+const sampleCollectionSurface = {} as Surface<'collection', ReadonlyArray<SampleRow>>;
+
+const sampleCollectionPageProps: CollectionPageProps<ReadonlyArray<SampleRow>, 'runs'> = {
   title: 'Runs',
   read: sampleReadState,
-  resourceKey: 'runs:division-a',
-  columns: [],
-  query: sampleAtomicQuery,
-  getRowId: (row) => row.id,
-  rowAction: { href: (row) => `/runs/${row.id}`, label: (row) => row.name },
-  empty: 'No runs.',
-  bulkActions: [validDestructiveBulkAction],
+  body: { kind: 'single', surface: sampleCollectionSurface },
 };
 
 const sampleControlledQueryWithClearAll: ControlledTableQuery = {
@@ -108,6 +106,9 @@ const sampleControlledQueryWithClearAll: ControlledTableQuery = {
 export type Collections01300TypeContracts = readonly [
   typeof validDestructiveBulkAction,
   typeof invalidDestructiveBulkAction,
+  typeof sampleReadState,
+  typeof sampleAtomicQuery,
+  ReadState<ReadonlyArray<SampleRow>>,
   typeof sampleLegacyRead,
   typeof sampleCollectionPageProps,
   typeof sampleControlledQueryWithClearAll,
@@ -538,19 +539,66 @@ await describe('3. Real local sorting in DataTable and table-query', async () =>
     assert.equal(compareSortValues(5, undefined, 'descending'), -1);
   });
 
-  await test('wires local sorting in table-query.tsx and brands tableColumns.* with __mechaneColumn', () => {
+  await test('wires local sorting in table-query.tsx and brands tableColumns.* with createInternalTableColumn', () => {
     const tableQuerySource = readFileSync(resolve(REPO_ROOT, 'packages/collections/src/table-query.tsx'), 'utf8');
     const columnsSource = readFileSync(resolve(REPO_ROOT, 'packages/collections/src/columns.tsx'), 'utf8');
     const dataTableSource = readFileSync(resolve(REPO_ROOT, 'packages/collections/src/data-table.tsx'), 'utf8');
 
     assert.match(tableQuerySource, /sortTableRows\(filteredRows, columns, effectiveSort\)/);
     assert.match(dataTableSource, /sortTableRows\(rows, columns, activeSort\)/);
-    assert.match(columnsSource, /__mechaneColumn:\s*true as const/);
+    assert.match(columnsSource, /createInternalTableColumn\(/);
   });
 });
 
+const loaderHook = registerHooks({
+  load(url, context, nextLoad) {
+    if (url.endsWith('.tsx') || url.endsWith('.stylex.ts')) {
+      const filename = fileURLToPath(url);
+      const source = readFileSync(filename, 'utf8');
+      const { code } = transformSync(source, {
+        filename,
+        jsc: {
+          parser: { syntax: 'typescript', tsx: url.endsWith('.tsx') },
+          transform: { react: { runtime: 'automatic' } },
+          target: 'es2024',
+        },
+        module: { type: 'es6' },
+      });
+
+      return { format: 'module', source: code, shortCircuit: true };
+    }
+
+    if (url.includes('@stylexjs/stylex')) {
+      return {
+        format: 'module',
+        shortCircuit: true,
+        source: `
+          export function create(obj) { return obj; }
+          export function defineVars(obj) { return obj; }
+          export function defineConsts(obj) { return obj; }
+          export function createTheme(_vars, obj) { return obj; }
+          export function props() { return {}; }
+          export function keyframes() { return ''; }
+          export function defaultMarker() { return {}; }
+          export const when = {
+            ancestor: (s) => s,
+            descendant: (s) => s,
+            siblingBefore: (s) => s,
+            siblingAfter: (s) => s,
+            anySibling: (s) => s,
+          };
+        `,
+      };
+    }
+
+    return nextLoad(url, context);
+  },
+});
+
 await describe('4. Typed detailItems.* formatters', async () => {
-  await test('formats text, percent (with unit-scale dev guard), ratio, duration, currency, copyId, status, timestamp, and link', () => {
+  await test('formats text, percent (with unit-scale dev guard), ratio, duration, currency, copyId, status, timestamp, and link', async () => {
+    const { createDetailItems } = await import('../packages/collections/src/detail-items-model.ts');
+    const { resolveDetailItem } = await import('../packages/collections/src/inspector.tsx');
     const CopyValue = ({ value, label, children }: { value: string; label: string; children?: ReactNode }) =>
       createElement('copy-value', { value, label }, children);
     const Identifier = ({ title, children }: { title?: string; children?: ReactNode }) =>
@@ -572,34 +620,46 @@ await describe('4. Typed detailItems.* formatters', async () => {
     const items = createDetailItems({ CopyValue, Identifier, Status, Timestamp, TextLink });
 
     // text
-    assert.deepEqual(items.text('Model', 'claude-sonnet'), { label: 'Model', value: 'claude-sonnet' });
-    assert.deepEqual(items.text('Model', null), { label: 'Model', value: '—' });
-    assert.deepEqual(items.text('Model', ''), { label: 'Model', value: '—' });
-    assert.deepEqual(items.text('Retries', 3), { label: 'Retries', value: '3' });
+    assert.deepEqual(resolveDetailItem(items.text('Model', 'claude-sonnet')), {
+      label: 'Model',
+      value: 'claude-sonnet',
+    });
+    assert.deepEqual(resolveDetailItem(items.text('Model', null)), { label: 'Model', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.text('Model', '')), { label: 'Model', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.text('Retries', 3)), { label: 'Retries', value: '3' });
 
     // percent (default unit scale 0-1 + dev guard)
-    assert.deepEqual(items.percent('Pass rate', 0.875), { label: 'Pass rate', value: '87.5%' });
-    assert.deepEqual(items.percent('Pass rate', 87.5, { scale: '0-100' }), { label: 'Pass rate', value: '87.5%' });
-    assert.deepEqual(items.percent('Gain', 1.5, { allowOver100: true }), { label: 'Gain', value: '150.0%' });
-    assert.deepEqual(items.percent('Pass rate', null), { label: 'Pass rate', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.percent('Pass rate', 0.875)), { label: 'Pass rate', value: '87.5%' });
+    assert.deepEqual(resolveDetailItem(items.percent('Pass rate', 87.5, { scale: '0-100' })), {
+      label: 'Pass rate',
+      value: '87.5%',
+    });
+    assert.deepEqual(resolveDetailItem(items.percent('Gain', 1.5, { allowOver100: true })), {
+      label: 'Gain',
+      value: '150.0%',
+    });
+    assert.deepEqual(resolveDetailItem(items.percent('Pass rate', null)), { label: 'Pass rate', value: '—' });
     assert.throws(() => items.percent('Pass rate', 87.5), RangeError);
 
     // ratio
-    assert.deepEqual(items.ratio('Passed', 18, 20), { label: 'Passed', value: '18 / 20' });
-    assert.deepEqual(items.ratio('Passed', 18, null), { label: 'Passed', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.ratio('Passed', 18, 20)), { label: 'Passed', value: '18 / 20' });
+    assert.deepEqual(resolveDetailItem(items.ratio('Passed', 18, null)), { label: 'Passed', value: '—' });
 
     // duration
-    assert.deepEqual(items.duration('Latency', 1250), { label: 'Latency', value: '1.3s' });
-    assert.deepEqual(items.duration('Runtime', 192_000), { label: 'Runtime', value: '3m 12s' });
-    assert.deepEqual(items.duration('Runtime', undefined), { label: 'Runtime', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.duration('Latency', 1250)), { label: 'Latency', value: '1.3s' });
+    assert.deepEqual(resolveDetailItem(items.duration('Runtime', 192_000)), { label: 'Runtime', value: '3m 12s' });
+    assert.deepEqual(resolveDetailItem(items.duration('Runtime', undefined)), { label: 'Runtime', value: '—' });
 
     // currency (usd and microUsd)
-    assert.deepEqual(items.currency('Cost', { usd: 12.4 }), { label: 'Cost', value: '$12.40' });
-    assert.deepEqual(items.currency('Cost', { microUsd: 12_400_000 }), { label: 'Cost', value: '$12.40' });
-    assert.deepEqual(items.currency('Cost', { microUsd: null }), { label: 'Cost', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.currency('Cost', { usd: 12.4 })), { label: 'Cost', value: '$12.40' });
+    assert.deepEqual(resolveDetailItem(items.currency('Cost', { microUsd: 12_400_000 })), {
+      label: 'Cost',
+      value: '$12.40',
+    });
+    assert.deepEqual(resolveDetailItem(items.currency('Cost', { microUsd: null })), { label: 'Cost', value: '—' });
 
     // copyId (<CopyValue> wrapping <Identifier>)
-    const copyItem = items.copyId('Run ID', 'run_abc123');
+    const copyItem = resolveDetailItem(items.copyId('Run ID', 'run_abc123'));
 
     assert.equal(copyItem.label, 'Run ID');
     assert.equal(isValidElement(copyItem.value), true);
@@ -615,10 +675,10 @@ await describe('4. Typed detailItems.* formatters', async () => {
     assert.equal(copyEl.props.children.type, Identifier);
     assert.equal(copyEl.props.children.props.title, 'run_abc123');
     assert.equal(copyEl.props.children.props.children, 'run_abc123');
-    assert.deepEqual(items.copyId('Run ID', null), { label: 'Run ID', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.copyId('Run ID', null)), { label: 'Run ID', value: '—' });
 
     // status
-    const statusItem = items.status('State', 'Healthy', 'positive');
+    const statusItem = resolveDetailItem(items.status('State', 'Healthy', 'positive'));
     const statusEl = statusItem.value as ReactElement<{ tone: string; children: string }>;
 
     assert.equal(statusEl.type, Status);
@@ -627,25 +687,27 @@ await describe('4. Typed detailItems.* formatters', async () => {
 
     // timestamp
     const epochMs = Date.UTC(2026, 0, 15, 12, 30, 0);
-    const tsItem = items.timestamp('Started', new Date(epochMs), { format: 'relative', nowMs: epochMs + 120_000 });
+    const tsItem = resolveDetailItem(
+      items.timestamp('Started', new Date(epochMs), { format: 'relative', nowMs: epochMs + 120_000 }),
+    );
     const tsEl = tsItem.value as ReactElement<{ dateTime: string; label: string; title?: string }>;
 
     assert.equal(tsEl.type, Timestamp);
     assert.equal(tsEl.props.dateTime, '2026-01-15T12:30:00.000Z');
     assert.match(tsEl.props.label, /2m ago/i);
     assert.ok(typeof tsEl.props.title === 'string' && tsEl.props.title.length > 0);
-    assert.deepEqual(items.timestamp('Started', 'not-a-date'), { label: 'Started', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.timestamp('Started', 'not-a-date')), { label: 'Started', value: '—' });
 
     // link
     const onNavigate = () => {};
-    const linkItem = items.link('Trace', 'Open trace', '/traces/42', onNavigate);
+    const linkItem = resolveDetailItem(items.link('Trace', 'Open trace', '/traces/42', onNavigate));
     const linkEl = linkItem.value as ReactElement<{ href: string; onNavigate: () => void; children: string }>;
 
     assert.equal(linkEl.type, TextLink);
     assert.equal(linkEl.props.href, '/traces/42');
     assert.equal(linkEl.props.onNavigate, onNavigate);
     assert.equal(linkEl.props.children, 'Open trace');
-    assert.deepEqual(items.link('Trace', 'Open trace', null), { label: 'Trace', value: '—' });
+    assert.deepEqual(resolveDetailItem(items.link('Trace', 'Open trace', null)), { label: 'Trace', value: '—' });
 
     // Verify detail-items.ts binds the real UI components
     const detailItemsSource = readFileSync(resolve(REPO_ROOT, 'packages/collections/src/detail-items.ts'), 'utf8');
@@ -718,59 +780,50 @@ await describe('5. Scoped bulk selection with immutable snapshot', async () => {
 });
 
 await describe('6. ReadState / ReadView resourceKey alignment and Surface Descriptors', async () => {
-  await test('creates branded frozen SurfaceDescriptors via collectionSurface, detailsSurface, and metricsSurface', () => {
-    const CollectionSection = (props: Record<string, unknown>) => createElement('collection-section', props);
-    const Details = (props: Record<string, unknown>) => createElement('details-view', props);
-    const MetricGrid = (props: Record<string, unknown>) => createElement('metric-grid', props);
-    const Metric = (props: Record<string, unknown>) => createElement('metric-item', props);
-
+  await test('creates opaque WeakMap-registered Surfaces via collectionSurface, detailsSurface, and metricsSurface', async () => {
     const {
       collectionSurface: makeCollection,
       detailsSurface: makeDetails,
       metricsSurface: makeMetrics,
-    } = createCollectionSurfaceFactories({
-      CollectionSection: CollectionSection as never,
-      Details: Details as never,
-      MetricGrid: MetricGrid as never,
-      Metric: Metric as never,
-    });
+    } = await import('../packages/collections/src/surfaces.tsx');
+    const { detailItems: makeDetailItems } = await import('../packages/collections/src/detail-items.ts');
 
-    const colFromNode = makeCollection(createElement('div', null, 'rows'), { title: 'Runs', hideHeader: true });
-
-    assert.equal(isSurfaceDescriptor(colFromNode), true);
-    assert.equal(Object.isFrozen(colFromNode), true);
-    assert.equal(colFromNode.kind, 'collection');
-    assert.equal(colFromNode.bleed, 'full');
-    assert.equal(colFromNode.title, 'Runs');
-    assert.equal(colFromNode.hideHeader, true);
-
-    const colFromProps = makeCollection({
+    const colSurface = makeCollection<SampleRow>({
       title: 'Evaluations',
       read: { status: 'ready', data: [] },
       columns: [],
+      getRowId: (row) => row.id,
+      rowAction: { href: (row) => `/runs/${row.id}` },
       query: { mode: 'local', search: { reason: 'none' }, filters: { reason: 'none' } },
-      showHeader: false,
     });
 
-    assert.equal(isSurfaceDescriptor(colFromProps), true);
-    assert.equal(colFromProps.kind, 'collection');
-    assert.equal(colFromProps.bleed, 'full');
-    assert.equal(colFromProps.title, 'Evaluations');
-    assert.equal(colFromProps.hideHeader, true);
+    assert.equal(isSurface(colSurface), true);
+    assert.equal(Object.isFrozen(colSurface), true);
+    assert.deepEqual(Object.keys(colSurface), []);
+    const colRecord = resolveSurfaceRecord(colSurface);
 
-    const detailsFromProps = makeDetails({ items: [{ label: 'Model', value: 'v1' }], title: 'Summary' });
+    assert.equal(colRecord.kind, 'collection');
+    assert.equal(colRecord.bleed, 'full');
+    assert.equal(colRecord.title, 'Evaluations');
+    assert.equal(typeof colRecord.renderPlaceholder, 'function');
 
-    assert.equal(isSurfaceDescriptor(detailsFromProps), true);
-    assert.equal(detailsFromProps.kind, 'detail');
-    assert.equal(detailsFromProps.bleed, 'inset');
-    assert.equal(detailsFromProps.title, 'Summary');
+    const detSurface = makeDetails({ fields: [makeDetailItems.text('Model', 'v1')] });
 
-    const metricsFromProps = makeMetrics({ layout: 'columns', items: [{ label: 'Pass rate' }], title: 'KPIs' });
+    assert.equal(isSurface(detSurface), true);
+    const detRecord = resolveSurfaceRecord(detSurface);
 
-    assert.equal(isSurfaceDescriptor(metricsFromProps), true);
-    assert.equal(metricsFromProps.kind, 'metrics');
-    assert.equal(metricsFromProps.bleed, 'inset');
-    assert.equal(metricsFromProps.title, 'KPIs');
+    assert.equal(detRecord.kind, 'detail');
+    assert.equal(detRecord.bleed, 'inset');
+    assert.equal(typeof detRecord.renderPlaceholder, 'function');
+
+    const metSurface = makeMetrics({ items: [{ label: 'Pass rate', value: '95%' }] });
+
+    assert.equal(isSurface(metSurface), true);
+    const metRecord = resolveSurfaceRecord(metSurface);
+
+    assert.equal(metRecord.kind, 'metrics');
+    assert.equal(metRecord.bleed, 'inset');
+    assert.equal(typeof metRecord.renderPlaceholder, 'function');
   });
 
   await test('CollectionPage and CollectionSection pass resourceKey through to ReadView and deprecate CollectionRead', () => {
@@ -782,3 +835,5 @@ await describe('6. ReadState / ReadView resourceKey alignment and Surface Descri
     assert.match(pageSource, /<ReadView[\s\S]*resourceKey/);
   });
 });
+
+loaderHook.deregister();

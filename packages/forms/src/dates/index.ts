@@ -20,3 +20,5 @@ export type { MonthRangePickerProps, MonthRangePreset } from './month-range-pick
 export { MonthRangePicker } from './month-range-picker.tsx';
 export type { EventMonthItem, EventMonthProps } from './event-month.tsx';
 export { EventMonth } from './event-month.tsx';
+export type { CalendarSurfaceSpec } from './surfaces.tsx';
+export { calendarSurface } from './surfaces.tsx';

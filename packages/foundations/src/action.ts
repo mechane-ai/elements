@@ -11,7 +11,7 @@ export type SyncVoid = void | { readonly __syncOnly: never };
 /** Confirmation dialog configuration for consequential or destructive mutations. */
 export type ActionConfirmation = {
   readonly title: string;
-  readonly description?: ReactNode;
+  readonly description?: string | undefined;
   readonly confirmLabel?: string | undefined;
   readonly tone?: 'negative' | 'default' | undefined;
   readonly requireTypedMatch?: string | undefined;
@@ -25,15 +25,20 @@ export type MutationConsequenceProps =
   | { readonly consequence?: 'default' | undefined; readonly confirm?: ActionConfirmation | undefined }
   | { readonly consequence: 'destructive'; readonly confirm: ActionConfirmation };
 
+/**
+ * Navigation action for page toolbars and menus. Always renders as an accessible `<a href>` styled with standard
+ * toolbar button chrome (never a raw blue underlined link); external destinations automatically render the external
+ * arrow glyph.
+ */
 export type NavigationAction<Label extends string = string> = {
   readonly kind: 'navigation';
   readonly label: Label & NonRefreshLabel<Label>;
   readonly href: string;
   readonly onNavigate?: (() => SyncVoid) | undefined;
   readonly icon?: ReactNode;
-  readonly trailingIcon?: ReactNode;
   readonly isExternal?: boolean | undefined;
-  readonly appearance?: 'link' | 'button' | undefined;
+  readonly appearance?: never;
+  readonly trailingIcon?: never;
 };
 
 export type CopyAction<Label extends string = string> = {
@@ -49,8 +54,10 @@ export type LocalAction<Label extends string = string> = {
   readonly label: Label & NonRefreshLabel<Label>;
   readonly onAction: () => SyncVoid;
   readonly icon?: ReactNode;
-  readonly variant?: 'solid' | 'outline' | 'ghost' | undefined;
+  readonly isPrimary?: boolean | undefined;
   readonly isDisabled?: boolean | undefined;
+  readonly variant?: never;
+  readonly tone?: never;
 };
 
 export type MutateAction<Label extends string = string> = {
@@ -59,11 +66,12 @@ export type MutateAction<Label extends string = string> = {
   readonly label: Label & NonRefreshLabel<Label>;
   readonly onRun: () => Promise<void>;
   readonly icon?: ReactNode;
-  readonly variant?: 'solid' | 'outline' | 'ghost' | undefined;
-  readonly tone?: 'default' | 'negative' | undefined;
+  readonly isPrimary?: boolean | undefined;
   readonly isDisabled?: boolean | undefined;
   readonly successToast?: string | undefined;
   readonly errorTitle?: string | undefined;
+  readonly variant?: never;
+  readonly tone?: never;
 } & MutationConsequenceProps;
 
 /** Unified typed action contract shared across buttons, page headers, menus, and toolbars. */
@@ -72,3 +80,26 @@ export type Action<Label extends string = string> =
   | CopyAction<Label>
   | LocalAction<Label>
   | MutateAction<Label>;
+
+/**
+ * Shared item-level activation contract for table rows, matrix cells/axes, and chart datums.
+ * Navigation `href` may return `null` when a specific row or cell is not yet actionable (for example an in-progress
+ * job); unavailable items render plain content with no link, click handler, or hover chrome.
+ */
+export type ItemAction<Item> =
+  | {
+      readonly kind: 'navigation';
+      readonly href: (item: Item) => string | null;
+      readonly label?: ((item: Item) => string) | undefined;
+      readonly onNavigate?: ((item: Item, href: string) => SyncVoid) | undefined;
+      readonly onAction?: never;
+      readonly isDisabled?: never;
+    }
+  | {
+      readonly kind: 'local';
+      readonly label: (item: Item) => string;
+      readonly onAction: (item: Item) => SyncVoid;
+      readonly isDisabled?: ((item: Item) => boolean) | undefined;
+      readonly href?: never;
+      readonly onNavigate?: never;
+    };

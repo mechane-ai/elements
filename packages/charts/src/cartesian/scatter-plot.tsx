@@ -251,7 +251,6 @@ export function ScatterPlot(props: ScatterPlotProps): ReactNode {
         title={rest.title}
         locale={rest.locale}
         description={rest.description}
-        hideTitle={rest.hideTitle}
         height={rest.height ?? 'regular'}
         read={read}
         resourceKey={resourceKey}

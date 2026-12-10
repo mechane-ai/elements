@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as stylex from '@stylexjs/stylex';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { DataTable, DataTablePlaceholder } from '../../collections/src/index.ts';
+import { DataTable, DataTablePlaceholder, tableColumns } from '../../collections/src/index.ts';
 import type { DataTableColumn } from '../../collections/src/index.ts';
 import { Avatar, Button, IconButton, Muted, Row, Stack, Text } from '../../core/src/index.ts';
 import { Columns, Panel } from '../../core/src/surfaces.tsx';
@@ -82,39 +82,46 @@ export const Measurements: Story = {
   ),
 };
 
+type MeasurementRow = {
+  readonly id: string;
+  readonly label: string;
+  readonly value: number | null;
+  readonly valueLabel: string;
+  readonly tone: 'neutral' | 'series2' | 'series3' | 'series4';
+};
+
+const measurementRows: ReadonlyArray<MeasurementRow> = [
+  { id: 'metrics', label: 'Metrics', value: 42, valueLabel: '42%', tone: 'series2' },
+  { id: 'zero', label: 'No recorded usage', value: 0, valueLabel: '0%', tone: 'series3' },
+  { id: 'unknown', label: 'Unreported usage', value: null, valueLabel: 'Unavailable', tone: 'neutral' },
+  { id: 'outside', label: 'Outside the declared range', value: 125, valueLabel: '125%', tone: 'series4' },
+];
+
+const measurementColumns = [
+  tableColumns.primary<MeasurementRow>({ id: 'name', label: 'Measurement', text: (record) => record.label }),
+  tableColumns.unsafeCell<MeasurementRow>({
+    id: 'share',
+    label: 'Share',
+    role: 'number',
+    reason: 'Demonstrates inline Meter rendering inside a table cell.',
+    cell: (record) => (
+      <Meter
+        label={record.label}
+        layout="inline"
+        value={record.value}
+        max={100}
+        valueLabel={record.valueLabel}
+        tone={record.tone}
+      />
+    ),
+  }),
+];
+
 export const InlineMeasurements: Story = {
   render: () => (
-    <DataTable
-      rows={[
-        { id: 'metrics', label: 'Metrics', value: 42, valueLabel: '42%', tone: 'series2' as const },
-        { id: 'zero', label: 'No recorded usage', value: 0, valueLabel: '0%', tone: 'series3' as const },
-        { id: 'unknown', label: 'Unreported usage', value: null, valueLabel: 'Unavailable', tone: 'neutral' as const },
-        {
-          id: 'outside',
-          label: 'Outside the declared range',
-          value: 125,
-          valueLabel: '125%',
-          tone: 'series4' as const,
-        },
-      ]}
-      columns={[
-        { id: 'name', label: 'Measurement', role: 'primary', cell: (record) => record.label },
-        {
-          id: 'share',
-          label: 'Share',
-          role: 'number',
-          cell: (record) => (
-            <Meter
-              label={record.label}
-              layout="inline"
-              value={record.value}
-              max={100}
-              valueLabel={record.valueLabel}
-              tone={record.tone}
-            />
-          ),
-        },
-      ]}
+    <DataTable<MeasurementRow>
+      rows={measurementRows}
+      columns={measurementColumns}
       query={{ mode: 'static', reason: 'Four synthetic measurements demonstrate inline meter formatting.' }}
       rowAction={{
         mode: 'static',
@@ -239,11 +246,16 @@ const records: ReadonlyArray<RecordExample> = [
   { name: 'Release notes', state: 'Ready', owner: 'Platform' },
 ];
 
-const recordColumns = [
-  { id: 'name', label: 'Name', role: 'primary', cell: (record) => record.name },
-  { id: 'state', label: 'State', role: 'status', cell: (record) => record.state },
-  { id: 'owner', label: 'Owner', role: 'text', cell: (record) => record.owner },
-] satisfies ReadonlyArray<DataTableColumn<RecordExample>>;
+const recordColumns: ReadonlyArray<DataTableColumn<RecordExample>> = [
+  tableColumns.primary<RecordExample>({ id: 'name', label: 'Name', text: (record) => record.name }),
+  tableColumns.status<RecordExample>({
+    id: 'state',
+    label: 'State',
+    value: (record) => record.state,
+    tone: () => 'positive',
+  }),
+  tableColumns.text<RecordExample>({ id: 'owner', label: 'Owner', text: (record) => record.owner }),
+];
 
 function ReadExample({
   initialState = 'pending',

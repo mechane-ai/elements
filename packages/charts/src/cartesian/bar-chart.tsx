@@ -301,7 +301,6 @@ export function BarChart(props: BarChartProps): ReactNode {
         title={rest.title}
         locale={rest.locale}
         description={rest.description}
-        hideTitle={rest.hideTitle}
         height={rest.height ?? 'compact'}
         hasLegend
         read={read}

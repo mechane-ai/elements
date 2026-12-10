@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { Details } from '../../../collections/src/index.ts';
+import { Details, detailItems } from '../../../collections/src/index.ts';
 import { Inspector } from '../../../collections/src/inspector.tsx';
 import { Button, Stack, Text } from '../../../core/src/index.ts';
 import { FileTree } from './file-tree.tsx';
@@ -55,7 +55,7 @@ function FileInspector() {
       revealKey={path}
       master={<FileTree label="Documents" paths={files} selectedPaths={selected} onSelectedPathsChange={setSelected} />}
       detail={
-        path === undefined ? <Text>Select a document.</Text> : <Details items={[{ label: 'Path', value: path }]} />
+        path === undefined ? <Text>Select a document.</Text> : <Details items={[detailItems.text('Path', path)]} />
       }
     />
   );

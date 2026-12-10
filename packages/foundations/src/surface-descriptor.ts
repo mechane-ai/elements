@@ -1,57 +1,111 @@
 import type { ReactNode } from 'react';
 
 /**
- * Surface bleed mode: `full` spans edge-to-edge (collections, tables), `inset` applies standard page padding (charts,
- * grids), and `reading` wraps content in a `ReadingColumn` for prose and forms.
+ * Surface bleed mode owned by each surface family: `full` spans edge-to-edge (collections, tables), `inset` applies
+ * standard page padding (charts, grids, details), and `reading` wraps content in a `ReadingColumn` for prose and forms.
  */
 export type SurfaceBleed = 'full' | 'inset' | 'reading';
 
-/** Semantic family identifier for a surface descriptor. */
-export type SurfaceKind = 'collection' | 'chart' | 'form' | 'reading' | 'detail' | 'custom' | (string & {});
+/** Closed semantic family identifier for a supported mechane surface descriptor. */
+export type SurfaceKind =
+  | 'collection'
+  | 'chart'
+  | 'detail'
+  | 'metrics'
+  | 'form'
+  | 'reading'
+  | 'calendar'
+  | 'viewport'
+  | 'conversation'
+  | 'workbench';
 
-const SURFACE_DESCRIPTOR_BRAND: unique symbol = Symbol.for('mechane.surfaceDescriptor');
+/** Document surfaces valid inside `WorkspacePage` and `RecordPage`. */
+export type DocumentSurfaceKind =
+  | 'collection'
+  | 'chart'
+  | 'detail'
+  | 'metrics'
+  | 'form'
+  | 'reading'
+  | 'calendar'
+  | 'viewport';
 
-export type SurfaceDescriptorInput<Kind extends SurfaceKind = SurfaceKind> = {
-  readonly kind: Kind;
-  readonly bleed: SurfaceBleed;
-  readonly node: ReactNode;
-  readonly title?: string | undefined;
-  readonly hideHeader?: boolean | undefined;
-};
+declare const SURFACE_BRAND: unique symbol;
 
 /**
- * Opaque surface descriptor carrying a rendered surface node with its layout bleed and optional header hints. Lives in
- * `foundations` so `collections`, `forms`, `charts`, and `layout` can produce and consume descriptors acyclically.
+ * Opaque surface descriptor issued exclusively by family surface factories (`collectionSurface`, `detailsSurface`,
+ * `metricsSurface`, `chartSurface`, `matrixSurface`, `formSurface`, `readingSurface`, `calendarSurface`,
+ * `viewportSurface`, `conversationSurface`, `workbenchSurface`).
+ *
+ * Exposes no public `node`, `render`, `children`, `bleed`, or `hideHeader` properties; rendering and placeholder
+ * geometry live in an internal `WeakMap` owned by `foundations`.
  */
-export type SurfaceDescriptor<Kind extends SurfaceKind = SurfaceKind> = {
-  readonly [SURFACE_DESCRIPTOR_BRAND]: true;
-  readonly kind: Kind;
-  readonly bleed: SurfaceBleed;
-  readonly node: ReactNode;
-  readonly title?: string | undefined;
-  readonly hideHeader?: boolean | undefined;
+export type Surface<Kind extends SurfaceKind = SurfaceKind, Data = unknown> = {
+  readonly [SURFACE_BRAND]: (data: Data) => Kind;
 };
 
-/** Creates a branded, immutable `SurfaceDescriptor`. */
-export function createSurfaceDescriptor<Kind extends SurfaceKind = SurfaceKind>(
-  input: SurfaceDescriptorInput<Kind>,
-): SurfaceDescriptor<Kind> {
-  return Object.freeze({
-    [SURFACE_DESCRIPTOR_BRAND]: true as const,
-    kind: input.kind,
-    bleed: input.bleed,
-    node: input.node,
-    ...(input.title !== undefined && { title: input.title }),
-    ...(input.hideHeader !== undefined && { hideHeader: input.hideHeader }),
-  });
+/** Host context supplied by page/tab/workbench hosts when rendering an opaque `Surface`. */
+export type SurfaceHostContext = {
+  readonly surfaceId: string;
+  readonly owner: 'page' | 'tab' | 'workbench' | 'inspector' | 'read-view';
+  readonly headingId?: string | undefined;
+  readonly isTabSoleSurface: boolean;
+  readonly isInspectorRail?: boolean | undefined;
+};
+
+/** Private render/placeholder record registered in `WeakMap` for each factory-issued `Surface`. */
+export type SurfaceRenderRecord<Kind extends SurfaceKind = SurfaceKind, Data = unknown> = {
+  readonly kind: Kind;
+  readonly bleed: SurfaceBleed;
+  readonly title?: string | undefined;
+  readonly render: (data: Data, host: SurfaceHostContext) => ReactNode;
+  readonly renderPlaceholder: (host: SurfaceHostContext) => ReactNode;
+};
+
+const SURFACE_REGISTRY = new WeakMap<object, SurfaceRenderRecord>();
+
+/**
+ * Internal factory used by mechane component families to mint an opaque `Surface<Kind, Data>`.
+ * Not exported from public package entrypoints.
+ */
+export function createSurface<Kind extends SurfaceKind, Data = unknown>(
+  record: SurfaceRenderRecord<Kind, Data>,
+): Surface<Kind, Data> {
+  const token = Object.freeze({}) as Surface<Kind, Data>;
+
+  SURFACE_REGISTRY.set(token, record as SurfaceRenderRecord);
+
+  return token;
 }
 
-/** Runtime type guard identifying values constructed via `createSurfaceDescriptor`. */
-export function isSurfaceDescriptor(value: unknown): value is SurfaceDescriptor {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    SURFACE_DESCRIPTOR_BRAND in value &&
-    (value as Record<PropertyKey, unknown>)[SURFACE_DESCRIPTOR_BRAND] === true
-  );
+/** Returns `true` when `value` is a genuine factory-issued `Surface` registered in the internal `WeakMap`. */
+export function isSurface(value: unknown): value is Surface {
+  return typeof value === 'object' && value !== null && SURFACE_REGISTRY.has(value);
 }
+
+/**
+ * Resolves the private render record for a factory-issued `Surface`. Throws if a forged or foreign object is passed
+ * (for example via `as any`), preventing arbitrary JSX from bypassing the closed descriptor boundary.
+ */
+export function resolveSurfaceRecord<Kind extends SurfaceKind = SurfaceKind, Data = unknown>(
+  surface: Surface<Kind, Data>,
+): SurfaceRenderRecord<Kind, Data> {
+  if (typeof surface !== 'object' || surface === null) {
+    throw new TypeError(
+      'Invalid mechane surface: expected a descriptor created by a surface factory (collectionSurface, chartSurface, detailsSurface, etc.).',
+    );
+  }
+
+  const record = SURFACE_REGISTRY.get(surface);
+
+  if (record === undefined) {
+    throw new TypeError(
+      'Unregistered mechane surface descriptor: surfaces must be constructed by an official @mechane-ai/elements surface factory.',
+    );
+  }
+
+  return record as SurfaceRenderRecord<Kind, Data>;
+}
+
+/** Canonical alias for `Surface` (kept for clear type documentation in `0.131.0`). */
+export type SurfaceDescriptor<Kind extends SurfaceKind = SurfaceKind, Data = unknown> = Surface<Kind, Data>;

@@ -3,29 +3,28 @@
 Import from `@mechane-ai/elements/collections`. The components render supplied records and report intent. The
 application owns requests, URL state, permissions and saved preferences.
 
-## Header-fused queries: `CollectionPage` and `CollectionSection`
+## Header-fused queries: `CollectionPage`, `collectionSurface`, and `CollectionSection`
 
 Every searchable or filterable list MUST use `CollectionPage` (for a full-width primary route, with optional `back`
-link) or `CollectionSection` (inside a record or a `WorkspacePage` tab; omit `title` inside named tabs and set
-`layout="fill"` to fill remaining viewport height inside tabbed shells). Both attach search and filter controls directly
-to the single-row `48px` title header, accept typed `action` / `actions` (1–3 `PageAction` items), quiet non-live
-`freshness`, and `selectionActions`, own pending geometry and focus, and expose scoped Find shortcuts automatically.
-When `CollectionSection` renders inside a tabbed `WorkspacePage` (`single` or `summary-and-surface`) or
-`RecordPage.View`, it automatically hoists its search, filter, and action controls into the top tab-bar actions slot and
-suppresses a duplicate section header (pass `showHeader` only when a visible title row is needed). `read` accepts
-`ReadState<ReadonlyArray<Row>>` directly (with optional `errorTitle` / `retryLabel`) or `CollectionRead<Row>`. Start
-with the installed catalog's `searchable-collection` recipe.
+link) hosting `body={{ kind: 'single' | 'tabs' | 'route-tabs', surface: collectionSurface(...) }}`, or
+`collectionSurface` inside a `WorkspacePage` / `RecordPage` tab. `CollectionPage` owns the single-row `48px` title
+header, typed `actions` (1–3 `PageAction` items), quiet non-live `freshness`, and `read` (`ReadState<Data>`), while
+`collectionSurface` owns columns, `rowAction`, `query`, `bulkActions`, pending table skeletons, and scoped Find
+shortcuts. Inside a tabbed `WorkspacePage` (`single`, `tabs`, or `route-tabs`) or `RecordPage`, `collectionSurface`
+renders `CollectionSection`, automatically hoisting its search, filter, and action controls into the top tab-bar
+actions slot and suppressing a duplicate section header. Start with the installed catalog's `searchable-collection`
+recipe.
 
 ```tsx
-import { CollectionPage, tableColumns } from '@mechane-ai/elements/collections';
+import { CollectionPage, collectionSurface, tableColumns } from '@mechane-ai/elements/collections';
 
 const columns = [
-  tableColumns.primary({ id: 'name', label: 'Project', text: (p: Project) => p.name }),
-  tableColumns.status({ id: 'status', label: 'Status', value: (p: Project) => p.status, tone: (p: Project) => p.tone }),
-  tableColumns.timestamp({
+  tableColumns.primary<Project>({ id: 'name', label: 'Project', text: (p) => p.name }),
+  tableColumns.status<Project>({ id: 'status', label: 'Status', value: (p) => p.status, tone: (p) => p.tone }),
+  tableColumns.timestamp<Project>({
     id: 'updated',
     label: 'Updated',
-    ms: (p: Project) => p.updatedAtMs,
+    ms: (p) => p.updatedAtMs,
     format: 'relative',
     tooltip: true,
   }),
@@ -33,28 +32,37 @@ const columns = [
 
 <CollectionPage
   title="Projects"
-  columns={columns}
-  getRowId={(project) => project.id}
   read={projectsRead}
   freshness={projectsFreshness}
-  actions={[{ kind: 'local', label: 'New project', onAction: onCreate }]}
-  selectionActions={[{ kind: 'mutate', label: 'Export selected', onRun: onExport }]}
-  empty="No projects."
-  query={{
-    mode: 'local',
-    search: (project) => project.name,
-    filters: [{ id: 'status', label: 'Status', value: (project) => project.status }],
+  actions={[
+    { kind: 'local', label: 'New project', onAction: onCreate },
+    { kind: 'mutate', label: 'Archive stale', onAction: onArchiveStale },
+  ]}
+  body={{
+    kind: 'single',
+    surface: collectionSurface<Project, ReadonlyArray<Project>>({
+      data: (rows) => rows,
+      columns,
+      getRowId: (project) => project.id,
+      bulkActions: [{ id: 'export', label: 'Export selected', onRun: onExport }],
+      emptyTitle: 'No projects.',
+      query: {
+        mode: 'local',
+        search: (project) => project.name,
+        filters: [{ id: 'status', label: 'Status', value: (project) => project.status }],
+      },
+      rowAction: { href: (project) => projectHref(project.id) },
+    }),
   }}
-  rowAction={{ href: (project) => projectHref(project.id) }}
 />;
 ```
 
-Choose the query mode on `CollectionPage` or `CollectionSection`:
+Choose the query mode on `collectionSurface` or `CollectionSection`:
 
 | Query mode   | Use it when                                                                                                                                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `atomic`     | A server pages the rows or the URL owns query state. Pair with `createQueryCodec`; every search, filter, sort, page, and `"Clear all"` change fires one atomic `onQueryChange(next, details)`. |
-| `local`      | The app holds every authorized row. Supply a search accessor and filter dimensions; `CollectionPage` filters and sorts locally via `sortTableRows`.                                            |
+| `local`      | The app holds every authorized row. Supply a search accessor and filter dimensions; `collectionSurface` filters and sorts locally via `sortTableRows`.                                         |
 | `controlled` | Legacy compatibility only for separate controlled setters; prefer `atomic` so `"Clear all"` cannot drop updates through stale closures.                                                        |
 
 Use `createQueryCodec` from `@mechane-ai/elements/collections` with `mode: 'atomic'` to parse and serialize
@@ -111,6 +119,8 @@ Prefer the declarative `tableColumns` factories from `/collections`:
   `cell-alignment-mismatch`) and any following start-aligned column receives an automatic `32px` opposing-alignment
   gutter.
 - `timestamp` — right-aligned timestamps with `format: 'short' | 'relative'` (or custom formatter) and `tooltip`.
+- `bar` / `progress` — inline proportion/diverging bar meters (`domain`, `tone`, optional formatted `text`) and compact
+  `completed / total` task progress cells using shared `core/BarMeter`.
 - `link` — inline `TextLink` cell (`isExternal` supported).
 - `unsafeCell` — explicit escape hatch requiring a non-empty `reason` when no standard factory fits.
 
@@ -132,19 +142,20 @@ For `mode: 'local'`, any `tableColumns.*` column with `canSort: true` sorts auto
 
 ## Opening, selecting, paging and refreshing
 
-- **`rowAction` is required** on every `CollectionPage`, `CollectionSection`, and `DataTable`. Entity rows are clickable
-  by default: supply `rowAction={{ href }}` for full-page `RecordPage.View` drill-down (so users can copy the URL,
-  middle-click, open another tab, and return to their place) or `rowAction={{ onAction }}` for non-route activation.
-  Genuinely static reference or breakdown tables must opt out explicitly with `rowAction={{ mode: 'static', reason }}`.
-  Do not open a right-edge slide-out drawer or pop-out inspector panel over a `CollectionPage`. Other cell controls keep
-  their own actions. `activeRowId` marks the active record without changing selection.
+- **`rowAction` is required** on every `collectionSurface`, `CollectionSection`, and `DataTable`. Entity rows are clickable
+  by default: supply `rowAction={{ href }}` for full-page `RecordPage` drill-down (returning `string | null` when
+  pending/unlinked rows cannot drill down yet, so users can copy the URL, middle-click, open another tab, and return to
+  their place) or `rowAction={{ onAction }}` for non-route activation. Genuinely static reference or breakdown tables
+  must opt out explicitly with `rowAction={{ mode: 'static', reason }}`. Do not open a right-edge slide-out drawer or
+  pop-out inspector panel over a `CollectionPage`. Other cell controls keep their own actions. `activeRowId` marks the
+  active record without changing selection.
 - **Scoped bulk selection with immutable snapshots.** Selection needs `selectedIds`, `onSelectionChange` and a label for
-  each row's checkbox. Pass `selectionActions` (`CollectionBulkAction` items with `consequence: 'destructive'` requiring
-  `confirm`) to render the scoped bulk selection bar (`"Select this page"`, `"Clear selection"`, and `MutationButton`
-  actions). When a bulk mutation stages or opens its confirmation dialog, `CollectionPage` captures an immutable
-  `SelectionSnapshot` via `createSelectionSnapshot` so live row or selection mutations cannot alter the IDs passed to
-  `onRun`. Shift and a click select a range, and the header checkbox selects every supplied row.
-- Pass `pagination` on `CollectionPage`, `CollectionSection`, or `DataTable` with the position text and explicit
+  each row's checkbox. Pass `bulkActions` (`CollectionBulkAction` items with `consequence: 'destructive'` requiring
+  `confirm`) on `collectionSurface` to render the scoped bulk selection bar (`"Select this page"`, `"Clear selection"`,
+  and `MutationButton` actions). When a bulk mutation stages or opens its confirmation dialog, the collection captures
+  an immutable `SelectionSnapshot` via `createSelectionSnapshot` so live row or selection mutations cannot alter the
+  IDs passed to `onRun`. Shift and a click select a range, and the header checkbox selects every supplied row.
+- Pass `pagination` on `collectionSurface`, `CollectionSection`, or `DataTable` with the position text and explicit
   previous and next availability. Never infer another page from the row count.
 - `window` limits the mounted rows of a long page. It does not fetch. Use `endContent` (or `onEndReached`) for loading
   more with ready, loading, retry, and silent complete states. (Legacy standalone `UnsafeCollectionPagination`,
@@ -157,7 +168,7 @@ For `mode: 'local'`, any `tableColumns.*` column with `canSort: true` sorts auto
   renders an inline failure on cold load or a header failure popover when retaining rows). Clear rows when switching
   destination, workspace or viewer.
 - **1–2 blocks per view.** Keep each primary collection on its own route; when a workspace combines a summary and a
-  breakdown or multiple collections, use `WorkspacePage` (`summary-and-surface`, `tabs`, or `route-tabs`).
+  breakdown or multiple collections, use `WorkspacePage` (`single`, `tabs`, or `route-tabs`).
 - **Overlay isolation.** `Dialog.Popup` and `Popover.Popup` automatically reset `QueryFrameContext`, so a table inside
   an overlay stays independent of any enclosing collection header.
 
@@ -211,7 +222,7 @@ Use `CardColumns` for records grouped by a state the reader moves them between, 
 
 ## A selected record
 
-Full-page `RecordPage.View` drill-down is the default destination for every collection row click-through. Do not attach
+Full-page `RecordPage` drill-down is the default destination for every collection row click-through. Do not attach
 right-edge slide-out drawers or pop-out side panels to a `CollectionPage`, and keep full collection lists on their own
 route separate from KPI/chart dashboards. Reserve `WorkbenchPage` / `Workbench` (with its `inspector` slot) strictly for
 specialized simultaneous-context tasks (such as inspecting a span while scrubbing a trace timeline); legacy

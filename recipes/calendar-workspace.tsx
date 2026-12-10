@@ -1,11 +1,12 @@
-import { Stack, Subheading, Text } from '@mechane-ai/elements';
-import { EventMonth, serializeCalendarDate } from '@mechane-ai/elements/forms/dates';
+import { detailItems, detailsSurface } from '@mechane-ai/elements/collections';
+import { calendarSurface, serializeCalendarDate } from '@mechane-ai/elements/forms/dates';
 import type { EventMonthProps } from '@mechane-ai/elements/forms/dates';
 import { WorkspacePage } from '@mechane-ai/elements/layout';
 
 /**
- * Keep a month grid flush with the workspace edges as a full-bleed WorkspacePage surface, paired with an inset summary
- * showing the selected day's full event names. The caller supplies the events and controls the selected civil date.
+ * Keep a month grid flush with the workspace edges inside a closed `calendarSurface`, paired with selected-day facts
+ * and a `detailsSurface` properties rail showing the selected day's full event names. The caller supplies the events
+ * and controls the selected civil date.
  */
 export function CalendarWorkspace(calendar: EventMonthProps) {
   const date = serializeCalendarDate(calendar.selected);
@@ -28,19 +29,27 @@ export function CalendarWorkspace(calendar: EventMonthProps) {
     <WorkspacePage
       title={`Calendar · ${month}`}
       body={{
-        kind: 'summary-and-surface',
-        bleed: 'full',
-        summary: (
-          <Stack isCompact>
-            <Subheading>{day}</Subheading>
-            {events.length === 0 ? (
-              <Text tone="muted">No events on this day.</Text>
-            ) : (
-              events.map((event) => <Text key={event.id}>{event.label}</Text>)
-            )}
-          </Stack>
-        ),
-        surface: <EventMonth {...calendar} />,
+        kind: 'single',
+        facts: [
+          { label: 'Selected day', value: day },
+          { label: 'Events', value: events.length },
+        ],
+        properties: detailsSurface({
+          fields:
+            events.length === 0
+              ? [detailItems.text(day, 'No events on this day.')]
+              : events.map((event, index) => detailItems.text(index === 0 ? day : `Event ${index + 1}`, event.label)),
+        }),
+        surface: calendarSurface({
+          label: calendar.label,
+          locale: calendar.locale,
+          timeZone: calendar.timeZone,
+          today: calendar.today,
+          selected: calendar.selected,
+          ...(calendar.weekStartsOn !== undefined && { weekStartsOn: calendar.weekStartsOn }),
+          itemsByDate: calendar.itemsByDate,
+          onSelect: calendar.onSelect,
+        }),
       }}
     />
   );

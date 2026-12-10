@@ -591,7 +591,7 @@ await describe('@mechane-ai/elements/verify synchronous DOM verifiers', async ()
                 new LayoutMockNode(
                   'div',
                   { 'data-mechane-block': 'summary', 'data-mechane-bleed': 'inset' },
-                  [],
+                  [new LayoutMockNode('div', { 'data-mechane-metric': '' }, [], '12', fullRect(88, 40))],
                   '',
                   fullRect(88, 120),
                 ),

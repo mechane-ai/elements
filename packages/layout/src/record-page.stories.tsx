@@ -2,7 +2,13 @@ import type { Meta as StoryMeta, StoryObj } from '@storybook/react-vite';
 import { FileText, Folder, Save } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CollectionSection, Details, tableColumns, Timestamp } from '../../collections/src/index.ts';
+import {
+  collectionSurface,
+  detailItems,
+  detailsSurface,
+  tableColumns,
+  Timestamp,
+} from '../../collections/src/index.ts';
 import { Badge, Button, CopyValue, Muted, Stack, Status, Subheading, Text } from '../../core/src/index.ts';
 import { AsyncRegion } from '../../feedback/src/async-region.tsx';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
@@ -12,7 +18,6 @@ import { AppShell } from './app-shell.tsx';
 import { ToolbarAction } from './page-toolbar.tsx';
 import { ReadingColumn } from './reading-column.tsx';
 import { RecordPage as PrimaryRecordPage, RecordPageParts as RecordPage } from './record-page.tsx';
-import { Navigation, NavigationLink, SidebarLabel } from './sidebar.tsx';
 
 const meta = {
   title: 'Layout/RecordPage',
@@ -52,14 +57,29 @@ function RecordExample(): ReactNode {
 
   return (
     <AppShell
-      sidebarHeader={<SidebarLabel>Example workspace</SidebarLabel>}
-      sidebar={
-        <Navigation label="Workspace">
-          <NavigationLink href="#example-records" icon={<Folder size={16} />} isSelected>
-            Records
-          </NavigationLink>
-        </Navigation>
-      }
+      appName="Example workspace"
+      navigation={{
+        kind: 'single',
+        area: {
+          id: 'workspace',
+          label: 'Workspace',
+          icon: <Folder size={16} aria-hidden />,
+          href: '#example-records',
+          groups: [
+            {
+              links: [
+                {
+                  id: 'records',
+                  label: 'Records',
+                  href: '#example-records',
+                  icon: <Folder size={16} aria-hidden />,
+                  isSelected: true,
+                },
+              ],
+            },
+          ],
+        },
+      }}
     >
       <RecordPage.Layout
         navigation={{ label: 'Record pages', items: pages, selectedId, onNavigate: ({ id }) => setSelectedId(id) }}
@@ -212,7 +232,7 @@ export const Loading: Story = {
       <ReadingColumn>
         <RecordPage.Body>
           <RecordPage.Content>
-            <RecordPage.Header isLoading hasDescription meta={<SkeletonText width="20ch" />} />
+            <RecordPage.Header title="" isLoading hasDescription meta={<SkeletonText width="20ch" />} />
             <AsyncRegion state="pending" label="Loading run details" placeholder={<SkeletonText lines={4} />} />
           </RecordPage.Content>
         </RecordPage.Body>
@@ -238,7 +258,7 @@ export const Compact: Story = {
                 </>
               }
             />
-            <RecordPage.Header isCompact isLoading hasDescription />
+            <RecordPage.Header title="" isCompact isLoading hasDescription />
           </RecordPage.Content>
         </RecordPage.Body>
       </ReadingColumn>
@@ -271,53 +291,40 @@ const checkpointColumns = [
   }),
 ];
 
+const overviewSurface = detailsSurface({
+  fields: [
+    detailItems.status('Status', 'Completed', 'positive'),
+    detailItems.text('Outcome', 'All checkpoints cleared the latency and accuracy gates.'),
+  ],
+});
+
+const checkpointsSurface = collectionSurface<RunCheckpoint>({
+  caption: 'Checkpoints',
+  data: runCheckpoints,
+  getRowId: (row) => row.id,
+  rowAction: { href: (row) => `#checkpoints/${row.id}`, label: (row) => `Open ${row.step}` },
+  columns: checkpointColumns,
+  query: {
+    mode: 'local',
+    search: (row) => row.step,
+    filters: [{ id: 'status', label: 'Gate', value: (row) => row.status }],
+  },
+  emptyTitle: 'No checkpoints.',
+});
+
 export const TabbedRecordView: Story = {
   render: () => (
-    <PrimaryRecordPage.View
-      backLabel="Runs"
-      backHref="#example-runs"
+    <PrimaryRecordPage
+      back={{ label: 'Runs', href: '#example-runs' }}
       title="Calibration sweep 42"
-      action={{ kind: 'copy', label: 'Copy run ID', value: 'run_01j9x7k2m4' }}
+      actions={[{ kind: 'copy', label: 'Copy run ID', value: 'run_01j9x7k2m4' }]}
       body={{
         kind: 'tabs',
         label: 'Run sections',
         defaultSelectedId: 'checkpoints',
-        items: [
-          {
-            id: 'overview',
-            label: 'Overview',
-            bleed: 'inset',
-            content: (
-              <Stack isCompact>
-                <Details
-                  items={[
-                    { label: 'Status', value: <Status tone="positive">Completed</Status> },
-                    { label: 'Outcome', value: 'All checkpoints cleared the latency and accuracy gates.' },
-                  ]}
-                />
-              </Stack>
-            ),
-          },
-          {
-            id: 'checkpoints',
-            label: 'Checkpoints',
-            bleed: 'full',
-            content: (
-              <CollectionSection
-                caption="Checkpoints"
-                read={{ status: 'ready', data: runCheckpoints }}
-                getRowId={(row) => row.id}
-                rowAction={{ href: (row) => `#checkpoints/${row.id}`, label: (row) => `Open ${row.step}` }}
-                columns={checkpointColumns}
-                query={{
-                  mode: 'local',
-                  search: (row) => row.step,
-                  filters: [{ id: 'status', label: 'Gate', value: (row) => row.status }],
-                }}
-                empty="No checkpoints."
-              />
-            ),
-          },
+        tabs: [
+          { id: 'overview', label: 'Overview', body: { kind: 'single', surface: overviewSurface } },
+          { id: 'checkpoints', label: 'Checkpoints', body: { kind: 'single', surface: checkpointsSurface } },
         ],
       }}
     />

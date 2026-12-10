@@ -4,7 +4,7 @@ import { RelationGraph } from '../../../charts/src/graph/index.ts';
 import type { RelationEdge, RelationGroup, RelationNode } from '../../../charts/src/graph/index.ts';
 import { formatValue } from '../../../charts/src/index.ts';
 import type { ChartTone, FigureProps, FigureSelectionProps, ValueFormat } from '../../../charts/src/index.ts';
-import { Details } from '../../../collections/src/index.ts';
+import { detailItems as buildDetailItems, Details } from '../../../collections/src/index.ts';
 import { Badge, Divider, Row, Stack, Status, Text } from '../../../core/src/index.ts';
 import { EmptyState } from '../../../feedback/src/index.ts';
 import { SegmentedControl } from '../../../forms/src/index.ts';
@@ -369,7 +369,9 @@ function LineageReadout({
       </Row>
       {node.summary === undefined ? null : <Text>{node.summary}</Text>}
       {node.detail === undefined ? null : <Text tone="muted">{node.detail}</Text>}
-      {detailItems.length === 0 ? null : <Details items={detailItems} />}
+      {detailItems.length === 0 ? null : (
+        <Details items={detailItems.map((item) => buildDetailItems.text(item.label, item.value))} />
+      )}
     </Stack>
   );
 }

@@ -54,6 +54,7 @@ export type PageNavigationProps<ItemId extends string = string> = {
   readonly onNavigate?: (item: PageNavigationItem<ItemId>) => void;
   readonly label?: string;
   readonly actions?: ReactNode;
+  readonly idPrefix?: string | undefined;
   readonly actionsSlotRef?: Ref<HTMLDivElement> | undefined;
 };
 
@@ -186,6 +187,7 @@ export function PageNavigation<ItemId extends string>({
   onNavigate,
   label = 'Page sections',
   actions,
+  idPrefix,
   actionsSlotRef,
 }: PageNavigationProps<ItemId>): ReactNode {
   const hasActions = Children.toArray(actions).length > 0;
@@ -196,6 +198,7 @@ export function PageNavigation<ItemId extends string>({
         {items.map((item) => (
           <StyledRouteLink
             key={item.id}
+            id={idPrefix === undefined ? undefined : `${idPrefix}-${item.id}`}
             href={item.href}
             aria-current={item.id === selectedId ? 'page' : undefined}
             {...stylex.props(tabStyles.item)}

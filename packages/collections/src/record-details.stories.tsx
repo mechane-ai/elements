@@ -5,6 +5,7 @@ import { Sparkline } from '../../charts/src/cartesian/index.ts';
 import { Button, CopyValue, Muted, Stack, Subheading } from '../../core/src/index.ts';
 import { Prose } from '../../core/src/text.tsx';
 import { spacing } from '../../foundations/src/tokens.stylex.ts';
+import { detailItems } from './detail-items.ts';
 import { Details, Inspector } from './inspector.tsx';
 import { Metric, MetricGrid } from './metrics.tsx';
 
@@ -49,16 +50,9 @@ export const Recommended: Story = {
           </MetricGrid>
           <Details
             items={[
-              { label: 'State', value: 'Completed' },
-              { label: 'Reference', value: <CopyValue label="reference" value="example-reference-2026-11-03" /> },
-              {
-                label: 'Recorded at',
-                value: (
-                  <CopyValue label="exact timestamp" value="2026-11-03T12:00:00.000Z">
-                    12:00 UTC
-                  </CopyValue>
-                ),
-              },
+              detailItems.status('State', 'Completed', 'positive'),
+              detailItems.copyId('Reference', 'example-reference-2026-11-03', { copyLabel: 'reference' }),
+              detailItems.timestamp('Recorded at', '2026-11-03T12:00:00.000Z'),
             ]}
           />
         </Stack>
@@ -71,20 +65,16 @@ export const LongValues: Story = {
   render: () => (
     <Details
       items={[
-        {
-          label: 'Source reference with a long descriptive label',
-          value: (
-            <CopyValue
-              label="reference"
-              value="example-reference-with-a-long-unbroken-suffix-0123456789abcdef0123456789abcdef"
-            />
-          ),
-        },
-        {
-          label: 'Recorded output',
-          value: <Prose>{'The recorded result is plain text.\nA second line remains part of the same value.'}</Prose>,
-        },
-        { label: 'Reported usage', value: 'Not recorded' },
+        detailItems.copyId(
+          'Source reference with a long descriptive label',
+          'example-reference-with-a-long-unbroken-suffix-0123456789abcdef0123456789abcdef',
+          { copyLabel: 'reference' },
+        ),
+        detailItems.text(
+          'Recorded output',
+          'The recorded result is plain text.\nA second line remains part of the same value.',
+        ),
+        detailItems.text('Reported usage', 'Not recorded'),
       ]}
     />
   ),

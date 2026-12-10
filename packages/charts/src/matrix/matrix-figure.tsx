@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import { announce, isRTL } from '@ui-sdk/core';
 import type { CellBounds } from '@ui-sdk/core';
 import { useId, useRef } from 'react';
-import type { ClipboardEvent, KeyboardEvent, PointerEvent, ReactNode } from 'react';
+import type { ClipboardEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 import { conditions } from '../../../foundations/src/constants.stylex.ts';
 import { colors, controls, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartData } from '../chart-data.tsx';
@@ -19,7 +19,7 @@ import { ColorLegend } from './color-legend.tsx';
 import { heatmapColor, heatmapScaleProblem, isHeatmapValueInDomain } from './heatmap-scale.ts';
 import type { HeatmapScale } from './heatmap-scale.ts';
 import { cellTextCapacity, cellValueText, matrixCellGlyph, matrixValueText } from './matrix-cells.ts';
-import { MatrixMark } from './matrix-mark.tsx';
+import { isPlainLeftClick, MatrixMark, renderMatrixAxisLabel } from './matrix-mark.tsx';
 import type { MatrixCellView, MatrixMarking } from './matrix-mark.tsx';
 import {
   extendRange,
@@ -33,8 +33,10 @@ import {
 import { MatrixStrip } from './matrix-strip.tsx';
 import { matrixCellId } from './matrix-types.ts';
 import type {
+  MatrixActionProps,
   MatrixAxisItem,
   MatrixCell,
+  MatrixCellContext,
   MatrixCellRange,
   MatrixCellRangeProps,
   MatrixCellValuesProps,
@@ -48,6 +50,7 @@ export type MatrixFigureProps = FigureFrameInput &
   FigureSelectionProps &
   MatrixCellRangeProps &
   MatrixCellValuesProps &
+  MatrixActionProps &
   HeatmapScale & {
     readonly emptyLabel: string;
     readonly rows: ReadonlyArray<MatrixAxisItem>;
@@ -91,6 +94,9 @@ const ROW_HEADER_INSET_PX = 12;
 const HEADER_INSET_PX = 8;
 const ROTATED_HEADER_MAX_PX = 120;
 const HEADER_LINES = 2;
+
+const AUTO_VALUES_MAX_CELLS = 144;
+const AUTO_VALUES_MIN_CELL_PX = 40;
 
 /** The smallest and largest square cell, with values written in them or as color only. */
 const cellSizes = { shown: { min: 40, max: 56 }, hidden: { min: 16, max: 36 } } as const;
@@ -308,7 +314,10 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
     columnNoun,
     axisFont = 'text',
     headers = 'clip',
-    cellValues = 'shown',
+    cellValues = 'auto',
+    cellAction,
+    rowAction,
+    columnAction,
     marking,
     cellLabel = (row, column) => `${row.label} → ${column.label}`,
     valueText,
@@ -324,6 +333,7 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
 
   const { locale, title } = frame;
   const readoutId = useId();
+  const cellIdPrefix = useId();
   const drag = useRef<MatrixCoordinate | null>(null);
   const size = usePlotWidth();
   const link = useLinkedInspection();
@@ -350,13 +360,26 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
     return valueText?.(cell) ?? matrixValueText({ cell, domain, locale, format: valueFormat });
   }
 
-  const longestRow = Math.max(Array.from(rowTitle ?? '').length, ...rows.map((row) => Array.from(row.label).length));
+  const longestRow = Math.max(
+    Array.from(rowTitle ?? '').length,
+    ...rows.map((row) => Array.from(row.axisLabel ?? row.label).length),
+  );
   const rowHeader = Math.min(ROW_HEADER_MAX_PX, longestRow * CHARACTER_PX) + ROW_HEADER_INSET_PX;
-  const sizes = cellSizes[cellValues];
   const room = size.width - rowHeader - BORDER_SPACING_PX * (columns.length + 2);
-  const cellSize = Math.min(sizes.max, Math.max(sizes.min, Math.floor(room / Math.max(1, columns.length))));
+  // Compute cell density decision independently of value-label visibility to prevent resize loops.
+  const naturalSquarePx = Math.floor(room / Math.max(1, columns.length));
+  const resolvedCellValues: 'shown' | 'hidden' =
+    cellValues === 'auto'
+      ? rows.length * columns.length <= AUTO_VALUES_MAX_CELLS && naturalSquarePx >= AUTO_VALUES_MIN_CELL_PX
+        ? 'shown'
+        : 'hidden'
+      : cellValues;
+  const sizes = cellSizes[resolvedCellValues];
+  const cellSize = Math.min(sizes.max, Math.max(sizes.min, naturalSquarePx));
   const lineCharacters = Math.floor((cellSize - HEADER_INSET_PX) / CHARACTER_PX);
-  const isRotated = columns.some((column) => !isHeaderFitting(column.label, { lineCharacters, font: axisFont }));
+  const isRotated = columns.some(
+    (column) => !isHeaderFitting(column.axisLabel ?? column.label, { lineCharacters, font: axisFont }),
+  );
   const capacity = cellTextCapacity(cellSize);
 
   const drawn = rows.flatMap((row, rowIndex) =>
@@ -372,14 +395,19 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
       const isOutside = cell?.kind === 'value' && !isHeatmapValueInDomain(cell.value, domain);
 
       const text =
-        cell?.kind === 'value' && cellValues === 'shown'
+        cell?.kind === 'value' && resolvedCellValues === 'shown'
           ? cellValueText({ value: cell.value, locale, format: glyphFormat, capacity })
           : '';
 
       const glyph = cell === undefined ? '·' : matrixCellGlyph(cell, text, isOutside);
-      const label = `${cellLabel(row, column)}: ${exactText(cell)}`;
+      const resolvedValueText = exactText(cell);
+      const label = cell?.ariaLabel ?? `${cellLabel(row, column)}: ${resolvedValueText}`;
 
-      return [{ id, row, column, rowIndex, columnIndex, cell, mark, label, isOutside, glyph }];
+      const domId = `${cellIdPrefix}-cell-${rowIndex}-${columnIndex}`;
+
+      return [
+        { id, domId, row, column, rowIndex, columnIndex, cell, mark, label, resolvedValueText, isOutside, glyph },
+      ];
     }),
   );
 
@@ -534,6 +562,69 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
     event.clipboardData.setData('text/plain', text);
   }
 
+  function activateCell(event: KeyboardEvent<HTMLElement>, activeId: string | null): void {
+    if (cellAction === undefined || activeId === null) {
+      return;
+    }
+
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return;
+    }
+
+    const isInnerControl =
+      event.target instanceof Element && event.target.closest('button, a, input, select, textarea') !== null;
+
+    if (isInnerControl) {
+      return;
+    }
+
+    const entry = byId.get(activeId);
+
+    if (entry === undefined || entry.cell?.kind === 'masked') {
+      return;
+    }
+
+    const cellCtx: MatrixCellContext = {
+      row: entry.row,
+      column: entry.column,
+      cell: entry.cell,
+      valueText: entry.resolvedValueText,
+    };
+
+    if (cellAction.kind === 'navigation') {
+      const href = cellAction.href(cellCtx);
+
+      if (href === null || href.length === 0) {
+        return;
+      }
+
+      event.preventDefault();
+
+      if (cellAction.onNavigate !== undefined) {
+        cellAction.onNavigate(cellCtx, href);
+
+        return;
+      }
+
+      const cellElement = event.currentTarget.querySelector<HTMLElement>(`[data-chart-mark="${CSS.escape(entry.id)}"]`);
+
+      cellElement?.click();
+
+      return;
+    }
+
+    if (cellAction.isDisabled?.(cellCtx) === true) {
+      return;
+    }
+
+    event.preventDefault();
+    cellAction.onAction(cellCtx);
+  }
+
   function views(view: ChartView): ReadonlyMap<string, MatrixCellView> {
     return new Map(
       drawn.map((entry) => {
@@ -546,14 +637,39 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
             ? heatmapColor(cell.value, { domain, palette })
             : undefined;
 
+        const cellCtx: MatrixCellContext = {
+          row: entry.row,
+          column: entry.column,
+          cell,
+          valueText: entry.resolvedValueText,
+        };
+        const isMasked = cell?.kind === 'masked';
+        const rawHref = !isMasked && cellAction?.kind === 'navigation' ? cellAction.href(cellCtx) : null;
+        const href = rawHref !== null && rawHref.length > 0 ? rawHref : undefined;
+        const onNavigate =
+          href !== undefined && cellAction?.kind === 'navigation' && cellAction.onNavigate !== undefined
+            ? (event: MouseEvent<HTMLAnchorElement>) => {
+                if (isPlainLeftClick(event)) {
+                  event.preventDefault();
+                  cellAction.onNavigate?.(cellCtx, href);
+                }
+              }
+            : undefined;
+        const onActivate =
+          !isMasked && cellAction?.kind === 'local' && cellAction.isDisabled?.(cellCtx) !== true
+            ? () => cellAction.onAction(cellCtx)
+            : undefined;
+        const resolvedAriaLabel = cellAction?.label !== undefined ? cellAction.label(cellCtx) : entry.label;
+
         return [
           matrixCellId(entry.row.id, entry.column.id),
           {
             id: entry.id,
+            domId: entry.domId,
             row: entry.row,
             column: entry.column,
             cell,
-            label: entry.label,
+            label: resolvedAriaLabel,
             glyph: entry.glyph,
             fill,
             isOutside,
@@ -562,6 +678,9 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
             isSelected: cell !== undefined && selected === cell.id,
             isInspected: view.inspected === entry.id,
             isCursor: view.cursor === entry.id,
+            ...(href !== undefined && { href }),
+            ...(onNavigate !== undefined && { onNavigate }),
+            ...(onActivate !== undefined && { onActivate }),
           },
         ];
       }),
@@ -569,9 +688,42 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
   }
 
   const isEmpty = rows.length === 0 || columns.length === 0;
-  const label = plotLabel({ title, isSelectable: onSelectedChange !== undefined });
+  const label =
+    cellAction !== undefined
+      ? `${title}. Use arrow keys to inspect. ${cellAction.kind === 'navigation' ? 'Press Enter to open.' : 'Press Enter to activate.'}`
+      : plotLabel({ title, isSelectable: onSelectedChange !== undefined });
+  const readout =
+    cellAction === undefined
+      ? undefined
+      : (id: string): string | undefined => {
+          const entry = byId.get(id);
+
+          if (entry === undefined) {
+            return undefined;
+          }
+
+          const cellCtx: MatrixCellContext = {
+            row: entry.row,
+            column: entry.column,
+            cell: entry.cell,
+            valueText: entry.resolvedValueText,
+          };
+          const baseLabel = cellAction.label !== undefined ? cellAction.label(cellCtx) : entry.label;
+
+          if (entry.cell?.kind === 'masked') {
+            return baseLabel;
+          }
+
+          if (cellAction.kind === 'navigation') {
+            const href = cellAction.href(cellCtx);
+
+            return href !== null && href.length > 0 ? `${baseLabel}. Press Enter to open.` : baseLabel;
+          }
+
+          return cellAction.isDisabled?.(cellCtx) === true ? baseLabel : `${baseLabel}. Press Enter to activate.`;
+        };
   const hasLongValues = drawn.some((entry) => entry.glyph === '•');
-  const isValueless = isStrip || cellValues === 'hidden';
+  const isValueless = isStrip || resolvedCellValues === 'hidden';
 
   const keyLines = [
     cells.some((cell) => cell.kind === 'masked') ? '× Masked' : undefined,
@@ -590,6 +742,7 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
     <Chart
       {...link}
       items={items}
+      readout={readout}
       columns={isStrip && !isHiding ? columns.length : undefined}
       place={
         isStrip && !isHiding
@@ -619,9 +772,15 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
       }
       render={(figure, view) => {
         const shown = views(view);
+        const activeEntry = view.inspected === null ? undefined : byId.get(view.inspected);
 
         const plotHandlers = {
           onCopy: (event: ClipboardEvent<HTMLDivElement>) => copy(event, view.cursor),
+          ...(cellAction !== undefined
+            ? {
+                onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => activateCell(event, view.inspected ?? view.cursor),
+              }
+            : {}),
           ...(canRange
             ? {
                 onKeyDownCapture: (event: KeyboardEvent<HTMLDivElement>) => rangeKeys(event, view.cursor),
@@ -683,6 +842,7 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
                   role="group"
                   aria-label={label}
                   aria-describedby={readoutId}
+                  aria-activedescendant={activeEntry?.domId}
                   {...plotHandlers}
                   {...stylex.props(styles.scroll, isStrip && styles.strip, stylex.defaultMarker())}
                 >
@@ -695,7 +855,9 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
                       font={axisFont}
                       headers={headers}
                       viewAt={(rowId, columnId) => shown.get(matrixCellId(rowId, columnId))}
-                      isSelectable={onSelectedChange !== undefined}
+                      isSelectable={cellAction === undefined && onSelectedChange !== undefined}
+                      rowAction={rowAction}
+                      columnAction={columnAction}
                     />
                   ) : (
                     <table {...stylex.props(styles.table)}>
@@ -723,7 +885,7 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
                                   fonts[axisFont],
                                 )}
                               >
-                                {column.label}
+                                {renderMatrixAxisLabel(column, columnAction).content}
                               </span>
                             </th>
                           ))}
@@ -733,7 +895,9 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
                         {rows.map((row) => (
                           <tr key={row.id}>
                             <th scope="row" title={row.label} {...stylex.props(styles.label)}>
-                              <span {...stylex.props(styles.rowText, fonts[axisFont])}>{row.label}</span>
+                              <span {...stylex.props(styles.rowText, fonts[axisFont])}>
+                                {renderMatrixAxisLabel(row, rowAction).content}
+                              </span>
                             </th>
                             {columns.map((column) => {
                               const cell = shown.get(matrixCellId(row.id, column.id));
@@ -743,11 +907,11 @@ export function MatrixFigure(props: MatrixFigureProps): ReactNode {
                                   {cell === undefined ? null : (
                                     <MatrixMark
                                       view={cell}
-                                      isSelectable={onSelectedChange !== undefined}
+                                      isSelectable={cellAction === undefined && onSelectedChange !== undefined}
                                       appearance={[
                                         styles.value,
                                         styles.square(cellSize),
-                                        touches[cellValues],
+                                        touches[resolvedCellValues],
                                         cell.cell === undefined ? styles.missing : cellStyles[cell.cell.kind],
                                         cell.fill !== undefined && styles.measured(cell.fill),
                                         cell.isOutside && styles.missing,

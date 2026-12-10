@@ -1,5 +1,5 @@
 import type { WaterfallItem } from '@mechane-ai/elements/charts/timeline';
-import { AppShell, Navigation, NavigationLink, NavigationRail, SidebarSwitcher } from '@mechane-ai/elements/layout';
+import { AppShell } from '@mechane-ai/elements/layout';
 import { Activity, BarChart3, Files } from 'lucide-react';
 import { useState } from 'react';
 import { SessionTimeline } from '../../recipes/session-timeline.tsx';
@@ -107,7 +107,6 @@ export function WorkspaceGallery({
   const [, path, id] = hash.split('/');
   const active = pages.find((page) => page.id === path)?.id ?? initial;
   const isReport = active === 'report';
-  const links = pages.filter((page) => (page.id === 'report') === isReport);
   const [workspace, setWorkspace] = useState<(typeof workspaces)[number]['value']>('research');
   const [hasRetried, setHasRetried] = useState(false);
   const isSandbox = workspace === 'sandbox';
@@ -126,38 +125,69 @@ export function WorkspaceGallery({
 
   return (
     <AppShell
-      rail={
-        <NavigationRail
-          label="Areas"
-          links={[
-            { label: 'Reports', icon: <BarChart3 size={16} aria-hidden />, href: href('report'), isCurrent: isReport },
-            { label: 'Workspace', icon: <Files size={16} aria-hidden />, href: href('files'), isCurrent: !isReport },
-          ]}
-        />
-      }
-      sidebarHeader={
-        <SidebarSwitcher
-          label="Switch workspace"
-          eyebrow="Operations"
-          title={workspaces.find((item) => item.value === workspace)?.label ?? 'Research'}
-          value={workspace}
-          options={workspaces}
-          onSelect={(next) => {
-            setWorkspace(next);
+      appName="Operations"
+      scope={{
+        label: 'Switch workspace',
+        title: workspaces.find((item) => item.value === workspace)?.label ?? 'Research',
+        value: workspace,
+        options: workspaces,
+        onSelect: (next) => {
+          setWorkspace(next);
 
-            globalThis.location.hash = href(active);
-          }}
-        />
-      }
-      sidebar={
-        <Navigation label="Workspace pages">
-          {links.map((page) => (
-            <NavigationLink key={page.id} href={href(page.id)} icon={page.icon} isSelected={active === page.id}>
-              {page.label}
-            </NavigationLink>
-          ))}
-        </Navigation>
-      }
+          globalThis.location.hash = href(active);
+        },
+      }}
+      navigation={{
+        kind: 'areas',
+        currentAreaId: isReport ? 'reports' : 'workspace',
+        areas: [
+          {
+            id: 'reports',
+            label: 'Reports',
+            icon: <BarChart3 size={16} aria-hidden />,
+            href: href('report'),
+            groups: [
+              {
+                links: [
+                  {
+                    id: 'report',
+                    label: 'Deployment timings',
+                    icon: <BarChart3 size={16} aria-hidden />,
+                    href: href('report'),
+                    isSelected: active === 'report',
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'workspace',
+            label: 'Workspace',
+            icon: <Files size={16} aria-hidden />,
+            href: href('files'),
+            groups: [
+              {
+                links: [
+                  {
+                    id: 'session',
+                    label: 'Calendar sync session',
+                    icon: <Activity size={16} aria-hidden />,
+                    href: href('session'),
+                    isSelected: active === 'session',
+                  },
+                  {
+                    id: 'files',
+                    label: 'Files',
+                    icon: <Files size={16} aria-hidden />,
+                    href: href('files'),
+                    isSelected: active === 'files',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }}
     >
       {active === 'report' && (
         <WorkspaceReport

@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { PlacementStyle } from '../../foundations/src/style-composition.ts';
 import { colors, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
@@ -26,6 +26,8 @@ export type ViewportFrameProps = {
   readonly children: ReactNode;
   /** Accessible name applied to the stage region. */
   readonly label?: string;
+  /** Optional ref attached directly to the `[data-mechane-viewport-stage]` container for resize measurement. */
+  readonly stageRef?: Ref<HTMLDivElement> | undefined;
   readonly xstyle?: PlacementStyle;
 };
 
@@ -144,6 +146,7 @@ export function ViewportFrame({
   placeholder,
   children,
   label,
+  stageRef,
   xstyle,
 }: ViewportFrameProps): ReactNode {
   const overlayScroll = useScrollTabIndex<HTMLDivElement>();
@@ -152,11 +155,12 @@ export function ViewportFrame({
   const hasHeader = hasHeaderStart || hasHeaderEnd;
   const hasNotice = hasRenderableNode(notice);
   const hasPlaceholder = hasRenderableNode(placeholder);
-  const isOverlayVisible = state !== 'ready' && hasPlaceholder;
+  const isOverlayVisible = state !== 'ready';
   const trimmedLabel = label?.trim();
   const hasAccessibleLabel = trimmedLabel !== undefined && trimmedLabel.length > 0;
 
   const overlayLabel = hasAccessibleLabel ? trimmedLabel : state === 'failed' ? 'Viewport error' : 'Viewport status';
+  const resolvedOverlay = hasPlaceholder ? placeholder : state === 'failed' ? 'Viewport unavailable' : null;
 
   return (
     <div {...stylex.props(viewerStyles.root, styles.root, rootAspectStyles[aspectRatio], xstyle)}>
@@ -170,6 +174,7 @@ export function ViewportFrame({
         {...stylex.props(styles.stage, stageAspectStyles[aspectRatio])}
       >
         <div
+          ref={stageRef}
           data-mechane-viewport-stage=""
           aria-hidden={isOverlayVisible || undefined}
           inert={isOverlayVisible}
@@ -185,7 +190,7 @@ export function ViewportFrame({
             tabIndex={overlayScroll.tabIndex}
             {...stylex.props(viewerStyles.scrollRegion, styles.overlay)}
           >
-            {placeholder}
+            {resolvedOverlay}
           </div>
         )}
       </div>

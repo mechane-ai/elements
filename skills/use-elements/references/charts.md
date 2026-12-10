@@ -237,7 +237,16 @@ import { CurveChart } from '@mechane-ai/elements/charts/trend';
 - `Waterfall` draws in the shared frame and takes `description`, `actions`, `source` and `transforms`.
 - `IntervalPlot` and `RankedBars` take `height`, the room per row. They write no value beside a row. The readout and the
   exact-value table carry the values.
-- `Matrix`, `AttentionMatrix`, `ConfusionMatrix` and `CorrelationMatrix` take `cellValues` of `'shown'` or `'hidden'`.
+- `Matrix` defaults to `cellValues="auto"` (shows inline values when the matrix has `<= 144` cells and cells are wide
+  enough to remain legible; `'shown'` always writes values; `'hidden'` draws color only, while the readout and exact
+  table always retain every value). `AttentionMatrix`, `ConfusionMatrix`, and `CorrelationMatrix` also accept
+  `cellValues` (`'auto' | 'shown' | 'hidden'`).
+- `Matrix` applies `axisLabel ?? label` consistently in both `variant="values"` and `variant="strip"` modes, accepts
+  per-cell `ariaLabel` to override the default `"row → column: value"` accessible description, and supports first-class
+  `cellAction`, `rowAction`, and `columnAction` (`ItemAction`, mutually exclusive with `selected` / `onSelectedChange`).
+- `hideTitle` was removed across all charts in `0.131.0`. Standalone charts always render `ChartHeading` matching
+  `CollectionSection` chrome; only internal `ChartHeaderOwnerContext` provided by a real sole-surface tab or article
+  figure suppresses the visible heading.
 - Attention: the source is the token attended to and the destination is the token that attends. `AttentionMatrix` rows
   are `destinations`, columns are `sources`, and `weights` has one line per destination. A `TokenLinks` link is
   `{ sourceId, destinationId, weight }`, and `direction` is `'source-to-destination'`.
@@ -326,8 +335,9 @@ import { CurveChart } from '@mechane-ai/elements/charts/trend';
 - A record's own `tone` wins over the scope. Pin a tone when color carries identity across filters.
 - `ChartGrid` combines responsive layout presets (`layout="auto" | "2-up" | "hero-aside" | "3-up"`), optional `title`
   and `description`, `ToneScope` (`ids`, `tones`), and `ChartLink` in one coordinated container (`minPanelWidth` applies
-  when `layout="auto"`). It replaces `FigureGrid` (now `UnsafeFigureGrid` in `/unsafe`). Place charts and `ChartGrid`
-  inside `WorkspacePage` `bleed="inset"` — never directly in `bleed="full"`.
+  when `layout="auto"`). It replaces `FigureGrid` (now `UnsafeFigureGrid` in `/unsafe`). When placing charts inside
+  `WorkspacePage` or `RecordPage`, use `chartSurface` or `matrixSurface` from `@mechane-ai/elements/charts`, which own
+  inset bleed and cold-start placeholders automatically.
 - Hovering a row in one figure highlights the same id in the others. `CurveChart` and `DotPlot` also draw the series
   with that id at full strength and fade the rest. Their `highlighted` prop overrides the link.
 - `useScopedTone(id)` returns the hue the scope gives an id, or `undefined` outside a scope, so a sentence or a diagram
@@ -339,19 +349,22 @@ import { CurveChart } from '@mechane-ai/elements/charts/trend';
   `DumbbellPlot`, `BulletBar`, `IntervalPlot`, `RankedBars`, `BoxPlot`, `ViolinPlot`, `StripPlot`, `Ridgeline`,
   `ScatterMatrix`, `ParallelCoordinates`, `EmbeddingMap`, `EventStrip`, `Icicle`, `AttributionGraph` and `TreeDiagram`.
 
-## States & native `read` prop
+## States, closed chart surfaces & native `read` prop
 
-Every figure handles the same states, and named charts (`LineChart`, `AreaChart`, `BarChart`, `ScatterPlot`, `Sparkline`,
-`Histogram`, `Matrix`, `CurveChart`, etc.) accept a native `read: ReadState<Data>` prop directly (handled by
-`ChartReadHost`):
+Every figure handles the same states. Inside closed page archetypes (`WorkspacePage`, `RecordPage`, `WorkbenchPage`),
+prefer `chartSurface` or `matrixSurface` from `@mechane-ai/elements/charts`—they automatically render the
+geometry-matching `ChartPlaceholder` on cold pending with zero manual `placeholder` JSX. Standalone named charts
+(`LineChart`, `AreaChart`, `BarChart`, `ScatterPlot`, `Sparkline`, `Histogram`, `Matrix`, `CurveChart`, etc.) also
+accept a native `read: ReadState<Data>` prop directly (handled by `ChartReadHost`):
 
 - **`read: ReadState<Data>`:** Pass `read` directly to render the geometry-matching `ChartPlaceholder` on cold pending,
   keep existing plotted data mounted during background refreshes (`status: 'pending'` with `data`), and surface inline
   error/retry UI when `status: 'failed'`. Pass `resourceKey` when switching entities so stale plots flush immediately.
-- **Automatic duplicate-title suppression inside named tabs:** When a chart is rendered as the sole surface inside a
-  named tab of `WorkspacePage` or `RecordPage.View`, `TabSoleSurfaceContext` automatically hides the redundant visible
-  chart title while preserving its accessible label (`ChartGrid` resets the context so multi-chart panel titles remain
-  visible).
+- **Unconditional `ChartHeading` & internal header ownership:** `hideTitle` was removed across all charts in `0.131.0`.
+  Standalone charts always render `ChartHeading` matching `CollectionSection` chrome. Only when a chart is hosted as the
+  sole surface inside a named tab of `WorkspacePage` / `RecordPage` or inside an article figure does internal
+  `ChartHeaderOwnerContext` suppress the duplicate visible heading while preserving its accessible label (`ChartGrid`
+  resets the context so multi-chart panel titles remain visible).
 - **Selectable time ranges (`rangeStep`):** On `LineChart` and `AreaChart`, enabling `onRangeChange` requires a finite,
   positive `rangeStep` at compile time (`rangeStep <= span`) so keyboard and pointer range selection stay deterministic.
 - `status="loading"` / `status="refreshing"` remain supported for callers managing figure state manually.

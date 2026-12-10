@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { BreakdownBar } from '../../../charts/src/cartesian/index.ts';
 import type { FigureProps } from '../../../charts/src/index.ts';
+import { createInternalTableColumns } from '../../../collections/src/data-table-layout.tsx';
 import { CollectionSection, DataTableText } from '../../../collections/src/index.ts';
 import type { DataTableColumn } from '../../../collections/src/index.ts';
 import { TextMatch } from '../../../content/src/index.ts';
@@ -110,7 +111,7 @@ export function SpecimenDiff({
     both_fail: labels.bothFail,
   };
 
-  const columns = [
+  const columns = createInternalTableColumns<SpecimenDiffRow>([
     {
       id: 'specimen',
       label: labels.specimen,
@@ -150,7 +151,7 @@ export function SpecimenDiff({
       role: 'status',
       cell: (row: SpecimenDiffRow) => <Badge tone={outcomeTone[row.outcome]}>{outcomeName[row.outcome]}</Badge>,
     },
-  ] satisfies ReadonlyArray<DataTableColumn<SpecimenDiffRow> & { readonly canSort?: false }>;
+  ]) as ReadonlyArray<DataTableColumn<SpecimenDiffRow> & { readonly canSort?: false }>;
 
   return (
     <Stack isCompact>
