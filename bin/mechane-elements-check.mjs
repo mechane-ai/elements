@@ -22,7 +22,17 @@ const MAX_METRIC_DETAIL_CHARS = 48;
 const MAX_EMPTY_STATE_BODY_CHARS = 160;
 const MIN_COLUMN_ARRAY_MATCHES = 2;
 
-const VISIBLE_LOADING_COPY_RE = /^(?:loading|checking|fetching)(?:$|[\s.…])/i;
+const VISIBLE_LOADING_COPY_RE = /^(?:loading|checking|fetching|initializing)\b/i;
+const RAW_JSON_TAB_RE = /^(?:raw\s+)?json$/i;
+const HEX_HASH_OR_UUID_RE =
+  /\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=[0-9a-f]*\d)[0-9a-f]{7,})\b/i;
+const METRIC_TEMPLATE_PATTERNS = [
+  /^0\s+\/\s+0(?:\s*\([^)]*\))?$/,
+  /^[+-]?0\s*%(?:\s*\(±\s*0\s*%?\))?$/,
+  /^[+-]?0\s*±\s*0\s*%?$/,
+  /^\$0(?:\s*\/\s*[a-z]+)?$/i,
+  /^[+-]?0\s*(?:ms|µs|us|ns|s|min|hr|hrs|h|bps|kbps|mbps|gbps|kb|mb|gb|tb|tok\/s|req\/s|ops\/s|\/s|x)$/i,
+];
 const NARRATING_UI_COPY_RE =
   /\b(?:(?:click|select|tap|hover(?:\s+over)?)\s+(?:any|a)\s+(?:row|cell|bar|point|item|card|column|tab|node|entry)|auto-(?:revalidating|updating|refreshing|polling|syncing)|updates?\s+automatically\s+every|use\s+the\s+(?:filters?|search|controls?|buttons?|dropdown|tabs?)\s+(?:above|below|to))\b/i;
 const VISIBLE_LOADING_PROPS = new Set([
@@ -37,6 +47,7 @@ const VISIBLE_LOADING_PROPS = new Set([
   'eyebrow',
 ]);
 const NARRATING_COPY_PROPS = new Set(['caption', 'detail', 'description']);
+const NARRATING_COPY_TEXT_COMPONENTS = new Set(['Muted', 'Text', 'p']);
 const HEADER_BADGE_COMPONENTS = new Set(['Badge', 'Status']);
 const PAGE_HEADER_HOST_COMPONENTS = new Set([
   'WorkspacePage',
@@ -441,6 +452,181 @@ function staticStringOf(rawNode) {
     if (valueRecord !== null && typeof valueRecord.cooked === 'string') {
       return valueRecord.cooked;
     }
+  }
+
+  return null;
+}
+
+/**
+ * Extracts static string text, or the leading static quasi of a TemplateLiteral with expressions.
+ *
+ * @param {unknown} rawNode Expression or JSXAttribute.value node.
+ * @returns {string | null} Static string or leading template literal chunk, or null.
+ */
+function leadingStaticTextOf(rawNode) {
+  const staticStr = staticStringOf(rawNode);
+
+  if (staticStr !== null) {
+    return staticStr;
+  }
+
+  const node = toNode(rawNode);
+
+  if (node === null) {
+    return null;
+  }
+
+  if (node.type === 'JSXExpressionContainer') {
+    return leadingStaticTextOf(node.expression);
+  }
+
+  if (
+    node.type === 'TSAsExpression' ||
+    node.type === 'TSSatisfiesExpression' ||
+    node.type === 'TSTypeAssertion' ||
+    node.type === 'ParenthesizedExpression'
+  ) {
+    return leadingStaticTextOf(node.expression);
+  }
+
+  if (node.type === 'TemplateLiteral') {
+    const quasis = toNodeArray(node.quasis);
+    const first = quasis.at(0);
+    const valueRecord = toNode(first?.value);
+
+    if (valueRecord !== null && typeof valueRecord.cooked === 'string') {
+      return valueRecord.cooked;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Extracts all static text chunks from a string literal or TemplateLiteral quasis joined by spaces.
+ *
+ * @param {unknown} rawNode Expression or JSXAttribute.value node.
+ * @returns {string | null} Combined static text or null when not a string/template node.
+ */
+function staticQuasisTextOf(rawNode) {
+  const staticStr = staticStringOf(rawNode);
+
+  if (staticStr !== null) {
+    return staticStr;
+  }
+
+  const node = toNode(rawNode);
+
+  if (node === null) {
+    return null;
+  }
+
+  if (node.type === 'JSXExpressionContainer') {
+    return staticQuasisTextOf(node.expression);
+  }
+
+  if (node.type === 'TemplateLiteral') {
+    const chunks = toNodeArray(node.quasis)
+      .map((quasi) => {
+        const valueRecord = toNode(quasi.value);
+
+        return valueRecord !== null && typeof valueRecord.cooked === 'string' ? valueRecord.cooked : '';
+      })
+      .filter((chunk) => chunk.length > 0);
+
+    return chunks.length > 0 ? chunks.join(' ') : null;
+  }
+
+  return null;
+}
+
+/**
+ * Checks whether a TemplateLiteral represents a formatted numeric ratio, percentage, confidence interval, or unit metric.
+ *
+ * @param {AstNode} templateNode TemplateLiteral AST node.
+ * @returns {boolean} True when the template literal shape matches a quantitative metric format.
+ */
+function isMetricTemplateLiteral(templateNode) {
+  if (templateNode.type !== 'TemplateLiteral' || toNodeArray(templateNode.expressions).length === 0) {
+    return false;
+  }
+
+  const quasis = toNodeArray(templateNode.quasis).map((quasi) => {
+    const valueRecord = toNode(quasi.value);
+
+    return valueRecord !== null && typeof valueRecord.cooked === 'string' ? valueRecord.cooked : '';
+  });
+  const skeleton = quasis.join('0').trim();
+
+  return METRIC_TEMPLATE_PATTERNS.some((pattern) => pattern.test(skeleton));
+}
+
+/**
+ * Inspects a callback expression or function body for a returned metric-shaped TemplateLiteral.
+ *
+ * @param {unknown} rawNode Callback or expression AST node.
+ * @returns {number | null} Character offset of the matching TemplateLiteral, or null.
+ */
+function findMetricTemplateOffset(rawNode) {
+  const node = toNode(rawNode);
+
+  if (node === null) {
+    return null;
+  }
+
+  if (
+    node.type === 'TSAsExpression' ||
+    node.type === 'TSSatisfiesExpression' ||
+    node.type === 'TSTypeAssertion' ||
+    node.type === 'ParenthesizedExpression'
+  ) {
+    return findMetricTemplateOffset(node.expression);
+  }
+
+  if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
+    return findMetricTemplateOffset(node.body);
+  }
+
+  if (node.type === 'BlockStatement') {
+    for (const stmt of toNodeArray(node.body)) {
+      if (stmt.type === 'ReturnStatement') {
+        const offset = findMetricTemplateOffset(stmt.argument);
+
+        if (offset !== null) {
+          return offset;
+        }
+      } else if (stmt.type === 'IfStatement') {
+        const consequent = findMetricTemplateOffset(stmt.consequent);
+
+        if (consequent !== null) {
+          return consequent;
+        }
+
+        const alternate = findMetricTemplateOffset(stmt.alternate);
+
+        if (alternate !== null) {
+          return alternate;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  if (node.type === 'ReturnStatement') {
+    return findMetricTemplateOffset(node.argument);
+  }
+
+  if (node.type === 'ConditionalExpression') {
+    return findMetricTemplateOffset(node.consequent) ?? findMetricTemplateOffset(node.alternate);
+  }
+
+  if (node.type === 'LogicalExpression') {
+    return findMetricTemplateOffset(node.left) ?? findMetricTemplateOffset(node.right);
+  }
+
+  if (node.type === 'TemplateLiteral' && isMetricTemplateLiteral(node)) {
+    return typeof node.start === 'number' ? node.start : 0;
   }
 
   return null;
@@ -1288,15 +1474,27 @@ function checkFile(filePath, cwd) {
       const labelProp = objectPropertyNode(obj, 'label');
       const label = labelProp === null ? null : staticStringOf(labelProp.value);
 
-      if (label !== null && label.trim().length > MAX_TAB_LABEL_CHARS) {
+      if (label !== null) {
+        const trimmed = label.trim();
         const offset = typeof labelProp?.start === 'number' ? labelProp.start : 0;
 
-        errors.push({
-          file: rel,
-          line: lineOf(source, offset),
-          rule: 'mechane/concise-ui-labels',
-          message: `Tab label "${label.trim()}" is ${label.trim().length} chars (max ${MAX_TAB_LABEL_CHARS}). Keep tab labels concise.`,
-        });
+        if (trimmed.length > MAX_TAB_LABEL_CHARS) {
+          errors.push({
+            file: rel,
+            line: lineOf(source, offset),
+            rule: 'mechane/concise-ui-labels',
+            message: `Tab label "${trimmed}" is ${trimmed.length} chars (max ${MAX_TAB_LABEL_CHARS}). Keep tab labels concise.`,
+          });
+        }
+
+        if (RAW_JSON_TAB_RE.test(trimmed)) {
+          errors.push({
+            file: rel,
+            line: lineOf(source, offset),
+            rule: 'mechane/no-raw-json-tab',
+            message: `Do not expose a top-level "${trimmed}" tab. Tuck <JsonViewer> inside a collapsible <Details> block within a primary tab instead.`,
+          });
+        }
       }
     }
   }
@@ -1483,7 +1681,7 @@ function checkFile(filePath, cwd) {
 
     if (record.type === 'Property') {
       const keyName = propertyKeyName(record);
-      const valueNode = toNode(record.value);
+      const valueNode = unwrapExpression(record.value);
 
       if (keyName === 'tabs' && valueNode?.type === 'ArrayExpression') {
         checkTabLabels(valueNode);
@@ -1573,6 +1771,21 @@ function checkFile(filePath, cwd) {
           const secStart = typeof secondaryProp.start === 'number' ? secondaryProp.start : startOffset;
 
           checkSecondaryProse(secondaryProp.value, secStart);
+        }
+
+        if (name === 'text') {
+          const textProp = objectPropertyNode(firstArg, 'text');
+          const metricOffset = textProp === null ? null : findMetricTemplateOffset(textProp.value);
+
+          if (metricOffset !== null) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, metricOffset),
+              rule: 'mechane/prefer-metric-column',
+              message:
+                'tableColumns.text(...) returns a formatted numeric ratio/percent/unit template literal. Use tableColumns.metric(...) for right-aligned tabular numeric formatting.',
+            });
+          }
         }
 
         const specObj = unwrapExpression(firstArg);
@@ -1857,7 +2070,20 @@ function checkFile(filePath, cwd) {
         const linksExpr = linksVal?.type === 'JSXExpressionContainer' ? unwrapExpression(linksVal.expression) : null;
 
         if (linksExpr?.type === 'ArrayExpression') {
-          for (const element of toNodeArray(linksExpr.elements)) {
+          const elements = toNodeArray(linksExpr.elements);
+          const hasSpread = elements.some((element) => element.type === 'SpreadElement');
+
+          if (!hasSpread && elements.length <= 1) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, startOffset),
+              rule: 'mechane/no-single-icon-rail',
+              message:
+                'Do not render <NavigationRail> with 1 or fewer links. Remove NavigationRail and place account/settings links in AppShell.sidebarFooter.',
+            });
+          }
+
+          for (const element of elements) {
             const obj = unwrapExpression(element);
             const labelProp = obj === null ? null : objectPropertyNode(obj, 'label');
             const navLabel = labelProp === null ? null : staticStringOf(labelProp.value);
@@ -1873,6 +2099,57 @@ function checkFile(filePath, cwd) {
               });
             }
           }
+        }
+      }
+
+      if (canonical === 'SidebarBrand' || canonical === 'SidebarSwitcher') {
+        const checkedProps = canonical === 'SidebarBrand' ? ['title', 'subtitle'] : ['title', 'eyebrow'];
+
+        for (const propName of checkedProps) {
+          const propAttr = getJsxAttr(opening, propName);
+
+          if (propAttr === undefined) {
+            continue;
+          }
+
+          const propOffset = typeof propAttr.start === 'number' ? propAttr.start : startOffset;
+
+          if (canonical === 'SidebarBrand' && propName === 'subtitle') {
+            const subtitleText = staticQuasisTextOf(propAttr.value);
+            const hashMatch = subtitleText === null ? null : HEX_HASH_OR_UUID_RE.exec(subtitleText);
+
+            if (hashMatch !== null) {
+              errors.push({
+                file: rel,
+                line: lineOf(source, propOffset),
+                rule: 'mechane/concise-ui-labels',
+                message: `SidebarBrand subtitle contains raw hash or UUID "${hashMatch[0]}". Keep sidebar headers human-readable and move build/commit identifiers into Details or Settings.`,
+              });
+              continue;
+            }
+          }
+
+          const propVal = staticStringOf(propAttr.value);
+
+          if (propVal !== null && propVal.trim().length > MAX_NAV_LABEL_CHARS) {
+            errors.push({
+              file: rel,
+              line: lineOf(source, propOffset),
+              rule: 'mechane/concise-ui-labels',
+              message: `${canonical} ${propName} "${propVal.trim()}" is ${propVal.trim().length} chars (max ${MAX_NAV_LABEL_CHARS}). Keep sidebar header labels concise.`,
+            });
+          }
+        }
+      }
+
+      if (
+        NARRATING_COPY_TEXT_COMPONENTS.has(canonical) &&
+        !context.ancestors.some((ancestor) => NARRATING_COPY_TEXT_COMPONENTS.has(ancestor) || ancestor === 'EmptyState')
+      ) {
+        const bodyText = jsxStaticText(children);
+
+        if (bodyText.length > 0) {
+          checkNarratingCopy(bodyText, startOffset);
         }
       }
 
@@ -1903,19 +2180,19 @@ function checkFile(filePath, cwd) {
             continue;
           }
 
-          const attrStr = staticStringOf(attr.value);
-
-          if (attrStr === null) {
-            continue;
-          }
-
           const attrStart = typeof attr.start === 'number' ? attr.start : startOffset;
 
           if (!isElementHidden && VISIBLE_LOADING_PROPS.has(attrName)) {
-            checkVisibleLoadingCopy(attrStr, attrStart);
+            const leadingAttrStr = leadingStaticTextOf(attr.value);
+
+            if (leadingAttrStr !== null) {
+              checkVisibleLoadingCopy(leadingAttrStr, attrStart);
+            }
           }
 
-          if (NARRATING_COPY_PROPS.has(attrName)) {
+          const attrStr = staticStringOf(attr.value);
+
+          if (attrStr !== null && NARRATING_COPY_PROPS.has(attrName)) {
             checkNarratingCopy(attrStr, attrStart);
           }
         }
@@ -1927,12 +2204,12 @@ function checkFile(filePath, cwd) {
 
               checkVisibleLoadingCopy(child.value, childOffset);
             } else if (child.type === 'JSXExpressionContainer') {
-              const staticChild = staticStringOf(child.expression);
+              const leadingChild = leadingStaticTextOf(child.expression);
 
-              if (staticChild !== null) {
+              if (leadingChild !== null) {
                 const childOffset = typeof child.start === 'number' ? child.start : startOffset;
 
-                checkVisibleLoadingCopy(staticChild, childOffset);
+                checkVisibleLoadingCopy(leadingChild, childOffset);
               }
             }
           }

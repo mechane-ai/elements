@@ -31,6 +31,7 @@ const styles = stylex.create({
   page: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0, minHeight: 0 },
   section: { minWidth: 0 },
   sectionFill: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0, minHeight: 0 },
+  controlsHost: { display: 'flex', alignItems: 'center', minWidth: 0, flexShrink: 1 },
   back: {
     'display': 'inline-flex',
     'alignItems': 'center',
@@ -317,7 +318,9 @@ function CollectionFrame<Row extends object>({
   const headerActions = hasHeaderActions ? (
     <>
       {collectionControls.actions !== undefined && (
-        <span data-mechane-collection-controls="">{collectionControls.actions}</span>
+        <span data-mechane-collection-controls="" {...stylex.props(styles.controlsHost)}>
+          {collectionControls.actions}
+        </span>
       )}
       {typedHeaderActions}
       {hasStaleRefreshFailure && (

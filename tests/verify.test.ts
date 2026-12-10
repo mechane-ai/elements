@@ -450,4 +450,240 @@ await describe('@mechane-ai/elements/verify synchronous DOM verifiers', async ()
       `Expected toolbar-wrapped violation, got: ${JSON.stringify(report.violations)}`,
     );
   });
+
+  await test('verifyMechaneDocument detects duplicate-tab-heading on route-backed PageNavigation tabs', () => {
+    const routeTabViolationRoot = el('div', {}, [
+      el('main', { 'data-mechane-page': 'workspace', 'data-page-viewport': '' }, [
+        el('header', { 'data-mechane-toolbar': '' }, [el('h1', {}, [], 'Overview')]),
+        el('div', { 'data-mechane-tab-bar': 'top' }, [
+          el('nav', {}, [
+            el('a', { 'href': '/overview', 'aria-current': 'page' }, [], 'Overview'),
+            el('a', { href: '/runs' }, [], 'Runs'),
+          ]),
+        ]),
+        el('section', { 'data-mechane-block': 'surface', 'data-mechane-bleed': 'inset' }, [
+          el('h2', {}, [], 'Overview'),
+        ]),
+      ]),
+    ]);
+
+    const violationReport = verifyMechaneDocument(asParentNode(routeTabViolationRoot));
+
+    assert.equal(violationReport.isPassed, false);
+    assert.ok(
+      violationReport.violations.some((violation) => violation.code === 'duplicate-tab-heading'),
+      `Expected duplicate-tab-heading on route tab, got: ${JSON.stringify(violationReport.violations)}`,
+    );
+
+    // Distinct body heading passes even if toolbar <h1> matches the active route tab label.
+    const routeTabCleanRoot = el('div', {}, [
+      el('main', { 'data-mechane-page': 'workspace', 'data-page-viewport': '' }, [
+        el('header', { 'data-mechane-toolbar': '' }, [el('h1', {}, [], 'Overview')]),
+        el('div', { 'data-mechane-tab-bar': 'top' }, [
+          el('nav', {}, [
+            el('a', { 'href': '/overview', 'aria-current': 'page' }, [], 'Overview'),
+            el('a', { href: '/runs' }, [], 'Runs'),
+          ]),
+        ]),
+        el('section', { 'data-mechane-block': 'surface', 'data-mechane-bleed': 'inset' }, [
+          el('h2', {}, [], 'Latency distribution'),
+        ]),
+      ]),
+    ]);
+
+    const cleanReport = verifyMechaneDocument(asParentNode(routeTabCleanRoot));
+
+    assert.equal(cleanReport.isPassed, true, formatVerifyReport(cleanReport));
+  });
+
+  await test('verifyMechanePage skips flush-tab-to-full-bleed-gap after summary block and flags real gap and cell overflow', async () => {
+    type Rect = { width: number; height: number; top: number; bottom: number; left: number; right: number };
+
+    class LayoutMockNode extends MockNode {
+      readonly rect: Rect;
+      readonly scrollHeight: number;
+      readonly clientHeight: number;
+
+      constructor(
+        tagName: string,
+        attrs: AttrMap,
+        children: ReadonlyArray<MockNode>,
+        text: string,
+        rect: Rect,
+        scrollHeight = rect.height,
+        clientHeight = rect.height,
+      ) {
+        super(tagName, attrs, children, text);
+        this.rect = rect;
+        this.scrollHeight = scrollHeight;
+        this.clientHeight = clientHeight;
+      }
+
+      getBoundingClientRect(): Rect {
+        return this.rect;
+      }
+    }
+
+    const fullRect = (top: number, height: number): Rect => ({
+      width: 1000,
+      height,
+      top,
+      bottom: top + height,
+      left: 0,
+      right: 1000,
+    });
+
+    const runWithFakeDom = async (docNode: LayoutMockNode) => {
+      const fakePage: VerifyPageLike = {
+        evaluate: async (fn, arg) => {
+          const previousDoc = globalThis.document;
+          const previousWin = globalThis.window;
+
+          const fakeDoc = {
+            documentElement: { scrollWidth: 1000 },
+            querySelectorAll: (selector: string) => docNode.querySelectorAll(selector),
+            querySelector: (selector: string) => docNode.querySelector(selector),
+          };
+
+          const fakeWin = {
+            innerWidth: 1000,
+            getComputedStyle: () => ({
+              display: 'block',
+              visibility: 'visible',
+              clipPath: 'none',
+              width: '1000px',
+              height: '48px',
+            }),
+          };
+
+          Object.defineProperty(globalThis, 'document', { value: fakeDoc, configurable: true });
+          Object.defineProperty(globalThis, 'window', { value: fakeWin, configurable: true });
+
+          try {
+            return fn(arg);
+          } finally {
+            Object.defineProperty(globalThis, 'document', { value: previousDoc, configurable: true });
+            Object.defineProperty(globalThis, 'window', { value: previousWin, configurable: true });
+          }
+        },
+      };
+
+      return verifyMechanePage(fakePage);
+    };
+
+    // Case 1: summary block precedes full-bleed surface -> NO flush-tab-to-full-bleed-gap false positive.
+    const summaryThenFull = new LayoutMockNode(
+      'div',
+      {},
+      [
+        new LayoutMockNode(
+          'main',
+          { 'data-mechane-page': 'workspace', 'data-page-viewport': '' },
+          [
+            new LayoutMockNode('div', { 'data-mechane-tab-bar': 'top' }, [], '', fullRect(48, 40)),
+            new LayoutMockNode(
+              'div',
+              { role: 'tabpanel' },
+              [
+                new LayoutMockNode(
+                  'div',
+                  { 'data-mechane-block': 'summary', 'data-mechane-bleed': 'inset' },
+                  [],
+                  '',
+                  fullRect(88, 120),
+                ),
+                new LayoutMockNode(
+                  'div',
+                  { 'data-mechane-block': 'surface', 'data-mechane-bleed': 'full' },
+                  [],
+                  '',
+                  fullRect(208, 400),
+                ),
+              ],
+              '',
+              fullRect(88, 520),
+            ),
+          ],
+          '',
+          fullRect(0, 608),
+        ),
+      ],
+      '',
+      fullRect(0, 608),
+    );
+
+    const summaryReport = await runWithFakeDom(summaryThenFull);
+
+    assert.equal(summaryReport.isPassed, true, formatVerifyReport(summaryReport));
+
+    // Case 2: full-bleed surface IS first visible block with 24px gap AND table cell overflows vertically.
+    const gapAndOverflow = new LayoutMockNode(
+      'div',
+      {},
+      [
+        new LayoutMockNode(
+          'main',
+          { 'data-mechane-page': 'workspace', 'data-page-viewport': '' },
+          [
+            new LayoutMockNode('div', { 'data-mechane-tab-bar': 'top' }, [], '', fullRect(48, 40)),
+            new LayoutMockNode(
+              'div',
+              { role: 'tabpanel' },
+              [
+                new LayoutMockNode(
+                  'div',
+                  { 'data-mechane-block': 'surface', 'data-mechane-bleed': 'full' },
+                  [
+                    new LayoutMockNode(
+                      'table',
+                      { 'data-mechane-table': '' },
+                      [
+                        new LayoutMockNode(
+                          'tbody',
+                          {},
+                          [
+                            new LayoutMockNode(
+                              'tr',
+                              {},
+                              [new LayoutMockNode('td', {}, [], 'Overflowing cell', fullRect(112, 48), 80, 48)],
+                              '',
+                              fullRect(112, 48),
+                            ),
+                          ],
+                          '',
+                          fullRect(112, 48),
+                        ),
+                      ],
+                      '',
+                      fullRect(112, 48),
+                    ),
+                  ],
+                  '',
+                  fullRect(112, 400),
+                ),
+              ],
+              '',
+              fullRect(88, 424),
+            ),
+          ],
+          '',
+          fullRect(0, 512),
+        ),
+      ],
+      '',
+      fullRect(0, 512),
+    );
+
+    const gapReport = await runWithFakeDom(gapAndOverflow);
+    const gapCodes = new Set(gapReport.violations.map((violation) => violation.code));
+
+    assert.ok(
+      gapCodes.has('flush-tab-to-full-bleed-gap'),
+      `Expected gap violation, got: ${JSON.stringify([...gapCodes])}`,
+    );
+    assert.ok(
+      gapCodes.has('table-cell-overflow'),
+      `Expected table-cell-overflow, got: ${JSON.stringify([...gapCodes])}`,
+    );
+  });
 });

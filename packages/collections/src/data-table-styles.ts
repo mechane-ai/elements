@@ -48,6 +48,9 @@ export const tableStyles = stylex.create({
   auto: { tableLayout: 'auto' },
   compactColumn: { width: '1%', whiteSpace: 'nowrap' },
   flexibleColumn: { width: 'auto' },
+  flexiblePrimaryHeader: { minWidth: 160 },
+  flexibleTextHeader: { minWidth: 112 },
+  flexibleCell: { width: 'auto', maxWidth: 0 },
   minimumWidth: (width: number, compactWidth: number) => ({
     minWidth: { default: width, [conditions.compactTable]: compactWidth },
   }),

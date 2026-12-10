@@ -13,9 +13,9 @@ export type NonRefreshLabel<Label extends string = string> =
     ? never
     : Label;
 
-type ForbiddenLoadingPrefix = 'loading' | 'checking' | 'fetching';
+type ForbiddenLoadingPrefix = 'loading' | 'checking' | 'fetching' | 'initializing';
 
-/** Compile-time guard forbidding visible "Loading…", "Checking…", and "Fetching…" labels in titles and headings. */
+/** Compile-time guard forbidding visible "Loading…", "Checking…", "Fetching…", and "Initializing…" labels in titles and headings. */
 export type NonLoadingLabel<Label extends string = string> =
   Lowercase<Label> extends
     | ForbiddenLoadingPrefix

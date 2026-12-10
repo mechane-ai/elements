@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
 import { Badge, CopyValue, Identifier, Status, TextLink } from '../../core/src/index.ts';
 import { spacing } from '../../foundations/src/tokens.stylex.ts';
+import { DEFAULT_METRIC_MIN_WIDTH } from './data-table-geometry.ts';
 import type { DataTableColumn, DataTableColumnRole } from './data-table-layout.tsx';
 import { DataTableText } from './data-table-text.tsx';
 import { Timestamp } from './timestamp.tsx';
@@ -81,6 +82,8 @@ type MetricColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<Can
   readonly sortValue?: ((row: Row) => number | null | undefined) | undefined;
   readonly secondary?: ((row: Row) => string | null | undefined) | undefined;
   readonly fallback?: string | undefined;
+  /** Minimum width hint in CSS pixels for fixed/virtualized tables (defaults to 128px). */
+  readonly minWidth?: number | undefined;
 };
 
 type TimestampColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
@@ -380,6 +383,7 @@ export const tableColumns = {
       id: spec.id,
       label: spec.label,
       role: 'number',
+      minimumWidth: spec.minWidth ?? DEFAULT_METRIC_MIN_WIDTH,
       ...baseColumnProps(spec),
       ...(spec.sortValue !== undefined && { sortValue: spec.sortValue }),
       cell: (row): ReactNode => {

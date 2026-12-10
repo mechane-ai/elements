@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import {
   computeColumnMinimumWidth,
+  DEFAULT_METRIC_MIN_WIDTH,
   hasOpposingAlignGutter,
   isCompactIntrinsicRole,
   prepareColumns,
@@ -25,6 +26,7 @@ export type LabelGuardChecks = readonly [
   AssertNever<NonLoadingLabel<'Loading...'>>,
   AssertNever<NonLoadingLabel<'Checking session'>>,
   AssertNever<NonLoadingLabel<'Fetching runs'>>,
+  AssertNever<NonLoadingLabel<'Initializing workspace'>>,
   AssertNever<NonLoadingNode<'Loading…'>>,
   AssertString<NonLoadingLabel<'Evaluation runs'>>,
   AssertString<NonLoadingLabel<string>>,
@@ -116,18 +118,90 @@ await describe('DataTable geometry, alignment, and opposing-alignment gutter', a
     // In compact mode, index 3 (isSecondary) is hidden, so index 4 follows index 2 (number -> end): gutter required!
     assert.equal(hasOpposingAlignGutter(columns, 4, true), true);
   });
+
+  await test('adds +16px opposing gutter to computeColumnMinimumWidth, prepareColumns, and tableWidths', () => {
+    const baseStatusWidth = computeColumnMinimumWidth({ label: 'Pass Rate Outcome', role: 'status', canSort: true });
+    const gutterStatusWidth = computeColumnMinimumWidth(
+      { label: 'Pass Rate Outcome', role: 'status', canSort: true },
+      { hasOpposingGutter: true },
+    );
+
+    assert.equal(gutterStatusWidth, baseStatusWidth + 16);
+
+    const columns: ReadonlyArray<DataTableColumnLayout & { readonly canSort?: boolean }> = [
+      { id: 'score', label: 'Score', role: 'number' },
+      { id: 'suite', label: 'Suite', role: 'text', isSecondary: true },
+      { id: 'status', label: 'Pass Rate Outcome', role: 'status', canSort: true },
+    ];
+
+    const desktopPrepared = prepareColumns(columns, true, false);
+    const compactPrepared = prepareColumns(columns, true, true);
+
+    assert.equal(desktopPrepared[1]?.width, computeColumnMinimumWidth(columns[1]!, { hasOpposingGutter: true }));
+    assert.equal(desktopPrepared[2]?.width, baseStatusWidth);
+    assert.equal(compactPrepared[2]?.width, baseStatusWidth + 16);
+
+    const widths = tableWidths(columns, 0);
+
+    assert.equal(
+      widths.compactWidth,
+      computeColumnMinimumWidth(columns[0]!) + computeColumnMinimumWidth(columns[2]!, { hasOpposingGutter: true }),
+    );
+  });
+
+  await test('gives tableColumns.metric a comfortable minimum width (>= 116px) and optional minWidth hint', () => {
+    const defaultWidth = computeColumnMinimumWidth({
+      label: 'Win',
+      role: 'number',
+      minimumWidth: DEFAULT_METRIC_MIN_WIDTH,
+    });
+    const shortWidth = computeColumnMinimumWidth({
+      label: 'CI',
+      role: 'number',
+      minimumWidth: DEFAULT_METRIC_MIN_WIDTH,
+    });
+    const customWidth = computeColumnMinimumWidth({ label: 'Pass', role: 'number', minimumWidth: 152 });
+    const columnsSource = readFileSync(resolve(REPO_ROOT, 'packages/collections/src/columns.tsx'), 'utf8');
+
+    assert.ok(defaultWidth >= 116, `Expected default metric width >= 116, got ${defaultWidth}`);
+    assert.ok(shortWidth >= 116, `Expected 2-char metric width >= 116, got ${shortWidth}`);
+    assert.equal(customWidth, 152);
+    assert.match(columnsSource, /readonly minWidth\?:\s*number \| undefined/);
+    assert.match(columnsSource, /minimumWidth:\s*spec\.minWidth \?\? DEFAULT_METRIC_MIN_WIDTH/);
+  });
+
+  await test('bounds non-virtualized auto table flexible cells with maxWidth: 0 so long primary strings truncate', () => {
+    const stylesSource = readFileSync(resolve(REPO_ROOT, 'packages/collections/src/data-table-styles.ts'), 'utf8');
+    const rowsSource = readFileSync(resolve(REPO_ROOT, 'packages/collections/src/data-table-rows.tsx'), 'utf8');
+
+    assert.match(stylesSource, /flexibleCell:\s*\{\s*width:\s*'auto',\s*maxWidth:\s*0\s*\}/);
+    assert.match(stylesSource, /flexiblePrimaryHeader:\s*\{\s*minWidth:\s*\d+\s*\}/);
+    assert.match(rowsSource, /styles\.flexibleCell/);
+    assert.match(rowsSource, /styles\.flexiblePrimaryHeader/);
+  });
 });
 
 await describe('Single-row PageToolbar, WorkspacePage breadcrumb, and SidebarSwitcher invariants', async () => {
-  await test('PageToolbar locks height to pageGeometry.toolbarHeight with nowrap and overflow hidden', () => {
+  await test('PageToolbar locks height to pageGeometry.toolbarHeight, shrinks actions, and compacts padding', () => {
     const source = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/page-toolbar.tsx'), 'utf8');
+    const controlsSource = readFileSync(
+      resolve(REPO_ROOT, 'packages/collections/src/use-collection-controls.tsx'),
+      'utf8',
+    );
 
     assert.match(
       source,
       /toolbar:\s*\{[\s\S]*?flexWrap:\s*'nowrap'[\s\S]*?overflow:\s*'hidden'[\s\S]*?height:\s*pageGeometry\.toolbarHeight/,
     );
-    assert.match(source, /actions:\s*\{[\s\S]*?flexWrap:\s*'nowrap'[\s\S]*?height:\s*pageGeometry\.toolbarHeight/);
+    assert.match(
+      source,
+      /actions:\s*\{[\s\S]*?flexWrap:\s*'nowrap'[\s\S]*?height:\s*pageGeometry\.toolbarHeight[\s\S]*?flexShrink:\s*1/,
+    );
+    assert.match(source, /\[frameConditions\.toolbarCompact\]/);
     assert.doesNotMatch(source, /minHeight:\s*pageGeometry\.toolbarHeight/);
+    assert.match(controlsSource, /search !== undefined && !isOpen/);
+    assert.match(controlsSource, /flex:\s*'0 1 clamp\(110px, 34cqi, 240px\)'/);
+    assert.match(controlsSource, /minWidth:\s*96/);
   });
 
   await test('WorkspacePage renders explicit / breadcrumb separators without nesting <nav>', () => {
@@ -139,13 +213,18 @@ await describe('Single-row PageToolbar, WorkspacePage breadcrumb, and SidebarSwi
     assert.match(source, /styles\.breadcrumbAncestor/);
   });
 
-  await test('SidebarSwitcher contract and static/interactive rendering exist', () => {
+  await test('SidebarSwitcher fits 2-line eyebrow+title and renders collapsed monogram + tooltip', () => {
     assert.equal(sampleSwitcherProps.options.length, 2);
     const source = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/sidebar.tsx'), 'utf8');
 
     assert.match(source, /export function SidebarSwitcher/);
     assert.match(source, /data-mechane-sidebar-switcher="static"/);
     assert.match(source, /<ChevronsUpDown/);
+    assert.match(source, /switcherTwoLine:/);
+    assert.match(source, /'?maxHeight'?:\s*\{\s*default:\s*40/);
+    assert.match(source, /data-mechane-sidebar-monogram=""/);
+    assert.match(source, /title\.trim\(\)\.slice\(0,\s*1\)\.toUpperCase\(\)/);
+    assert.match(source, /<Tooltip\.Popup side="right">\{title\}<\/Tooltip\.Popup>/);
   });
 
   await test('tableColumns.metric helper uses number role with sortValue support', () => {

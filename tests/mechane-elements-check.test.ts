@@ -463,4 +463,213 @@ await describe('mechane-elements-check AST checker', async () => {
       `Expected 5 concise-ui-labels errors, got: ${JSON.stringify(conciseErrors)}`,
     );
   });
+
+  await test('catches no-single-icon-rail on NavigationRail with <= 1 static link while allowing >= 2 or spreads', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'rail.tsx': [
+        "import { NavigationRail } from '@mechane-ai/elements/layout';",
+        'const dynamicLinks = [{ label: "A", href: "/a", icon: null }, { label: "B", href: "/b", icon: null }];',
+        'export function RailViews() {',
+        '  return (',
+        '    <div>',
+        '      <NavigationRail label="Areas" links={[{ label: "Home", href: "/", icon: null }]} />',
+        '      <NavigationRail label="Empty" links={[]} />',
+        '      <NavigationRail label="Valid" links={[{ label: "Runs", href: "/runs", icon: null }, { label: "Models", href: "/models", icon: null }]} />',
+        '      <NavigationRail label="Spread" links={[...dynamicLinks]} />',
+        '    </div>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['rail.tsx'], { cwd: directory });
+    const railErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-single-icon-rail');
+
+    assert.equal(
+      railErrors.length,
+      EXPECTED_TWO_FINDINGS,
+      `Expected 2 no-single-icon-rail errors, got: ${JSON.stringify(railErrors)}`,
+    );
+  });
+
+  await test('catches no-raw-json-tab in WorkspacePage tabs and RecordPage.View items', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'json-tabs.tsx': [
+        "import { RecordPage, WorkspacePage } from '@mechane-ai/elements/layout';",
+        'export function JsonTabs() {',
+        '  return (',
+        '    <div>',
+        '      <WorkspacePage',
+        '        title="Runs"',
+        '        body={{',
+        '          kind: "tabs",',
+        '          label: "Views",',
+        '          tabs: [',
+        '            { id: "summary", label: "Summary", content: { kind: "single", surface: <div /> } },',
+        '            { id: "json", label: "Raw JSON", content: { kind: "single", surface: <div /> } },',
+        '          ],',
+        '        }}',
+        '      />',
+        '      <RecordPage.View',
+        '        backLabel="Runs"',
+        '        backHref="/runs"',
+        '        title="Run 42"',
+        '        body={{',
+        '          kind: "tabs",',
+        '          label: "Sections",',
+        '          items: [',
+        '            { id: "details", label: "Details", content: <div /> },',
+        '            { id: "raw", label: "JSON", content: <div /> },',
+        '          ],',
+        '        }}',
+        '      />',
+        '    </div>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['json-tabs.tsx'], { cwd: directory });
+    const jsonErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-raw-json-tab');
+
+    assert.equal(
+      jsonErrors.length,
+      EXPECTED_TWO_FINDINGS,
+      `Expected 2 no-raw-json-tab errors, got: ${JSON.stringify(jsonErrors)}`,
+    );
+  });
+
+  await test('catches template-literal bypass on no-visible-loading-copy including Initializing', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'template-loading.tsx': [
+        "import { Muted, Text } from '@mechane-ai/elements';",
+        "import { WorkspacePage } from '@mechane-ai/elements/layout';",
+        'export function TemplateLoading({ scope }: { readonly scope: string }) {',
+        '  return (',
+        '    <WorkspacePage',
+        '      title={`Loading ${scope}…`}',
+        '      body={{',
+        '        kind: "single",',
+        '        surface: (',
+        '          <div>',
+        '            <Text>{`Initializing ${scope}`}</Text>',
+        '            <Muted>{`Fetching ${scope} runs`}</Muted>',
+        '            <Text>{`${scope} overview`}</Text>',
+        '            <span aria-label={`Loading ${scope}`}>Runs</span>',
+        '          </div>',
+        '        ),',
+        '      }}',
+        '    />',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['template-loading.tsx'], { cwd: directory });
+    const loadingErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-visible-loading-copy');
+    const EXPECTED_THREE_LOADING_FINDINGS = 3;
+
+    assert.equal(
+      loadingErrors.length,
+      EXPECTED_THREE_LOADING_FINDINGS,
+      `Expected 3 template-literal loading errors, got: ${JSON.stringify(loadingErrors)}`,
+    );
+  });
+
+  await test('catches no-narrating-ui-copy inside Muted, Text, and p children', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'narrating-text.tsx': [
+        "import { Muted, Text } from '@mechane-ai/elements';",
+        'export function NarratingText() {',
+        '  return (',
+        '    <div>',
+        '      <Muted>Click any row to open full trace details.</Muted>',
+        '      <Text>Use the filters above to narrow runs.</Text>',
+        '      <p>Updates automatically every 30s.</p>',
+        '      <Muted>Median over last 24h.</Muted>',
+        '    </div>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['narrating-text.tsx'], { cwd: directory });
+    const narratingErrors = report.errors.filter((finding) => finding.rule === 'mechane/no-narrating-ui-copy');
+    const EXPECTED_THREE_NARRATING_FINDINGS = 3;
+
+    assert.equal(
+      narratingErrors.length,
+      EXPECTED_THREE_NARRATING_FINDINGS,
+      `Expected 3 narrating errors across Muted, Text, and p, got: ${JSON.stringify(narratingErrors)}`,
+    );
+  });
+
+  await test('catches concise-ui-labels on SidebarBrand and SidebarSwitcher including hash/UUID subtitles', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'sidebar-labels.tsx': [
+        "import { SidebarBrand, SidebarSwitcher } from '@mechane-ai/elements/layout';",
+        'export function SidebarLabels() {',
+        '  return (',
+        '    <div>',
+        '      <SidebarBrand title="Enterprise Observability Platform Console" subtitle="a1b2c3d4" />',
+        '      <SidebarBrand title="Arena" subtitle="550e8400-e29b-41d4-a716-446655440000" />',
+        '      <SidebarBrand title="Arena" subtitle="Production" />',
+        '      <SidebarSwitcher',
+        '        label="Switch workspace"',
+        '        eyebrow="Long Unnecessary Workspace Eyebrow Label"',
+        '        title="Primary Evaluation Production Environment"',
+        '        value="a"',
+        '        options={[{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }]}',
+        '        onSelect={() => undefined}',
+        '      />',
+        '    </div>',
+        '  );',
+        '}',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['sidebar-labels.tsx'], { cwd: directory });
+    const conciseErrors = report.errors.filter((finding) => finding.rule === 'mechane/concise-ui-labels');
+    const EXPECTED_FIVE_SIDEBAR_FINDINGS = 5;
+
+    assert.equal(
+      conciseErrors.length,
+      EXPECTED_FIVE_SIDEBAR_FINDINGS,
+      `Expected 5 concise-ui-labels errors (title >28, hex subtitle, uuid subtitle, switcher eyebrow >28, switcher title >28), got: ${JSON.stringify(conciseErrors)}`,
+    );
+  });
+
+  await test('catches prefer-metric-column on numeric ratio/percent/unit tableColumns.text while allowing text templates', async (context) => {
+    const directory = await createFixtureProject(context, {
+      'metric-cols.tsx': [
+        "import { tableColumns } from '@mechane-ai/elements/collections';",
+        'type Row = {',
+        '  readonly id: string;',
+        '  readonly passed: number;',
+        '  readonly total: number;',
+        '  readonly rate: number;',
+        '  readonly latency: number;',
+        '  readonly org: string;',
+        '  readonly repo: string;',
+        '};',
+        'export const columns = [',
+        "  tableColumns.text<Row>({ id: 'ratio', label: 'Pass', text: (r) => `${r.passed} / ${r.total}` }),",
+        "  tableColumns.text<Row>({ id: 'pct', label: 'Rate', text: (r) => `${r.rate}%` }),",
+        "  tableColumns.text<Row>({ id: 'lat', label: 'Latency', text: (r) => (r.latency > 0 ? `${r.latency}ms` : '—') }),",
+        "  tableColumns.text<Row>({ id: 'slug', label: 'Repo', text: (r) => `${r.org}/${r.repo}` }),",
+        "  tableColumns.metric<Row>({ id: 'ok', label: 'Score', value: (r) => `${r.passed} / ${r.total}` }),",
+        '];',
+      ].join('\n'),
+    });
+
+    const report = checkElementsPaths(['metric-cols.tsx'], { cwd: directory });
+    const metricErrors = report.errors.filter((finding) => finding.rule === 'mechane/prefer-metric-column');
+    const EXPECTED_THREE_METRIC_FINDINGS = 3;
+
+    assert.equal(
+      metricErrors.length,
+      EXPECTED_THREE_METRIC_FINDINGS,
+      `Expected 3 prefer-metric-column errors (ratio, %, ms; ignoring org/repo and tableColumns.metric), got: ${JSON.stringify(metricErrors)}`,
+    );
+  });
 });

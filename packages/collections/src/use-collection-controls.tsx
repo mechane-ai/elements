@@ -22,7 +22,7 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     flexWrap: 'nowrap',
-    flexShrink: 0,
+    flexShrink: 1,
     justifyContent: 'flex-end',
     gap: spacing.sm,
     minWidth: 0,
@@ -32,7 +32,8 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     gap: spacing.xs,
-    width: 'clamp(120px, 40vw, 240px)',
+    flex: '0 1 clamp(110px, 34cqi, 240px)',
+    minWidth: 96,
     maxWidth: '100%',
   },
   input: { minWidth: 0, flex: 1 },
@@ -71,16 +72,21 @@ export function useCollectionControls({
   const trigger = useRef<HTMLButtonElement>(null);
   const collectionControls = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const pendingTriggerFocus = useRef(false);
   const selections = useMemo(() => Object.fromEntries(filters.map((group) => [group.id, group.value])), [filters]);
   const isUnavailable = isPlaceholder || !isReady;
   const isOpen = search !== undefined && (isFinding || search.value.length > 0);
 
   useLayoutEffect(() => {
     if (isFinding && !isPlaceholder && isReady) {
+      pendingTriggerFocus.current = false;
       input.current?.focus();
       input.current?.select();
+    } else if (!isOpen && pendingTriggerFocus.current) {
+      pendingTriggerFocus.current = false;
+      focusControl();
     }
-  }, [isFinding, isPlaceholder, isReady]);
+  }, [isFinding, isOpen, isPlaceholder, isReady]);
 
   function focusControl() {
     (trigger.current ?? collectionControls.current?.querySelector<HTMLButtonElement>('button'))?.focus();
@@ -99,8 +105,8 @@ export function useCollectionControls({
       dispatch({ options: () => search }, 'onChange', '', { reason, event });
     }
 
+    pendingTriggerFocus.current = true;
     setFinding(false);
-    focusControl();
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -149,7 +155,7 @@ export function useCollectionControls({
       return (
         active.closest('[data-table-query]') === region ||
         (active === region.ownerDocument.body &&
-          region.ownerDocument.querySelectorAll('[data-view-find-trigger]').length === 1)
+          region.ownerDocument.querySelectorAll('[data-view-find-trigger], [data-view-find]').length === 1)
       );
     },
   };
@@ -194,7 +200,7 @@ export function useCollectionControls({
         />
       }
     >
-      {search !== undefined && (
+      {search !== undefined && !isOpen && (
         <ToolbarButton
           disabled={isPlaceholder}
           render={

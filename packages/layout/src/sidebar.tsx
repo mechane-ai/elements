@@ -154,8 +154,9 @@ const styles = stylex.create({
     'gap': spacing.sm,
     'width': '100%',
     'minWidth': 0,
-    'height': { default: controls.height, [conditions.coarsePointer]: controls.coarseTarget },
-    'paddingBlock': 0,
+    'minHeight': { default: controls.height, [conditions.coarsePointer]: controls.coarseTarget },
+    'maxHeight': { default: 40, [conditions.coarsePointer]: controls.coarseTarget },
+    'paddingBlock': spacing.xxs,
     'paddingInline': spacing.xs,
     'borderWidth': 0,
     'borderRadius': radii.sm,
@@ -172,6 +173,24 @@ const styles = stylex.create({
       outlineColor: colors.focus,
       outlineOffset: -2,
     },
+  },
+  switcherTwoLine: { minHeight: { default: 38, [conditions.coarsePointer]: controls.coarseTarget } },
+  switcherMonogram: {
+    display: { default: 'inline-flex', [frameConditions.sidebarMobile]: 'none' },
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 24,
+    height: 24,
+    flexShrink: 0,
+    borderRadius: radii.sm,
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: colors.line,
+    color: colors.ink,
+    fontSize: typography.captionSize,
+    fontWeight: typography.mediumWeight,
+    lineHeight: 1,
   },
   switcherChevron: {
     display: 'inline-flex',
@@ -526,13 +545,22 @@ export function SidebarSwitcher<Value extends string = string>({
   const isCollapsed = sidebar !== null && !sidebar.isExpanded;
   const hasFooterActions = footerActions !== undefined && footerActions.length > 0;
   const isInteractive = options.length > 1 || hasFooterActions;
+  const hasIcon = icon !== undefined && icon !== null;
+  const monogram = title.trim().slice(0, 1).toUpperCase();
 
   const brandContent = (
     <>
-      {icon !== undefined && icon !== null && (
+      {hasIcon ? (
         <span aria-hidden {...stylex.props(styles.icon)}>
           {icon}
         </span>
+      ) : (
+        isCollapsed &&
+        monogram.length > 0 && (
+          <span aria-hidden data-mechane-sidebar-monogram="" {...stylex.props(styles.switcherMonogram)}>
+            {monogram}
+          </span>
+        )
       )}
       <div {...stylex.props(styles.brandText, isCollapsed && styles.collapsedLabel)}>
         {eyebrow !== undefined && <span {...stylex.props(styles.brandSubtitle)}>{eyebrow}</span>}
@@ -542,31 +570,61 @@ export function SidebarSwitcher<Value extends string = string>({
   );
 
   if (!isInteractive) {
-    return (
-      <div data-mechane-sidebar-switcher="static" {...stylex.props(styles.brand)}>
+    const staticBrand = (
+      <div
+        data-mechane-sidebar-switcher="static"
+        title={title}
+        {...stylex.props(styles.brand, isCollapsed && styles.collapsedButton)}
+      >
         {brandContent}
       </div>
     );
+
+    if (!isCollapsed) {
+      return staticBrand;
+    }
+
+    return (
+      <Tooltip.Root>
+        <Tooltip.Trigger render={staticBrand} />
+        <Tooltip.Popup side="right">{title}</Tooltip.Popup>
+      </Tooltip.Root>
+    );
   }
+
+  const trigger = (
+    <Menu.Trigger
+      render={
+        <button
+          type="button"
+          data-mechane-sidebar-switcher=""
+          aria-label={label}
+          title={title}
+          {...stylex.props(
+            styles.switcherTrigger,
+            eyebrow !== undefined && styles.switcherTwoLine,
+            isCollapsed && styles.collapsedButton,
+          )}
+        />
+      }
+    >
+      {brandContent}
+      <span aria-hidden {...stylex.props(styles.switcherChevron, isCollapsed && styles.collapsedLabel)}>
+        <ChevronsUpDown size={14} />
+      </span>
+    </Menu.Trigger>
+  );
 
   return (
     <Menu.Root>
-      <Menu.Trigger
-        render={
-          <button
-            type="button"
-            data-mechane-sidebar-switcher=""
-            aria-label={label}
-            title={title}
-            {...stylex.props(styles.switcherTrigger, isCollapsed && styles.collapsedButton)}
-          />
-        }
-      >
-        {brandContent}
-        <span aria-hidden {...stylex.props(styles.switcherChevron, isCollapsed && styles.collapsedLabel)}>
-          <ChevronsUpDown size={14} />
-        </span>
-      </Menu.Trigger>
+      {isCollapsed ? (
+        <Tooltip.Root>
+          <Tooltip.Trigger render={trigger} />
+          <Tooltip.Popup side="right">{title}</Tooltip.Popup>
+        </Tooltip.Root>
+      ) : (
+        trigger
+      )}
       <Menu.Popup side="bottom" align="start" sideOffset={4} aria-label={label} {...stylex.props(styles.switcherPopup)}>
         {options.length > 0 && (
           <Menu.RadioGroup

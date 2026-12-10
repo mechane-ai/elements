@@ -12,8 +12,11 @@ export type ColumnGeometry = {
 const HEADER_CHAR_WIDTH_PX = 7.5;
 const HEADER_CHROME_PX = 36;
 const HEADER_SORT_ICON_PX = 24;
+const OPPOSING_GUTTER_EXTRA_PX = 16;
 const COMPACT_NUMERIC_MIN_WIDTH = 56;
 const COMPACT_NUMERIC_LABEL_MAX_CHARS = 2;
+
+export const DEFAULT_METRIC_MIN_WIDTH = 128;
 
 export const columnGeometry = {
   primary: { minimumWidth: 240, isFlexible: true, shouldTruncate: true },
@@ -31,6 +34,7 @@ export type DataTableColumnLayout = {
   readonly label: string;
   readonly role: DataTableColumnRole;
   readonly width?: number;
+  readonly minimumWidth?: number | undefined;
   readonly isSecondary?: boolean;
   /** Match rich cell geometry on the first read, such as a label with a second line. */
   readonly placeholder?: ReactNode;
@@ -42,21 +46,29 @@ export function isCompactIntrinsicRole(role: DataTableColumnRole): boolean {
 
 /** Computes a header-fitting minimum column width in pixels for fixed/virtualized tables. */
 export function computeColumnMinimumWidth(
-  column: Pick<DataTableColumnLayout, 'label' | 'role' | 'width'> & { readonly canSort?: boolean | undefined },
+  column: Pick<DataTableColumnLayout, 'label' | 'role' | 'width' | 'minimumWidth'> & {
+    readonly canSort?: boolean | undefined;
+  },
+  options?: { readonly hasOpposingGutter?: boolean | undefined },
 ): number {
   if (column.width !== undefined) {
     return column.width;
   }
 
   const trimmedLabel = column.label.trim();
-  const isCompactNumeric = column.role === 'number' && trimmedLabel.length <= COMPACT_NUMERIC_LABEL_MAX_CHARS;
-  const roleMin = isCompactNumeric ? COMPACT_NUMERIC_MIN_WIDTH : columnGeometry[column.role].minimumWidth;
+  const isCompactNumeric =
+    column.role === 'number' &&
+    column.minimumWidth === undefined &&
+    trimmedLabel.length <= COMPACT_NUMERIC_LABEL_MAX_CHARS;
+  const roleMin =
+    column.minimumWidth ?? (isCompactNumeric ? COMPACT_NUMERIC_MIN_WIDTH : columnGeometry[column.role].minimumWidth);
   const headerMin =
     Math.ceil(column.label.length * HEADER_CHAR_WIDTH_PX) +
     HEADER_CHROME_PX +
     (column.canSort === true ? HEADER_SORT_ICON_PX : 0);
+  const gutterExtra = options?.hasOpposingGutter === true ? OPPOSING_GUTTER_EXTRA_PX : 0;
 
-  return Math.max(roleMin, headerMin);
+  return Math.max(roleMin, headerMin) + gutterExtra;
 }
 
 /**
@@ -88,14 +100,17 @@ export function hasOpposingAlignGutter(
 export function prepareColumns<Column extends DataTableColumnLayout & { readonly canSort?: boolean | undefined }>(
   columns: ReadonlyArray<Column>,
   isVirtualized = true,
+  isCompact = false,
 ) {
-  return columns.map((column) => {
+  return columns.map((column, index) => {
     if (!isVirtualized) {
       return column;
     }
 
     const geometry = columnGeometry[column.role];
-    const width = column.width ?? (geometry.isFlexible ? undefined : computeColumnMinimumWidth(column));
+    const hasOpposingGutter = hasOpposingAlignGutter(columns, index, isCompact);
+    const width =
+      column.width ?? (geometry.isFlexible ? undefined : computeColumnMinimumWidth(column, { hasOpposingGutter }));
 
     return { ...column, ...(width === undefined ? {} : { width }) };
   });
@@ -105,11 +120,19 @@ export function tableWidths(
   columns: ReadonlyArray<DataTableColumnLayout & { readonly canSort?: boolean | undefined }>,
   selectionWidth = 0,
 ) {
-  const minimumWidth = columns.reduce((total, column) => total + computeColumnMinimumWidth(column), selectionWidth);
+  const minimumWidth = columns.reduce(
+    (total, column, index) =>
+      total + computeColumnMinimumWidth(column, { hasOpposingGutter: hasOpposingAlignGutter(columns, index, false) }),
+    selectionWidth,
+  );
 
-  const compactWidth = columns
-    .filter((column) => column.isSecondary !== true)
-    .reduce((total, column) => total + computeColumnMinimumWidth(column), selectionWidth);
+  const compactColumns = columns.filter((column) => column.isSecondary !== true);
+  const compactWidth = compactColumns.reduce(
+    (total, column, index) =>
+      total +
+      computeColumnMinimumWidth(column, { hasOpposingGutter: hasOpposingAlignGutter(compactColumns, index, true) }),
+    selectionWidth,
+  );
 
   return { minimumWidth, compactWidth };
 }

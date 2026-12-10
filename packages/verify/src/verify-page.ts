@@ -365,14 +365,23 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
     }
 
     const tabBar = visibleTopTabBars[0];
-    const firstFullBleed = Array.from(scopeRoot.querySelectorAll('[data-mechane-bleed="full"]')).find(isVisible);
 
-    if (tabBar === undefined || firstFullBleed === undefined) {
+    if (tabBar === undefined) {
+      return [];
+    }
+
+    const activePanel = Array.from(scopeRoot.querySelectorAll('[role="tabpanel"]')).find(isVisible);
+    const panelRoot: ParentNode = activePanel ?? scopeRoot;
+    const firstBlock = Array.from(panelRoot.querySelectorAll('[data-mechane-block], [data-mechane-bleed]')).find(
+      (element) => isVisible(element) && !element.contains(tabBar),
+    );
+
+    if (firstBlock === undefined || firstBlock.getAttribute('data-mechane-bleed') !== 'full') {
       return [];
     }
 
     const tabBarRect = tabBar.getBoundingClientRect();
-    const firstSurfaceRect = firstFullBleed.getBoundingClientRect();
+    const firstSurfaceRect = firstBlock.getBoundingClientRect();
     const gap = Math.abs(firstSurfaceRect.top - tabBarRect.bottom);
 
     if (gap <= args.edgeTolerancePx) {
@@ -607,7 +616,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
           });
 
   const cellViolations: ReadonlyArray<VerifyViolation> = args.isLayoutCheck
-    ? Array.from(doc.querySelectorAll('[data-mechane-table] tbody tr'))
+    ? Array.from(root.querySelectorAll('[data-mechane-table] tbody tr'))
         .filter(isVisible)
         .flatMap((row) =>
           Array.from(row.querySelectorAll('td')).flatMap((cell): ReadonlyArray<VerifyViolation> => {
@@ -703,7 +712,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
     return childElements.map((child) => textExcludingIdentifiers(child)).join(' ');
   }
 
-  const loadingTextPattern = /^(?:loading|checking|fetching)\b/i;
+  const loadingTextPattern = /^(?:loading|checking|fetching|initializing)\b/i;
 
   const pageContainers: ReadonlyArray<Element> = (() => {
     const matched = Array.from(root.querySelectorAll('[data-mechane-page]')).filter(isVisible);
@@ -800,10 +809,18 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
       : [];
 
   const duplicateTabHeadingViolations: ReadonlyArray<VerifyViolation> = (() => {
-    const activeTab = Array.from(root.querySelectorAll('[role="tab"][aria-selected="true"]')).find(isVisible);
+    const activeRoleTab = Array.from(root.querySelectorAll('[role="tab"][aria-selected="true"]')).find(isVisible);
     const activePanel = Array.from(root.querySelectorAll('[role="tabpanel"]')).find(isVisible);
+    const activeRouteTab =
+      activeRoleTab === undefined
+        ? Array.from(root.querySelectorAll('[data-mechane-tab-bar="top"] a[aria-current="page"]')).find(isVisible)
+        : undefined;
 
-    if (activeTab === undefined || activePanel === undefined) {
+    const activeTab = activeRoleTab ?? activeRouteTab;
+    const bodyContainer: ParentNode | null | undefined =
+      activeRoleTab !== undefined ? activePanel : (scopeRoot ?? root.querySelector('[data-mechane-page]'));
+
+    if (activeTab === undefined || bodyContainer === undefined || bodyContainer === null) {
       return [];
     }
 
@@ -817,8 +834,12 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
       return [];
     }
 
-    const firstHeading = Array.from(activePanel.querySelectorAll('h1, h2, h3, h4, figcaption')).find(
-      (heading) => isVisible(heading) && !isSrOnly(heading) && heading.textContent.trim().length > 0,
+    const firstHeading = Array.from(bodyContainer.querySelectorAll('h1, h2, h3, h4, figcaption')).find(
+      (heading) =>
+        isVisible(heading) &&
+        !isSrOnly(heading) &&
+        heading.closest('[data-mechane-toolbar], [data-mechane-tab-bar="top"]') === null &&
+        heading.textContent.trim().length > 0,
     );
 
     if (firstHeading === undefined) {
@@ -835,7 +856,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
       {
         code: 'duplicate-tab-heading',
         message: `Active tab "${activeTab.textContent.trim()}" repeats its title as the first visible heading inside the tab panel. Omit CollectionSection title or set hideTitle on the chart.`,
-        selector: '[role="tabpanel"]',
+        selector: activeRoleTab !== undefined ? '[role="tabpanel"]' : '[data-mechane-tab-bar="top"]',
       },
     ];
   })();

@@ -173,8 +173,11 @@ export function TableRows<Row extends object>({
   hasSelectionColumn = selectedIds !== undefined,
 }: TableRowsProps<Row> & { isPlaceholder?: boolean; hasSelectionColumn?: boolean }): ReactNode {
   const isVirtualized = window !== undefined;
-  const columns = useMemo(() => prepareColumns(suppliedColumns, isVirtualized), [suppliedColumns, isVirtualized]);
   const isCompact = useSyncExternalStore(subscribeToCompactTable, isCompactTable, () => false);
+  const columns = useMemo(
+    () => prepareColumns(suppliedColumns, isVirtualized, isCompact),
+    [suppliedColumns, isVirtualized, isCompact],
+  );
 
   const model = useMemo(() => {
     const helper = createColumnHelper<typeof features, Row>();
@@ -399,7 +402,12 @@ export function TableRows<Row extends object>({
                     column.width !== undefined && styles.width(column.width),
                     !isVirtualized &&
                       column.width === undefined &&
-                      (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleColumn),
+                      (isCompactIntrinsicRole(column.role)
+                        ? styles.compactColumn
+                        : [
+                            styles.flexibleColumn,
+                            column.role === 'primary' ? styles.flexiblePrimaryHeader : styles.flexibleTextHeader,
+                          ]),
                     column.isSecondary === true && styles.secondary,
                   )}
                 >
@@ -508,7 +516,7 @@ export function TableRows<Row extends object>({
                         column.width !== undefined && styles.width(column.width),
                         !isVirtualized &&
                           column.width === undefined &&
-                          (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleColumn),
+                          (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleCell),
                         column.isSecondary === true && styles.secondary,
                       )}
                     >
