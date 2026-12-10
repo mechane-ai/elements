@@ -25,3 +25,5 @@ export type { AsyncRegionReadState, LoadingScopeProps } from './async-region.tsx
 export { LoadingScope } from './async-region.tsx';
 export type { ReadFailureKind, ReadState, ReadViewProps } from './read-view.tsx';
 export { ReadView, combineReadStates, mapReadState } from './read-view.tsx';
+export type { StagePipelineProps, StagePipelineStage, StagePipelineState } from './stage-pipeline.tsx';
+export { StagePipeline } from './stage-pipeline.tsx';
