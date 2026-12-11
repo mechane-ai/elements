@@ -1,7 +1,13 @@
 import * as stylex from '@stylexjs/stylex';
+import type { NumberFormat } from '@ui-sdk/core/number';
 import type { ReactNode } from 'react';
+import { BenchmarkCell } from '../../core/src/benchmark-cell.tsx';
 import { Badge, BarMeter, CopyValue, Identifier, Status, TextLink } from '../../core/src/index.ts';
 import type { BarMeterTone } from '../../core/src/index.ts';
+import { OutcomeStripCell } from '../../core/src/outcome-strip-cell.tsx';
+import type { OutcomeStripCellProps } from '../../core/src/outcome-strip-cell.tsx';
+import { resolveValue } from '../../foundations/src/page-types.ts';
+import type { Value } from '../../foundations/src/page-types.ts';
 import { spacing } from '../../foundations/src/tokens.stylex.ts';
 import {
   formatCurrencyValue,
@@ -166,6 +172,27 @@ type ProgressColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<C
   readonly completed: (row: Row) => number | null | undefined;
   readonly total: (row: Row) => number | null | undefined;
   readonly fallback?: string | undefined;
+  readonly minWidth?: number | undefined;
+};
+
+export type BenchmarkColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+  readonly value: (row: Row) => number | null | undefined;
+  readonly min: Value<Row, number>;
+  readonly max: Value<Row, number>;
+  readonly baseline: Value<Row, number>;
+  readonly poolSize?: Value<Row, number | undefined> | undefined;
+  readonly deltaLabel?: ((row: Row) => string | null | undefined) | undefined;
+  readonly rankLabel?: ((row: Row) => string | null | undefined) | undefined;
+  readonly ariaLabel?: ((row: Row) => string | undefined) | undefined;
+  readonly locale?: string | undefined;
+  readonly format?: NumberFormat | undefined;
+  readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
+  readonly minWidth?: number | undefined;
+};
+
+export type OutcomeStripColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+  readonly strip: (row: Row) => OutcomeStripCellProps;
+  readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
   readonly minWidth?: number | undefined;
 };
 
@@ -450,6 +477,64 @@ export const tableColumns = {
           />
         );
       },
+    }) as BrandedColumn<Row, CanSort>;
+  },
+
+  benchmark<Row, CanSort extends boolean = false>(
+    spec: BenchmarkColumnSpec<Row, CanSort>,
+  ): BrandedColumn<Row, CanSort> {
+    const locale = spec.locale ?? 'en-US';
+
+    return createInternalTableColumn({
+      id: spec.id,
+      label: spec.label,
+      role: 'number',
+      minimumWidth: spec.minWidth ?? 216,
+      ...baseColumnProps(spec),
+      sortValue:
+        spec.sortValue ??
+        ((row) => {
+          const raw = spec.value(row);
+
+          return raw === null || raw === undefined || !Number.isFinite(raw) ? null : raw;
+        }),
+      cell: (row): ReactNode => {
+        const raw = spec.value(row);
+        const value = raw === undefined ? null : raw;
+        const poolSize = spec.poolSize !== undefined ? resolveValue(spec.poolSize, row) : undefined;
+        const deltaLabel = spec.deltaLabel?.(row) ?? undefined;
+        const rankLabel = spec.rankLabel?.(row) ?? undefined;
+        const ariaLabel = spec.ariaLabel?.(row);
+
+        return (
+          <BenchmarkCell
+            value={value}
+            min={resolveValue(spec.min, row)}
+            max={resolveValue(spec.max, row)}
+            baseline={resolveValue(spec.baseline, row)}
+            locale={locale}
+            {...(poolSize !== undefined && { poolSize })}
+            {...(deltaLabel !== undefined && { deltaLabel })}
+            {...(rankLabel !== undefined && { rankLabel })}
+            {...(spec.format !== undefined && { format: spec.format })}
+            {...(ariaLabel !== undefined && { ariaLabel })}
+          />
+        );
+      },
+    }) as BrandedColumn<Row, CanSort>;
+  },
+
+  outcomeStrip<Row, CanSort extends boolean = false>(
+    spec: OutcomeStripColumnSpec<Row, CanSort>,
+  ): BrandedColumn<Row, CanSort> {
+    return createInternalTableColumn({
+      id: spec.id,
+      label: spec.label,
+      role: 'status',
+      minimumWidth: spec.minWidth ?? 168,
+      ...baseColumnProps(spec),
+      ...(spec.sortValue !== undefined && { sortValue: spec.sortValue }),
+      cell: (row): ReactNode => <OutcomeStripCell {...spec.strip(row)} />,
     }) as BrandedColumn<Row, CanSort>;
   },
 

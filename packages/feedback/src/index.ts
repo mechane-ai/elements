@@ -53,3 +53,5 @@ export type {
   RunProgressSummary,
 } from './run-progress-map.tsx';
 export { RunProgressMap, resolveRunProgressRegime, runProgressRegimeThresholds } from './run-progress-map.tsx';
+export type { RunProgressSurfaceSpec } from './surfaces.tsx';
+export { runProgressSurface } from './surfaces.tsx';

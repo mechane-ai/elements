@@ -167,7 +167,7 @@ export function Metric({
         : undefined;
 
   return (
-    <div {...mergeProps(stylex.props(styles.metric, appearance.metric), props)}>
+    <div data-mechane-metric="" {...mergeProps(stylex.props(styles.metric, appearance.metric), props)}>
       <dt {...stylex.props(styles.label, appearance.label)}>{label}</dt>
       <dd {...stylex.props(styles.value, appearance.value)}>
         <span {...stylex.props(styles.valueRow)}>

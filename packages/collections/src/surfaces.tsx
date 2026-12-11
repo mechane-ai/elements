@@ -2,7 +2,7 @@ import type { JsonValue } from '../../content/src/json-viewer.tsx';
 import { EmptyState } from '../../feedback/src/feedback.tsx';
 import type { ReadState } from '../../feedback/src/read-view.tsx';
 import { resolveValue } from '../../foundations/src/page-types.ts';
-import type { OneToFour, Value } from '../../foundations/src/page-types.ts';
+import type { BoundedPageActions, OneToFour, Value } from '../../foundations/src/page-types.ts';
 import { createSurface } from '../../foundations/src/surface-descriptor.ts';
 import type { Surface } from '../../foundations/src/surface-descriptor.ts';
 import { CollectionSection } from './collection-page.tsx';
@@ -57,6 +57,8 @@ export type CollectionSurfaceSpec<
     readonly emptyTitle?: string | undefined;
     readonly emptyMessage?: string | undefined;
     readonly filteredEmptyTitle?: string | undefined;
+    readonly actions?: Value<ParentData, BoundedPageActions | undefined> | undefined;
+    readonly selectionActions?: Value<ParentData, BoundedPageActions | undefined> | undefined;
     readonly bulkActions?: ReadonlyArray<CollectionBulkAction> | undefined;
     readonly placeholderRows?: number | undefined;
   };
@@ -89,6 +91,9 @@ export function collectionSurface<
           ? resolveValue(spec.read, parentData)
           : { status: 'ready', data: resolveValue(spec.data, parentData) };
       const query = (spec.query ?? DEFAULT_LOCAL_QUERY) as LocalTableQuery<Row>;
+      const resolvedActions = spec.actions !== undefined ? resolveValue(spec.actions, parentData) : undefined;
+      const resolvedSelectionActions =
+        spec.selectionActions !== undefined ? resolveValue(spec.selectionActions, parentData) : undefined;
 
       const sectionProps: Record<string, unknown> = {
         ...(host.isTabSoleSurface ? {} : spec.title !== undefined ? { title: spec.title } : {}),
@@ -118,6 +123,8 @@ export function collectionSurface<
         ...(spec.window !== undefined && { window: spec.window }),
         ...(spec.pagination !== undefined && { pagination: spec.pagination }),
         ...(spec.onEndReached !== undefined && { onEndReached: spec.onEndReached }),
+        ...(resolvedActions !== undefined && { actions: resolvedActions }),
+        ...(resolvedSelectionActions !== undefined && { selectionActions: resolvedSelectionActions }),
         ...(spec.bulkActions !== undefined && { bulkActions: spec.bulkActions }),
         ...(spec.placeholderRows !== undefined && { placeholderRows: spec.placeholderRows }),
         layout: host.owner === 'page' ? 'fill' : 'flow',

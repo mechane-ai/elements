@@ -2,6 +2,18 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.135.0
+
+No breaking changes for application code. elements `0.135.0` completes closed-descriptor composition for multi-scale evaluation pages under `--max-unsafe=0`: adding `statusMatrixSurface`, `runProgressSurface`, `SingleBody.summary` (`metricsSurface`), branded `tableColumns.benchmark` and `tableColumns.outcomeStrip`, and `CollectionSurfaceSpec.actions` with automatic tab-bar hoisting.
+
+### Adopt
+
+- **`statusMatrixSurface(...)`** from `@mechane-ai/elements/charts/matrix` and `@mechane-ai/elements/charts` (and `chartSurface({ chart: 'status-matrix', spec })`): creates an inset opaque `Surface<'chart', ParentData>` wrapping `<StatusMatrix />` with full `report`, `headerStatus`, `density`, `sections`, `cells`, `outcomes`, `selected`, and `onSelectedChange` typing plus automatic `<ChartPlaceholder>` geometry.
+- **`runProgressSurface(...)`** from `@mechane-ai/elements/feedback` & **`SingleBody.summary`** (`metricsSurface`): creates an inset opaque `Surface<'progress', ParentData>` wrapping `<RunProgressMap />` with automatic sole-tab heading coordination and cold-start placeholders. Compose `summary: metricsSurface(...)` above `surface: runProgressSurface(...)` inside any `RecordPage` or `WorkspacePage` `SingleBody` (including Overview tabs) with zero `/unsafe` imports.
+- **`tableColumns.benchmark` and `tableColumns.outcomeStrip`** from `@mechane-ai/elements/collections`: branded `DataTableColumn<Row>` factories rendering `<BenchmarkCell />` (supporting static or per-row `min`, `max`, `baseline`, and `poolSize`, plus `deltaLabel`, `rankLabel`, and numeric sorting) and `<OutcomeStripCell />` (`strip: (row) => OutcomeStripCellProps`) cleanly under `--max-unsafe=0`.
+- **`CollectionSurfaceSpec.actions` (and `selectionActions`)** on `collectionSurface(...)` from `@mechane-ai/elements/collections`: forwards bounded `PageActions` (static or `(data) => PageActions`) to `<CollectionSection />` and hoists them automatically into the `RecordPage` / `WorkspacePage` tab bar (for example, conditional `Errors (N)` buttons).
+- **`FocusPage` runtime compatibility for pre-compiled packages:** `FocusPage` keeps its strict TypeScript contract (`body` required, `children` forbidden) while safely rendering pre-compiled callers that still pass `children` without `body` inside the `FocusPage` frame instead of crashing on `body.surface`.
+
 ## 0.134.0
 
 No breaking changes for application code. elements `0.134.0` expands `StatusMatrix` (paired sub-rows, compact 10–12 column density, per-row diverging numeric scales, and quiet terminal footer legends), aligns `ChartFrame` host-owned tab rendering with `report` metadata/summaries, adds horizontal swim lanes and quiet completion summaries to `RunProgressMap`, and ships `BenchmarkCell` from `@mechane-ai/elements/charts/cells`.

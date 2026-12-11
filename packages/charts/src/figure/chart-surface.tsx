@@ -14,6 +14,7 @@ import { ScatterPlot } from '../cartesian/scatter-plot.tsx';
 import type { ScatterPlotProps } from '../cartesian/scatter-plot.tsx';
 import { AreaChart, LineChart } from '../cartesian/time-series.tsx';
 import type { AreaChartProps, TimeSeriesChartProps } from '../cartesian/time-series.tsx';
+import type { ChartReport } from '../chart-frame.tsx';
 import { Histogram } from '../distribution/histogram.tsx';
 import type { HistogramProps } from '../distribution/histogram.tsx';
 import { FlowDiagram } from '../graph/flow-diagram.tsx';
@@ -22,6 +23,14 @@ import type { HeatmapScale } from '../matrix/heatmap-scale.ts';
 import type { MatrixAxisItem, MatrixCellContext } from '../matrix/matrix-types.ts';
 import { Matrix } from '../matrix/matrix.tsx';
 import type { MatrixData } from '../matrix/matrix.tsx';
+import { StatusMatrix } from '../matrix/status-matrix.tsx';
+import type {
+  StatusMatrixCell,
+  StatusMatrixDensity,
+  StatusMatrixOutcome,
+  StatusMatrixProps,
+  StatusMatrixSection,
+} from '../matrix/status-matrix.tsx';
 import { StreamTimeline } from '../timeline/stream-timeline.tsx';
 import type { StreamTimelineProps } from '../timeline/stream-timeline.tsx';
 import { Waterfall } from '../timeline/waterfall.tsx';
@@ -94,6 +103,79 @@ export function matrixSurface<ParentData = unknown>(spec: MatrixSurfaceSpec<Pare
   });
 }
 
+export type StatusMatrixSurfaceSpec<ParentData = unknown> = {
+  readonly title: Value<ParentData, string>;
+  readonly description?: Value<ParentData, ReactNode> | undefined;
+  readonly report?: Value<ParentData, ChartReport | undefined> | undefined;
+  readonly locale?: string | undefined;
+  readonly headerStatus?: Value<ParentData, ReactNode> | undefined;
+  readonly footerLegend?: Value<ParentData, boolean | undefined> | undefined;
+  readonly density?: Value<ParentData, StatusMatrixDensity | undefined> | undefined;
+  readonly sections: Value<ParentData, readonly StatusMatrixSection[]>;
+  readonly cells: Value<ParentData, readonly StatusMatrixCell[]>;
+  readonly outcomes?: Value<ParentData, Readonly<Record<string, StatusMatrixOutcome>> | undefined> | undefined;
+  readonly emptyLabel?: Value<ParentData, string | undefined> | undefined;
+  readonly selected?: Value<ParentData, string | null | undefined> | undefined;
+  readonly onSelectedChange?: StatusMatrixProps['onSelectedChange'];
+};
+
+/**
+ * Creates an inset opaque `Surface<'chart', ParentData>` wrapping `<StatusMatrix />` with full report, density,
+ * section, outcome, and selection typing plus a geometry-matched `<ChartPlaceholder>` while pending.
+ */
+export function statusMatrixSurface<ParentData = unknown>(
+  spec: StatusMatrixSurfaceSpec<ParentData>,
+): Surface<'chart', ParentData> {
+  const locale = spec.locale ?? 'en-US';
+  const staticTitle = typeof spec.title === 'string' ? spec.title : undefined;
+  const staticDescription = typeof spec.description === 'string' ? spec.description : undefined;
+
+  return createSurface({
+    kind: 'chart',
+    bleed: 'inset',
+    ...(staticTitle !== undefined && { title: staticTitle }),
+    render: (parentData): ReactNode => {
+      const title = resolveValue(spec.title, parentData);
+      const description = spec.description !== undefined ? resolveValue(spec.description, parentData) : undefined;
+      const report = spec.report !== undefined ? resolveValue(spec.report, parentData) : undefined;
+      const headerStatus = spec.headerStatus !== undefined ? resolveValue(spec.headerStatus, parentData) : undefined;
+      const footerLegend = spec.footerLegend !== undefined ? resolveValue(spec.footerLegend, parentData) : undefined;
+      const density = spec.density !== undefined ? resolveValue(spec.density, parentData) : undefined;
+      const sections = resolveValue(spec.sections, parentData);
+      const cells = resolveValue(spec.cells, parentData);
+      const outcomes = spec.outcomes !== undefined ? resolveValue(spec.outcomes, parentData) : undefined;
+      const emptyLabel = spec.emptyLabel !== undefined ? resolveValue(spec.emptyLabel, parentData) : undefined;
+      const selected = spec.selected !== undefined ? resolveValue(spec.selected, parentData) : undefined;
+
+      return (
+        <StatusMatrix
+          title={title}
+          locale={locale}
+          sections={sections}
+          cells={cells}
+          {...(description !== undefined && { description })}
+          {...(report !== undefined && { report })}
+          {...(headerStatus !== undefined && { headerStatus })}
+          {...(footerLegend !== undefined && { footerLegend })}
+          {...(density !== undefined && { density })}
+          {...(outcomes !== undefined && { outcomes })}
+          {...(emptyLabel !== undefined && { emptyLabel })}
+          {...(selected !== undefined && { selected })}
+          {...(spec.onSelectedChange !== undefined && { onSelectedChange: spec.onSelectedChange })}
+        />
+      );
+    },
+    renderPlaceholder: () => (
+      <ChartPlaceholder
+        title={staticTitle ?? 'Status matrix'}
+        locale={locale}
+        {...(staticDescription !== undefined && { description: staticDescription })}
+        height="regular"
+      />
+    ),
+  });
+}
+
 export type ChartSurfaceInput<ParentData = void> =
   | {
       readonly chart: 'curve';
@@ -150,7 +232,8 @@ export type ChartSurfaceInput<ParentData = void> =
       readonly title: string;
       readonly props: Value<ParentData, DistributiveOmit<StreamTimelineProps, 'label'>>;
     }
-  | { readonly chart: 'matrix'; readonly spec: MatrixSurfaceSpec<ParentData> };
+  | { readonly chart: 'matrix'; readonly spec: MatrixSurfaceSpec<ParentData> }
+  | { readonly chart: 'status-matrix'; readonly spec: StatusMatrixSurfaceSpec<ParentData> };
 
 /**
  * Creates a closed inset `Surface<'chart', ParentData>` for any named mechane chart. Never accepts arbitrary React
@@ -159,6 +242,10 @@ export type ChartSurfaceInput<ParentData = void> =
 export function chartSurface<ParentData = unknown>(input: ChartSurfaceInput<ParentData>): Surface<'chart', ParentData> {
   if (input.chart === 'matrix') {
     return matrixSurface(input.spec);
+  }
+
+  if (input.chart === 'status-matrix') {
+    return statusMatrixSurface(input.spec);
   }
 
   return createSurface({

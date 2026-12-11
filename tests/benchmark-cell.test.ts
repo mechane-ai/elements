@@ -163,7 +163,7 @@ await describe('BenchmarkCell primitive', async () => {
     );
     assert.match(badPoolHtml, /data-mechane-benchmark-cell="invalid"/);
 
-    const source = readFileSync(resolve(REPO_ROOT, 'packages/charts/src/cells/benchmark-cell.tsx'), 'utf8');
+    const source = readFileSync(resolve(REPO_ROOT, 'packages/core/src/benchmark-cell.tsx'), 'utf8');
     assert.match(source, /fontVariantNumeric: 'tabular-nums'/);
     assert.doesNotMatch(source, /#[0-9a-f]{3,8}/i);
     assert.doesNotMatch(source, /\/unsafe/);

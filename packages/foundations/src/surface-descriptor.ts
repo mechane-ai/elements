@@ -12,6 +12,7 @@ export type SurfaceKind =
   | 'chart'
   | 'detail'
   | 'metrics'
+  | 'progress'
   | 'form'
   | 'reading'
   | 'calendar'
@@ -25,6 +26,7 @@ export type DocumentSurfaceKind =
   | 'chart'
   | 'detail'
   | 'metrics'
+  | 'progress'
   | 'form'
   | 'reading'
   | 'calendar'
@@ -34,8 +36,8 @@ declare const SURFACE_BRAND: unique symbol;
 
 /**
  * Opaque surface descriptor issued exclusively by family surface factories (`collectionSurface`, `detailsSurface`,
- * `metricsSurface`, `chartSurface`, `matrixSurface`, `formSurface`, `readingSurface`, `calendarSurface`,
- * `viewportSurface`, `conversationSurface`, `workbenchSurface`).
+ * `metricsSurface`, `chartSurface`, `matrixSurface`, `statusMatrixSurface`, `runProgressSurface`, `formSurface`,
+ * `readingSurface`, `calendarSurface`, `viewportSurface`, `conversationSurface`, `workbenchSurface`).
  *
  * Exposes no public `node`, `render`, `children`, `bleed`, or `hideHeader` properties; rendering and placeholder
  * geometry live in an internal `WeakMap` owned by `foundations`.

@@ -108,6 +108,7 @@ export type FocusPageProps<Data = void, Label extends string = string> = Removed
     readonly errorTitle?: string | undefined;
     readonly retryLabel?: string | undefined;
     readonly facts?: never;
+    readonly summary?: never;
     readonly properties?: never;
   };
 
@@ -115,16 +116,8 @@ export type FocusPageProps<Data = void, Label extends string = string> = Removed
  * Centered single-task page archetype (sign-in, onboarding, short isolated forms).
  * Accepts closed `'form' | 'reading' | 'detail'` surfaces only — never raw `children`.
  */
-export function FocusPage<Data = void, Label extends string = string>({
-  title,
-  read,
-  actions,
-  status,
-  alert,
-  body,
-  errorTitle,
-  retryLabel = 'Retry',
-}: FocusPageProps<Data, Label>): ReactNode {
+export function FocusPage<Data = void, Label extends string = string>(props: FocusPageProps<Data, Label>): ReactNode {
+  const { title, read, actions, status, alert, body, errorTitle, retryLabel = 'Retry' } = props;
   const id = useId();
   const appContext = useMechaneAppContext();
   const typedRead = read as PageRead<Data> | undefined;
@@ -136,7 +129,13 @@ export function FocusPage<Data = void, Label extends string = string>({
   const isStaleOrFailed = typedRead !== undefined && canRenderReady && typedRead.status !== 'ready';
   const readyData = (canRenderReady && typedRead !== undefined ? typedRead.data : undefined) as Data;
 
-  const resolvedTitle = !canRenderReady ? (typeof title === 'string' ? title : null) : resolveValue(title, readyData);
+  const resolvedTitle = !canRenderReady
+    ? typeof title === 'string'
+      ? title
+      : null
+    : title !== undefined
+      ? resolveValue(title, readyData)
+      : null;
 
   const setAppPageTitle = appContext?.setPageTitle;
 
@@ -158,25 +157,36 @@ export function FocusPage<Data = void, Label extends string = string>({
       ? ({ state: 'syncing' } as const)
       : undefined;
 
-  const surfaceRecord = resolveSurfaceRecord(body.surface);
-  const propertiesRecord = body.properties !== undefined ? resolveSurfaceRecord(body.properties) : null;
+  // Runtime compatibility for pre-compiled packages (e.g. identity-ui@0.4.0) that still pass children without body,
+  // while keeping all read-state withholding, error/retry, and placeholder boundaries intact.
+  const legacyChildren = body === undefined ? (props as { readonly children?: ReactNode }).children : undefined;
+  const surfaceRecord = body !== undefined ? resolveSurfaceRecord(body.surface) : null;
+  const summaryRecord = body?.summary !== undefined ? resolveSurfaceRecord(body.summary) : null;
+  const propertiesRecord = body?.properties !== undefined ? resolveSurfaceRecord(body.properties) : null;
   const host: SurfaceHostContext = { surfaceId: `${id}-focus`, owner: 'page', isTabSoleSurface: false };
+  const summaryHost: SurfaceHostContext = { surfaceId: `${id}-focus-summary`, owner: 'page', isTabSoleSurface: false };
   const propertiesHost: SurfaceHostContext = {
     surfaceId: `${id}-focus-properties`,
     owner: 'page',
     isTabSoleSurface: false,
   };
 
-  const renderPlaceholder = (): ReactNode => (
-    <div {...stylex.props(styles.bodyStack)}>
-      {surfaceRecord.renderPlaceholder(host)}
-      {propertiesRecord !== null ? (
-        <aside aria-label="Properties" {...stylex.props(styles.propertiesSection)}>
-          {propertiesRecord.renderPlaceholder(propertiesHost)}
-        </aside>
-      ) : null}
-    </div>
-  );
+  const renderPlaceholder = (): ReactNode =>
+    surfaceRecord === null ? (
+      <div data-mechane-placeholder="" {...stylex.props(styles.bodyStack)}>
+        <SkeletonText lines={3} />
+      </div>
+    ) : (
+      <div {...stylex.props(styles.bodyStack)}>
+        {summaryRecord !== null ? summaryRecord.renderPlaceholder(summaryHost) : null}
+        {surfaceRecord.renderPlaceholder(host)}
+        {propertiesRecord !== null ? (
+          <aside aria-label="Properties" {...stylex.props(styles.propertiesSection)}>
+            {propertiesRecord.renderPlaceholder(propertiesHost)}
+          </aside>
+        ) : null}
+      </div>
+    );
 
   const renderReadyBody = (): ReactNode => {
     const visibleStatus =
@@ -185,7 +195,7 @@ export function FocusPage<Data = void, Label extends string = string>({
       (!isStaleOrFailed || resolvedStatus.tone === 'negative' || resolvedStatus.tone === 'warning')
         ? resolvedStatus
         : null;
-    const resolvedFacts = (body.facts ?? [])
+    const resolvedFacts = (body?.facts ?? [])
       .map((fact) => ({ label: fact.label, value: resolveValue(fact.value, readyData) }))
       .filter((fact) => fact.value !== null && fact.value !== undefined && String(fact.value).trim().length > 0);
 
@@ -232,13 +242,26 @@ export function FocusPage<Data = void, Label extends string = string>({
             />
           </div>
         ) : null}
-        <div
-          data-mechane-block="surface"
-          data-mechane-surface-owner="page"
-          data-mechane-surface-kind={surfaceRecord.kind}
-        >
-          {surfaceRecord.render(readyData, host)}
-        </div>
+        {summaryRecord !== null ? (
+          <div
+            data-mechane-block="summary"
+            data-mechane-surface-owner="page"
+            data-mechane-surface-kind={summaryRecord.kind}
+          >
+            {summaryRecord.render(readyData, summaryHost)}
+          </div>
+        ) : null}
+        {surfaceRecord !== null ? (
+          <div
+            data-mechane-block="surface"
+            data-mechane-surface-owner="page"
+            data-mechane-surface-kind={surfaceRecord.kind}
+          >
+            {surfaceRecord.render(readyData, host)}
+          </div>
+        ) : (
+          legacyChildren
+        )}
         {propertiesRecord !== null ? (
           <aside
             aria-label="Properties"
@@ -308,13 +331,24 @@ export function FocusPage<Data = void, Label extends string = string>({
     );
   }
 
+  const headerActions = renderCanonicalPageActions({ actions: resolvedActions, freshness: effectiveFreshness });
+  const hasHeader = title !== undefined || headerActions !== undefined;
+
   return (
     <main id="main" tabIndex={-1} data-mechane-page="focus" {...stylex.props(styles.page)}>
       <div {...stylex.props(styles.content)}>
-        <div {...stylex.props(styles.header)}>
-          {resolvedTitle === null ? <SkeletonText width="14ch" /> : <Heading>{resolvedTitle}</Heading>}
-          {renderCanonicalPageActions({ actions: resolvedActions, freshness: effectiveFreshness })}
-        </div>
+        {hasHeader ? (
+          <div {...stylex.props(styles.header)}>
+            {title !== undefined ? (
+              resolvedTitle === null ? (
+                <SkeletonText width="14ch" />
+              ) : (
+                <Heading>{resolvedTitle}</Heading>
+              )
+            ) : null}
+            {headerActions}
+          </div>
+        ) : null}
         {bodyNode}
       </div>
     </main>

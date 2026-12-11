@@ -97,6 +97,13 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
       safetyTier: 'safe',
       canonicalRecipe: 'workspace-report',
     },
+    statusMatrixSurface: {
+      task: 'Create an inset opaque StatusMatrix Surface with paired sub-rows, compact density, diverging numeric scales, report metadata, and ChartPlaceholder.',
+      ownerHost: 'RecordPage',
+      preferredImport: '@mechane-ai/elements/charts/matrix',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
+    },
   },
   '@mechane-ai/elements/content': {
     viewportSurface: {
@@ -108,6 +115,13 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
     },
   },
   '@mechane-ai/elements/feedback': {
+    runProgressSurface: {
+      task: 'Create an inset opaque RunProgressMap Surface with swim lanes, tiles, packed grids, or cohorts and automatic sole-tab title coordination.',
+      ownerHost: 'RecordPage',
+      preferredImport: '@mechane-ai/elements/feedback',
+      safetyTier: 'safe',
+      canonicalRecipe: 'live-run-detail',
+    },
     useReadAll: {
       task: 'Atomically combine multiple ReadState inputs into one resourceKey-scoped PageRead with last-complete-group retention and instant clear on forbidden.',
       ownerHost: 'WorkspacePage',

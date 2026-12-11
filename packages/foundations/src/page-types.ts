@@ -60,6 +60,7 @@ export type SingleBody<Data, Kind extends SurfaceKind = DocumentSurfaceKind> = R
   readonly kind: 'single';
   readonly surface: Surface<Kind, Data>;
   readonly facts?: UpToFour<Fact<Data>> | undefined;
+  readonly summary?: Surface<'metrics', Data> | undefined;
   readonly properties?: Surface<'detail', Data> | undefined;
   readonly tabs?: never;
 };
@@ -99,6 +100,7 @@ export type TabbedBody<
     readonly tabs: TwoOrMore<PageTab<Data, Kind, TabId>>;
     readonly surface?: never;
     readonly facts?: never;
+    readonly summary?: never;
     readonly properties?: never;
   };
 
@@ -116,6 +118,7 @@ export type RouteTabsBody<
   readonly body: SingleBody<Data, Kind>;
   readonly surface?: never;
   readonly facts?: never;
+  readonly summary?: never;
   readonly properties?: never;
 };
 

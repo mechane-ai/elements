@@ -171,6 +171,7 @@ export type CollectionPageProps<
     readonly retryLabel?: string | undefined;
     readonly scrollRestorationId?: string | undefined;
     readonly facts?: never;
+    readonly summary?: never;
     readonly properties?: never;
   };
 

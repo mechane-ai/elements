@@ -43,7 +43,7 @@ export type {
   StatusMatrixSelectReason,
 } from './status-matrix.tsx';
 export { StatusMatrix, resolveStatusMatrixNavigation } from './status-matrix.tsx';
-export type { MatrixSurfaceSpec } from '../figure/chart-surface.tsx';
-export { matrixSurface } from '../figure/chart-surface.tsx';
+export type { MatrixSurfaceSpec, StatusMatrixSurfaceSpec } from '../figure/chart-surface.tsx';
+export { matrixSurface, statusMatrixSurface } from '../figure/chart-surface.tsx';
 export type { HeatmapToken, TokenHeatmapProps } from './token-heatmap.tsx';
 export { TokenHeatmap, tokenHeatmapLimits } from './token-heatmap.tsx';

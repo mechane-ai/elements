@@ -2488,7 +2488,7 @@ function checkFile(filePath, config) {
       line: lineOf(source, elOffset),
       rule: 'mechane/closed-page-body',
       message:
-        'Avoid raw table column objects with bespoke `cell` renderers. Fix: Use branded `tableColumns.*` factories (primary, text, status, percent, bar, progress, metric, number, duration, currency, timestamp, link) or audited `tableColumns.unsafeCell`.',
+        'Avoid raw table column objects with bespoke `cell` renderers. Fix: Use branded `tableColumns.*` factories (primary, text, status, percent, bar, progress, benchmark, outcomeStrip, metric, number, duration, currency, timestamp, link) or audited `tableColumns.unsafeCell`.',
     });
   }
 

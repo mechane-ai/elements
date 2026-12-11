@@ -7,7 +7,7 @@ description:
 
 # Build with elements
 
-`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.134.0).
+`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.135.0).
 Explorable-essay and lesson authoring workflows (`plan-lesson`, `write-explainer`, `review-explainer`, and the
 `/lesson`, `/scene`, `/article`, `/mdx` teaching entries) are explicit opt-in workflows—do not reach for them when
 building an ordinary application screen.
@@ -20,7 +20,7 @@ Before scaffolding a new route or screen:
    checkpoint policy).
 2. **Ground it in a real reference screen** from Linear, Vercel, Stripe, GitHub Actions, or Tinker—never invent custom
    card stacks, status walls, or bespoke progress widgets.
-3. **Map directly to one of the 5 page archetypes and 10 closed surface factories** below. If no existing surface fits,
+3. **Map directly to one of the 5 page archetypes and 12 closed surface factories** below. If no existing surface fits,
    do not author consumer CSS, inline styles, or custom layout wrappers—propose a primitive through the
    `extend-elements` Reference-First Admission Gate instead.
 
@@ -94,40 +94,44 @@ and by `mechane/closed-page-body`.
 Page `body` accepts only opaque `Surface<Kind, Data>` descriptors backed by a private `WeakMap` (no `*(node: ReactNode)`
 overloads). Every surface derives its own geometry-matched loading skeleton automatically:
 
-| Surface factory       | Entry                              | Purpose                                                       |
-| --------------------- | ---------------------------------- | ------------------------------------------------------------- |
-| `collectionSurface`   | `@mechane-ai/elements/collections` | Full-bleed table/list with header-fused search & filters      |
-| `detailsSurface`      | `@mechane-ai/elements/collections` | Branded `detailItems.*` list + collapsed `rawPayload` JSON    |
-| `metricsSurface`      | `@mechane-ai/elements/collections` | Flat inset `MetricGrid` summary strip (`1–4` metrics)         |
-| `chartSurface`        | `@mechane-ai/elements/charts`      | Named chart (`curve`, `bar`, `line`, `area`, `scatter`, etc.) |
-| `matrixSurface`       | `@mechane-ai/elements/charts`      | Interactive `Matrix` (`cellValues="auto"`, cell/axis actions) |
-| `formSurface`         | `@mechane-ai/elements/forms`       | Host-owned edit transaction (`recordKey`, lock, focus return) |
-| `readingSurface`      | `@mechane-ai/elements/layout`      | Bounded-measure prose, markdown, or structured reading        |
-| `viewportSurface`     | `@mechane-ai/elements/content`     | Full-bleed replay/media/canvas stage with playback controls   |
-| `conversationSurface` | `@mechane-ai/elements/ai`          | Transcript, prompt input, tool activity, approvals            |
-| `workbenchSurface`    | `@mechane-ai/elements/layout`      | Primary viewport/chart/table + closed-by-default rail         |
+| Surface factory       | Entry                              | Purpose                                                                |
+| --------------------- | ---------------------------------- | ---------------------------------------------------------------------- |
+| `collectionSurface`   | `@mechane-ai/elements/collections` | Full-bleed table/list with header-fused search, filters, and `actions` |
+| `detailsSurface`      | `@mechane-ai/elements/collections` | Branded `detailItems.*` list + collapsed `rawPayload` JSON             |
+| `metricsSurface`      | `@mechane-ai/elements/collections` | Flat inset `MetricGrid` summary strip (`1–4` metrics)                  |
+| `runProgressSurface`  | `@mechane-ai/elements/feedback`    | Inset `RunProgressMap` swim lanes, tiles, packed grids, or cohorts     |
+| `chartSurface`        | `@mechane-ai/elements/charts`      | Named chart (`curve`, `bar`, `line`, `area`, `scatter`, etc.)          |
+| `matrixSurface`       | `@mechane-ai/elements/charts`      | Interactive `Matrix` (`cellValues="auto"`, cell/axis actions)          |
+| `statusMatrixSurface` | `@mechane-ai/elements/charts`      | Interactive `StatusMatrix` (also exported from `/charts/matrix`)       |
+| `formSurface`         | `@mechane-ai/elements/forms`       | Host-owned edit transaction (`recordKey`, lock, focus return)          |
+| `readingSurface`      | `@mechane-ai/elements/layout`      | Bounded-measure prose, markdown, or structured reading                 |
+| `viewportSurface`     | `@mechane-ai/elements/content`     | Full-bleed replay/media/canvas stage with playback controls            |
+| `conversationSurface` | `@mechane-ai/elements/ai`          | Transcript, prompt input, tool activity, approvals                     |
+| `workbenchSurface`    | `@mechane-ai/elements/layout`      | Primary viewport/chart/table + closed-by-default rail                  |
 
 **Body structure:**
 
-- `SingleBody`: `{ kind: 'single', surface, facts?, properties? }` — one primary surface, optional `0–4` inline `facts`
-  (`UpToFour`), and optional `properties` (`detailsSurface`).
+- `SingleBody`: `{ kind: 'single', surface, facts?, summary?, properties? }` — one primary surface, optional `0–4`
+  inline `facts` (`UpToFour`), optional `summary` (`metricsSurface`), and optional `properties` (`detailsSurface`).
 - `TabbedBody`: `{ kind: 'tabs', label, tabs: [{ id, label, body }, ...] }` (`>= 2` tabs; controlled `selectedId`
-  requires `onSelect`). Forbids `facts` and `properties` above the tab bar.
+  requires `onSelect`). Forbids `facts`, `summary`, and `properties` above the tab bar.
 - `RouteTabsBody`: `{ kind: 'route-tabs', label, tabs: [{ id, label, href }, ...], selectedId, onNavigate?, body }`.
-  Forbids `facts` and `properties` above the tab bar.
+  Forbids `facts`, `summary`, and `properties` above the tab bar.
 
 **Non-negotiable layout & interaction defaults:**
 
 - **Single-row 48px toolbar, canonical `PageAction`, zero badge soup.** `PageToolbar` renders only the sidebar toggle,
   title or `/` breadcrumb, quiet non-live `Freshness`, and 0–3 canonical `PageAction` items (`appearance: 'link'`,
   `trailingIcon`, and toolbar `variant`/`tone` overrides are removed). Domain `status` renders in the body identity row.
-- **Branded tables, nullable `rowAction`, & `tableColumns.bar` / `progress`.** `TableColumn<Row>` requires the
+- **Branded tables, nullable `rowAction`, & rich cell columns.** `TableColumn<Row>` requires the
   unexported `[TABLE_COLUMN_BRAND]` (`tableColumns.*` + audited `tableColumns.unsafeCell` with `reason` >= 10 chars);
   `DetailItem` requires `detailItems.*`. Pass `rowAction` on every table. Use
   `{ kind: 'navigation', href: (row) => string | null }` so pending rows render as plain non-interactive rows (zero
-  hover/link) and become clickable in place when ready. Use `tableColumns.bar` for inline magnitude bars and
-  `tableColumns.progress` for progress cells. Cap primary columns at `<= 7`, keep `secondary` subtext concise (never
-  prose), and use `query={{ mode: 'atomic', value, onQueryChange }}` + `createQueryCodec` for URL-backed/paged lists.
+  hover/link) and become clickable in place when ready. Use `tableColumns.bar` for inline magnitude bars,
+  `tableColumns.progress` for progress cells, `tableColumns.benchmark` for Tufte benchmark range tracks, and
+  `tableColumns.outcomeStrip` for categorical pips or multi-seed distribution strips. Cap primary columns at `<= 7`,
+  keep `secondary` subtext concise (never prose), and use `query={{ mode: 'atomic', value, onQueryChange }}` +
+  `createQueryCodec` for URL-backed/paged lists.
 - **Honest multi-read composition & zero Refresh buttons.** Combine required reads with `useReadAll({ resourceKey,
   reads })` (retains the last complete group during refreshes and clears immediately on `resourceKey` change or
   `kind: 'forbidden'`) and chain dependent reads with `readAfter(parent, (data) => childRead)`. Never render manual
@@ -145,22 +149,22 @@ overloads). Every surface derives its own geometry-matched loading skeleton auto
 
 ## Pick the block or kit
 
-| The page needs                                         | Use                                                                                                                                                                                      | Read                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Single app root, theme, toasts, coupled rail/sidebar   | `MechaneApp` (wraps `AppShell`, `SidebarSwitcher`, `ThemeProvider`, `Toaster`, `SkipLink`, `LoadingScope`)                                                                               | [workspace](references/workspace.md)                     |
-| Run, evaluation, research, service, or feature kits    | `/kits/training`, `/kits/evaluation`, `/kits/research`, `/kits/operations`, `/kits/interpretability`                                                                                     | [kits](references/kits.md)                               |
-| Branded table columns & detail fields                  | `tableColumns.*` (incl. `bar`, `progress`, `percent`, `ratio`, `duration`, `currency`, `metric`) & `detailItems.*`                                                                       | [collections](references/collections.md)                 |
-| Cards in columns by state (kanban board)               | `CardColumns` with `onMoveCard` from `/collections`                                                                                                                                      | [collections](references/collections.md)                 |
-| Honest reads, atomic multi-reads, mutations, freshness | `useReadAll`, `readAfter`, `ReadView`, `RunProgressMap`, `mapReadState`, `combineReadStates`, `MutationButton`, `useMutationAction`, `Freshness`, `EmptyState`, `toast` from `/feedback` | [reports](references/reports.md)                         |
-| Fields, choices, dates, files, host-owned forms        | `formSurface`, `calendarSurface`, `Form`, `FormDialog`, `FormField.*`, `SelectControl`, `ComboboxControl`, `ConfirmDialog`                                                               | [forms](references/forms.md)                             |
-| A trend, comparison, distribution, or matrix chart     | `chartSurface`, `matrixSurface`, or `/charts/*` (`StatusMatrix`, `OutcomeStripCell`, `BenchmarkCell`, `ChartGrid`, `ToneScope`, `ChartLink`)                                             | [charts](references/charts.md)                           |
-| A figure an agent or server writes as JSON             | `Figure`, `validateFigureSpec`, `describeFigure`, `chartGuide` from `/charts/figure`                                                                                                     | [figures](references/figures.md)                         |
-| Destination link cards or inline attention strips      | `LinkCard` and `ActionCallout` from `@mechane-ai/elements`                                                                                                                               | [editorial restraint](references/editorial-restraint.md) |
-| An explorable essay, lesson, or moving diagram         | `/lesson`, `/scene`, `/article`, `/mdx`, planned with `/lesson/spec`                                                                                                                     | [teaching](references/teaching.md)                       |
-| A command menu, confirmation, or anchored panel        | `Menu`, `ConfirmDialog`, `AlertDialog`, `Dialog`, `Popover`, `Tooltip` from `/overlays`                                                                                                  | the catalog                                              |
-| A transcript, prompt, tool activity, approvals         | `conversationSurface`, `Conversation`, `Message`, `PromptInput`, `Approval`, `MessageReactions`                                                                                          | [conversations](references/conversations.md)             |
-| Markdown, source, diff, JSON, media, playback stage    | `viewportSurface`, `/content/markdown`, `/content/code`, `/content/diff`, `/content/tree`, `JsonViewer allowRawToggle`                                                                   | the catalog                                              |
-| A model or browser agent that reads and acts           | `createAgent` and `registerTools` from `/agent`                                                                                                                                          | [agent access](references/agent.md)                      |
+| The page needs                                         | Use                                                                                                                                                                                                            | Read                                                     |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Single app root, theme, toasts, coupled rail/sidebar   | `MechaneApp` (wraps `AppShell`, `SidebarSwitcher`, `ThemeProvider`, `Toaster`, `SkipLink`, `LoadingScope`)                                                                                                     | [workspace](references/workspace.md)                     |
+| Run, evaluation, research, service, or feature kits    | `/kits/training`, `/kits/evaluation`, `/kits/research`, `/kits/operations`, `/kits/interpretability`                                                                                                           | [kits](references/kits.md)                               |
+| Branded table columns & detail fields                  | `tableColumns.*` (incl. `bar`, `progress`, `benchmark`, `outcomeStrip`, `percent`, `ratio`, `duration`, `currency`, `metric`) & `detailItems.*`                                                                | [collections](references/collections.md)                 |
+| Cards in columns by state (kanban board)               | `CardColumns` with `onMoveCard` from `/collections`                                                                                                                                                            | [collections](references/collections.md)                 |
+| Honest reads, atomic multi-reads, mutations, freshness | `useReadAll`, `readAfter`, `ReadView`, `runProgressSurface`, `RunProgressMap`, `mapReadState`, `combineReadStates`, `MutationButton`, `useMutationAction`, `Freshness`, `EmptyState`, `toast` from `/feedback` | [reports](references/reports.md)                         |
+| Fields, choices, dates, files, host-owned forms        | `formSurface`, `calendarSurface`, `Form`, `FormDialog`, `FormField.*`, `SelectControl`, `ComboboxControl`, `ConfirmDialog`                                                                                     | [forms](references/forms.md)                             |
+| A trend, comparison, distribution, or matrix chart     | `chartSurface`, `matrixSurface`, `statusMatrixSurface`, or `/charts/*` (`StatusMatrix`, `OutcomeStripCell`, `BenchmarkCell`, `ChartGrid`, `ToneScope`, `ChartLink`)                                            | [charts](references/charts.md)                           |
+| A figure an agent or server writes as JSON             | `Figure`, `validateFigureSpec`, `describeFigure`, `chartGuide` from `/charts/figure`                                                                                                                           | [figures](references/figures.md)                         |
+| Destination link cards or inline attention strips      | `LinkCard` and `ActionCallout` from `@mechane-ai/elements`                                                                                                                                                     | [editorial restraint](references/editorial-restraint.md) |
+| An explorable essay, lesson, or moving diagram         | `/lesson`, `/scene`, `/article`, `/mdx`, planned with `/lesson/spec`                                                                                                                                           | [teaching](references/teaching.md)                       |
+| A command menu, confirmation, or anchored panel        | `Menu`, `ConfirmDialog`, `AlertDialog`, `Dialog`, `Popover`, `Tooltip` from `/overlays`                                                                                                                        | the catalog                                              |
+| A transcript, prompt, tool activity, approvals         | `conversationSurface`, `Conversation`, `Message`, `PromptInput`, `Approval`, `MessageReactions`                                                                                                                | [conversations](references/conversations.md)             |
+| Markdown, source, diff, JSON, media, playback stage    | `viewportSurface`, `/content/markdown`, `/content/code`, `/content/diff`, `/content/tree`, `JsonViewer allowRawToggle`                                                                                         | the catalog                                              |
+| A model or browser agent that reads and acts           | `createAgent` and `registerTools` from `/agent`                                                                                                                                                                | [agent access](references/agent.md)                      |
 
 ## Start from a recipe
 

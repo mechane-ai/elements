@@ -64,6 +64,7 @@ await describe('@mechane-ai/elements/extend SDK', async () => {
       ['chart', 'inset'],
       ['detail', 'inset'],
       ['metrics', 'inset'],
+      ['progress', 'inset'],
       ['form', 'reading'],
       ['reading', 'reading'],
     ];

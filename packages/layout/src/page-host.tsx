@@ -107,6 +107,15 @@ const styles = stylex.create({
     color: colors.ink,
   },
   alertBand: { paddingBlock: spacing.md, paddingInline: pageGeometry.inset },
+  summaryBand: {
+    paddingBlock: spacing.md,
+    paddingInline: pageGeometry.inset,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: colors.line,
+    backgroundColor: colors.surface,
+    minWidth: 0,
+  },
   staleBanner: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -486,9 +495,10 @@ function renderSingleBodyContent<Data, Kind extends SurfaceKind>({
   readonly tabHeadingId?: string | undefined;
 }): ReactNode {
   const surfaceRecord = resolveSurfaceRecord(single.surface);
+  const summaryRecord = single.summary !== undefined ? resolveSurfaceRecord(single.summary) : null;
   const propertiesRecord = single.properties !== undefined ? resolveSurfaceRecord(single.properties) : null;
   const hasFacts = single.facts !== undefined && single.facts.length > 0;
-  const hasIdentityAboveSurface = (status !== undefined && status !== null) || hasFacts;
+  const hasIdentityAboveSurface = (status !== undefined && status !== null) || hasFacts || summaryRecord !== null;
   const isTabSoleSurface = owner === 'tab' && !hasIdentityAboveSurface && propertiesRecord === null;
 
   const hostContext: SurfaceHostContext = {
@@ -536,11 +546,25 @@ function renderSingleBodyContent<Data, Kind extends SurfaceKind>({
       </div>
     ) : null;
 
+  const summaryHost: SurfaceHostContext = { surfaceId: `${surfaceId}-summary`, owner, isTabSoleSurface: false };
+  const summaryNode =
+    summaryRecord !== null ? (
+      <div
+        data-mechane-block={isColdLoading ? 'surface' : 'summary'}
+        data-mechane-surface-owner={owner}
+        data-mechane-surface-kind={summaryRecord.kind}
+        {...stylex.props(styles.summaryBand)}
+      >
+        {isColdLoading ? summaryRecord.renderPlaceholder(summaryHost) : summaryRecord.render(data as Data, summaryHost)}
+      </div>
+    ) : null;
+
   if (propertiesRecord === null) {
     return (
       <div {...stylex.props(styles.pageBody)}>
         {identityNode}
         {alertNode}
+        {summaryNode}
         {wrappedSurface}
       </div>
     );
@@ -556,6 +580,7 @@ function renderSingleBodyContent<Data, Kind extends SurfaceKind>({
     <div {...stylex.props(styles.pageBody)}>
       {identityNode}
       {alertNode}
+      {summaryNode}
       <div {...stylex.props(styles.splitLayout)}>
         <div {...stylex.props(styles.primaryColumn)}>{wrappedSurface}</div>
         <aside
@@ -818,6 +843,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         title={renderToolbarTitle()}
         showBreadcrumb={back !== undefined || (breadcrumbs !== undefined && breadcrumbs.length > 0)}
         actions={headerActions}
+        hasTabActionsSlot
         tabs={{
           label: body.label,
           selectedId: activeTab.id,
@@ -886,6 +912,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         title={renderToolbarTitle()}
         showBreadcrumb={back !== undefined || (breadcrumbs !== undefined && breadcrumbs.length > 0)}
         actions={headerActions}
+        hasTabActionsSlot
         navigation={{
           label: body.label,
           selectedId: body.selectedId,

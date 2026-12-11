@@ -79,6 +79,7 @@ const SURFACE_BLEED_BY_KIND: Readonly<Record<DocumentSurfaceKind, SurfaceBleed>>
   chart: 'inset',
   detail: 'inset',
   metrics: 'inset',
+  progress: 'inset',
   form: 'reading',
   reading: 'reading',
 };
@@ -119,7 +120,7 @@ export function defineSurface<Kind extends DocumentSurfaceKind, Data = unknown>(
 
   if (typeof definition.kind !== 'string' || !Object.hasOwn(SURFACE_BLEED_BY_KIND, definition.kind)) {
     throw new TypeError(
-      'defineSurface `kind` must be a valid DocumentSurfaceKind ("collection", "calendar", "viewport", "chart", "detail", "metrics", "form", or "reading").',
+      'defineSurface `kind` must be a valid DocumentSurfaceKind ("collection", "calendar", "viewport", "chart", "detail", "metrics", "progress", "form", or "reading").',
     );
   }
 
