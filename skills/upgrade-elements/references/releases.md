@@ -2,6 +2,10 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.142.2
+
+No breaking changes for application code. elements `0.142.2` adds fixed tabular `ch` widths and end-alignment (`minWidth: '5ch'` on values, `minWidth: '7ch'` on signed deltas, `minWidth: '4ch'` on ranks, `textAlign: 'end'`) to `BenchmarkCell` so values, 72px micro-tracks, vertical baseline ticks, and signed deltas align into straight vertical columns across table rows.
+
 ## 0.142.1
 
 No breaking changes for application code. elements `0.142.1` preserves canonical action behavior when tabbed `SingleBody.tools` collapse at narrow widths: `mutate` and `copy` tools stay pinned so they never bypass `MutationButton` confirmation/pending/error handling or `CopyValue` feedback, and collapsed `menu` tools propagate parent `isDisabled` to their flattened items.

@@ -165,6 +165,10 @@ await describe('BenchmarkCell primitive', async () => {
 
     const source = readFileSync(resolve(REPO_ROOT, 'packages/core/src/benchmark-cell.tsx'), 'utf8');
     assert.match(source, /fontVariantNumeric: 'tabular-nums'/);
+    assert.match(source, /minWidth: '5ch'/);
+    assert.match(source, /minWidth: '7ch'/);
+    assert.match(source, /minWidth: '4ch'/);
+    assert.match(source, /textAlign: 'end'/);
     assert.doesNotMatch(source, /#[0-9a-f]{3,8}/i);
     assert.doesNotMatch(source, /\/unsafe/);
   });

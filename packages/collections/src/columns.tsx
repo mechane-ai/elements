@@ -490,7 +490,7 @@ export const tableColumns = {
       id: spec.id,
       label: spec.label,
       role: 'number',
-      minimumWidth: spec.minWidth ?? 216,
+      minimumWidth: spec.minWidth ?? 224,
       ...baseColumnProps(spec),
       sortValue:
         spec.sortValue ??
