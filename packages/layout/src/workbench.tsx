@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
-import { ArrowLeft, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, PanelRightClose, PanelRightOpen, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../../core/src/index.ts';
@@ -22,6 +22,7 @@ import type { Surface, SurfaceBleed, SurfaceHostContext } from '../../foundation
 import { colors, controls, pageGeometry, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
 import { Tabs } from '../../navigation/src/tabs.tsx';
+import { Menu } from '../../overlays/src/index.ts';
 import { frameConditions } from './frame.stylex.ts';
 import { PageHost, renderFactList, wrapSurfaceBleed } from './page-host.tsx';
 import type { PageBack } from './page-host.tsx';
@@ -126,6 +127,15 @@ const styles = stylex.create({
     whiteSpace: 'nowrap',
   },
   inspectorBackContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
+  inspectorMenuCheckSlot: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '14px',
+    flexShrink: 0,
+    color: colors.ink,
+  },
+  inspectorMenuItem: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
   inspectorBody: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, overflow: 'auto' },
   inspectorTabs: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 },
   inspectorTabList: { flexShrink: 0 },
@@ -193,7 +203,12 @@ export type WorkbenchInspectorSpec<Data = void> = (
       /** Suppressing the built-in toggle requires controlled `open` and `onOpenChange` state. */
       readonly hideToggle?: false | undefined;
     })
-) & { readonly label: string; readonly backLabel?: string | undefined; readonly body: InspectorBody<Data> };
+) & {
+  readonly label: string;
+  readonly backLabel?: string | undefined;
+  readonly navigationStyle?: 'tabs' | 'menu' | undefined;
+  readonly body: InspectorBody<Data>;
+};
 
 export type WorkbenchSurfaceSpec<Data = void> = {
   readonly surface: Surface<WorkbenchPrimaryKind, Data>;
@@ -288,11 +303,17 @@ function InspectorBodyView<Data>({
   data,
   isPlaceholder,
   baseId,
+  hideTabList = false,
+  resolvedTabId,
+  onSelectTab,
 }: {
   readonly body: InspectorBody<Data>;
   readonly data: Data | undefined;
   readonly isPlaceholder: boolean;
   readonly baseId: string;
+  readonly hideTabList?: boolean | undefined;
+  readonly resolvedTabId?: string | undefined;
+  readonly onSelectTab?: ((nextId: string) => void) | undefined;
 }): ReactNode {
   const initialTabId = body.kind === 'tabs' ? (body.defaultSelectedId ?? body.tabs[0].id) : undefined;
   const [uncontrolledTabId, setUncontrolledTabId] = useState<string | undefined>(initialTabId);
@@ -307,8 +328,28 @@ function InspectorBodyView<Data>({
     });
   }
 
-  const requestedTabId = body.selectedId ?? uncontrolledTabId ?? body.tabs[0].id;
+  const requestedTabId = resolvedTabId ?? body.selectedId ?? uncontrolledTabId ?? body.tabs[0].id;
   const activeTab = body.tabs.find((tab) => tab.id === requestedTabId) ?? body.tabs[0];
+
+  if (hideTabList) {
+    const record = resolveSurfaceRecord(activeTab.body.surface);
+    const inspectorHost: SurfaceHostContext = {
+      surfaceId: `${baseId}-inspector-${activeTab.id}`,
+      owner: 'inspector',
+      isTabSoleSurface: true,
+      isInspectorRail: true,
+    };
+
+    return (
+      <div
+        data-mechane-surface-owner="inspector"
+        data-mechane-surface-kind={record.kind}
+        {...stylex.props(styles.mainPaneContent)}
+      >
+        {isPlaceholder ? record.renderPlaceholder(inspectorHost) : record.render(data as Data, inspectorHost)}
+      </div>
+    );
+  }
 
   return (
     <Tabs.Root<string>
@@ -322,6 +363,7 @@ function InspectorBodyView<Data>({
           setUncontrolledTabId(nextValue);
         }
 
+        onSelectTab?.(nextValue);
         body.onSelect?.(nextValue);
       }}
       {...stylex.props(styles.inspectorTabs)}
@@ -361,6 +403,17 @@ function WorkbenchSurfaceHost<Data>({ spec, data, isPlaceholder, host }: Interna
   const [uncontrolledOpen, setUncontrolledOpen] = useState(inspectorSpec?.defaultOpen === true);
   const isInspectorOpen =
     inspectorSpec !== undefined && (isControlled ? inspectorSpec.open === true : uncontrolledOpen);
+  const inspectorBody = inspectorSpec?.body;
+  const initialMenuTabId =
+    inspectorBody?.kind === 'tabs' ? (inspectorBody.defaultSelectedId ?? inspectorBody.tabs[0].id) : undefined;
+  const [uncontrolledMenuTabId, setUncontrolledMenuTabId] = useState<string | undefined>(initialMenuTabId);
+  const useMenuNav = inspectorSpec?.navigationStyle === 'menu' && inspectorBody?.kind === 'tabs';
+  const activeMenuTab =
+    inspectorBody?.kind === 'tabs'
+      ? (inspectorBody.tabs.find(
+          (tab) => tab.id === (inspectorBody.selectedId ?? uncontrolledMenuTabId ?? inspectorBody.tabs[0].id),
+        ) ?? inspectorBody.tabs[0])
+      : undefined;
 
   const mainPaneRef = useRef<HTMLDivElement>(null);
   const toggleButtonRef = useRef<HTMLButtonElement>(null);
@@ -459,18 +512,57 @@ function WorkbenchSurfaceHost<Data>({ spec, data, isPlaceholder, host }: Interna
                   {...stylex.props(styles.inspector)}
                 >
                   <div data-mechane-inspector-header="" {...stylex.props(styles.inspectorHeader)}>
-                    <span {...stylex.props(styles.inspectorTitle)}>{inspectorSpec.label}</span>
+                    {useMenuNav && inspectorSpec.body.kind === 'tabs' && activeMenuTab !== undefined ? (
+                      <Menu.Root>
+                        <Menu.Trigger render={<Button type="button" variant="ghost" density="compact" />}>
+                          <span {...stylex.props(styles.inspectorBackContent)}>
+                            <span {...stylex.props(styles.inspectorTitle)}>{activeMenuTab.label}</span>
+                            <ChevronDown size={14} aria-hidden />
+                          </span>
+                        </Menu.Trigger>
+                        <Menu.Popup align="start">
+                          {inspectorSpec.body.tabs.map((tab) => (
+                            <Menu.Item
+                              key={tab.id}
+                              onSelect={() => {
+                                if (inspectorSpec.body.kind === 'tabs') {
+                                  if (inspectorSpec.body.selectedId === undefined) {
+                                    setUncontrolledMenuTabId(tab.id);
+                                  }
+                                  inspectorSpec.body.onSelect?.(tab.id);
+                                }
+                              }}
+                            >
+                              <span {...stylex.props(styles.inspectorMenuItem)}>
+                                <span {...stylex.props(styles.inspectorMenuCheckSlot)}>
+                                  {tab.id === activeMenuTab.id ? <Check size={13} aria-hidden /> : null}
+                                </span>
+                                <span>{tab.label}</span>
+                              </span>
+                            </Menu.Item>
+                          ))}
+                        </Menu.Popup>
+                      </Menu.Root>
+                    ) : (
+                      <span {...stylex.props(styles.inspectorTitle)}>{inspectorSpec.label}</span>
+                    )}
                     <Button
                       type="button"
                       variant="ghost"
                       density="compact"
                       data-mechane-inspector-close=""
+                      aria-label={inspectorSpec.backLabel ?? 'Close'}
+                      title={inspectorSpec.backLabel ?? 'Close'}
                       onClick={() => setInspectorOpen(false)}
                     >
-                      <span {...stylex.props(styles.inspectorBackContent)}>
-                        <ArrowLeft size={14} aria-hidden />
-                        <span>{inspectorSpec.backLabel ?? 'Close'}</span>
-                      </span>
+                      {useMenuNav ? (
+                        <X size={15} aria-hidden />
+                      ) : (
+                        <span {...stylex.props(styles.inspectorBackContent)}>
+                          <ArrowLeft size={14} aria-hidden />
+                          <span>{inspectorSpec.backLabel ?? 'Close'}</span>
+                        </span>
+                      )}
                     </Button>
                   </div>
                   <InspectorRailContext value={true}>
@@ -480,6 +572,8 @@ function WorkbenchSurfaceHost<Data>({ spec, data, isPlaceholder, host }: Interna
                         data={data}
                         isPlaceholder={isPlaceholder}
                         baseId={id}
+                        hideTabList={useMenuNav}
+                        resolvedTabId={activeMenuTab?.id}
                       />
                     </div>
                   </InspectorRailContext>
@@ -516,6 +610,8 @@ export type WorkbenchPageProps<
 > = RemovedPageSlots &
   PageReadInput<Data> & {
     readonly title: Value<NoInfer<Data>, string>;
+    readonly identityStatus?: Value<NoInfer<Data>, string | null> | undefined;
+    readonly titleOwnership?: 'toolbar' | 'document' | undefined;
     readonly back?: WorkbenchBack | undefined;
     readonly actions?: Value<NoInfer<Data>, BoundedPageActions<Label>> | undefined;
     readonly status?: Value<NoInfer<Data>, StatusSpec | null> | undefined;
@@ -541,6 +637,8 @@ export function WorkbenchPage<Data = void, TabId extends string = string, Label 
     <PageHost
       archetype="workbench"
       title={props.title}
+      identityStatus={props.identityStatus}
+      titleOwnership={props.titleOwnership}
       read={props.read as PageRead<Data> | undefined}
       back={props.back}
       actions={props.actions as Value<Data, BoundedPageActions> | undefined}

@@ -98,6 +98,7 @@ export type SingleBody<Data, Kind extends SurfaceKind = DocumentSurfaceKind> = R
   readonly facts?: UpToFour<Fact<Data>> | undefined;
   readonly summary?: Surface<'metrics', Data> | undefined;
   readonly properties?: Surface<'detail', Data> | undefined;
+  readonly tools?: Value<Data, BoundedViewTools | undefined> | undefined;
   readonly tabs?: never;
 };
 
@@ -168,6 +169,9 @@ export type PageBody<Data, Kind extends SurfaceKind = DocumentSurfaceKind, TabId
 export type PageActionMenuItem<Label extends string = string> = {
   readonly id: string;
   readonly label: Label & NonRefreshLabel<Label>;
+  readonly meta?: string | undefined;
+  readonly isSelected?: boolean | undefined;
+  readonly separatorBefore?: boolean | undefined;
   readonly onSelect: () => void;
   readonly isDisabled?: boolean | undefined;
 };
@@ -177,11 +181,27 @@ export type MenuAction<Label extends string = string> = {
   readonly kind: 'menu';
   readonly label: Label & NonRefreshLabel<Label>;
   readonly items: ReadonlyArray<PageActionMenuItem<Label>>;
+  readonly emphasis?: 'quiet' | 'outline' | undefined;
+  readonly presentation?: 'label' | 'icon' | undefined;
   readonly isDisabled?: boolean | undefined;
 };
 
+/** Quiet non-interactive status note rendered inside an active-view tool strip (e.g. "Saved"). */
+export type ViewStatusNote = { readonly kind: 'note'; readonly label: string };
+
 /** Canonical page toolbar action (no `appearance: 'link'`, no `trailingIcon`, no `variant`/`tone` overrides). */
 export type CanonicalPageAction<Label extends string = string> = Action<Label> | MenuAction<Label>;
+
+/** Active-view tool item hosted in Bar 2 (when tabbed) or Bar 1 (when untabbed). */
+export type ViewTool<Label extends string = string> = CanonicalPageAction<Label> | ViewStatusNote;
+
+/** Bounded active-view tool list (0 to 4 items). */
+export type BoundedViewTools<Label extends string = string> =
+  | readonly []
+  | readonly [ViewTool<Label>]
+  | readonly [ViewTool<Label>, ViewTool<Label>]
+  | readonly [ViewTool<Label>, ViewTool<Label>, ViewTool<Label>]
+  | readonly [ViewTool<Label>, ViewTool<Label>, ViewTool<Label>, ViewTool<Label>];
 
 /** Bounded toolbar action list (0 to 3 actions). */
 export type BoundedPageActions<Label extends string = string> =

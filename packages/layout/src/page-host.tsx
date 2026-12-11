@@ -1,7 +1,8 @@
 import * as stylex from '@stylexjs/stylex';
-import { ArrowLeft, ArrowUpRight, ChevronDown, CircleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, Ellipsis } from 'lucide-react';
 import { Fragment, useEffect, useId, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ActionButton } from '../../core/src/actions.tsx';
 import { ActionCallout, Button, CopyValue, MutationButton, RouteLink, Status, Text } from '../../core/src/index.ts';
 import { StyledRouteLink } from '../../core/src/route-link.tsx';
@@ -11,23 +12,27 @@ import { Freshness } from '../../feedback/src/freshness.tsx';
 import type { FreshnessState } from '../../feedback/src/freshness.tsx';
 import type { PageRead, ReadFailureKind } from '../../feedback/src/read-view.tsx';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
-import type { Action } from '../../foundations/src/action.ts';
+import type { Action, ActionEmphasis } from '../../foundations/src/action.ts';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import { resolveFacts, resolveValue } from '../../foundations/src/page-types.ts';
 import type {
   AlertSpec,
   BoundedPageActions,
+  BoundedViewTools,
   CanonicalPageAction,
   Fact,
+  PageActionMenuItem,
   PageBody,
   ResolvedFact,
   SemanticTone,
   SingleBody,
   StatusSpec,
   Value,
+  ViewTool,
 } from '../../foundations/src/page-types.ts';
 import { resolveSurfaceRecord } from '../../foundations/src/surface-descriptor.ts';
 import type { SurfaceBleed, SurfaceHostContext, SurfaceKind } from '../../foundations/src/surface-descriptor.ts';
+import { useTabBarActionsSlot } from '../../foundations/src/tab-bar-actions-context.tsx';
 import { ChartHeaderOwnerContext, TabSoleSurfaceContext } from '../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, controls, pageGeometry, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { isCurrentPageClick } from '../../navigation/src/index.ts';
@@ -44,7 +49,67 @@ const styles = stylex.create({
   pageBody: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0, minHeight: 0 },
   tabPanel: { display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0, minHeight: 0, paddingTop: 0 },
   actions: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
+  tabToolsInline: {
+    display: { 'default': 'inline-flex', '@container tab-bar (max-width: 560px)': 'none' },
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  tabToolsCompact: {
+    display: { 'default': 'none', '@container tab-bar (max-width: 560px)': 'inline-flex' },
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
   actionButtonContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
+  iconButtonWrap: { position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
+  iconIndicatorDot: {
+    position: 'absolute',
+    insetBlockStart: '-2px',
+    insetInlineEnd: '-3px',
+    width: '6px',
+    height: '6px',
+    borderRadius: '9999px',
+    backgroundColor: colors.accent,
+    pointerEvents: 'none',
+  },
+  pressedIcon: { color: colors.ink },
+  menuItemRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    width: '100%',
+    minWidth: '160px',
+  },
+  menuItemLeading: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
+  menuItemCheckSlot: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '14px',
+    flexShrink: 0,
+    color: colors.ink,
+  },
+  menuItemMeta: {
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    color: colors.muted,
+    flexShrink: 0,
+  },
+  viewNote: {
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    color: colors.muted,
+    paddingInline: spacing.xs,
+    whiteSpace: 'nowrap',
+  },
+  identityStatus: {
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    color: colors.muted,
+    marginInlineStart: spacing.sm,
+    flexShrink: 0,
+    whiteSpace: 'nowrap',
+  },
   breadcrumb: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, minWidth: 0, maxWidth: '100%' },
   breadcrumbLink: {
     'display': 'inline-flex',
@@ -235,6 +300,16 @@ function assertNotRefreshAction(action: CanonicalPageAction): void {
   }
 }
 
+function resolveButtonVariant(
+  emphasis: ActionEmphasis | undefined,
+  isPrimary: boolean | undefined,
+): 'ghost' | 'outline' | 'solid' {
+  if (emphasis === 'quiet') return 'ghost';
+  if (emphasis === 'primary') return 'solid';
+  if (emphasis === 'outline') return 'outline';
+  return isPrimary === true ? 'solid' : 'outline';
+}
+
 function renderSingleAction(action: CanonicalPageAction): ReactNode {
   assertNotRefreshAction(action);
 
@@ -257,7 +332,7 @@ function renderSingleAction(action: CanonicalPageAction): ReactNode {
       <ActionButton
         data-mechane-page-action=""
         data-mechane-action-appearance="button"
-        variant="outline"
+        variant={resolveButtonVariant(navAction.emphasis, false)}
         density="compact"
         render={
           <RouteLink
@@ -280,7 +355,7 @@ function renderSingleAction(action: CanonicalPageAction): ReactNode {
     return (
       <CopyValue
         data-mechane-page-action=""
-        render={<Button variant="outline" density="compact" />}
+        render={<Button variant={resolveButtonVariant(action.emphasis, false)} density="compact" />}
         value={action.value}
         label={action.label}
         {...(action.copiedLabel !== undefined && { copiedLabel: action.copiedLabel })}
@@ -291,32 +366,58 @@ function renderSingleAction(action: CanonicalPageAction): ReactNode {
   }
 
   if (action.kind === 'menu') {
+    const isIcon = action.presentation === 'icon';
+    const triggerVariant =
+      action.emphasis === 'quiet' || (isIcon && action.emphasis === undefined) ? 'ghost' : 'outline';
+    const hasSelectedColumn = action.items.some((item) => item.isSelected !== undefined);
+
     return (
       <Menu.Root>
         <Menu.Trigger
           render={
             <Button
               data-mechane-page-action=""
-              variant="outline"
+              variant={triggerVariant}
               density="compact"
+              {...(isIcon && { 'aria-label': action.label, 'title': action.label })}
               {...(action.isDisabled !== undefined && { disabled: action.isDisabled })}
             />
           }
         >
-          <span {...stylex.props(styles.actionButtonContent)}>
-            <span>{action.label}</span>
-            <ChevronDown size={14} aria-hidden />
-          </span>
+          {isIcon ? (
+            <Ellipsis size={16} aria-hidden />
+          ) : (
+            <span {...stylex.props(styles.actionButtonContent)}>
+              <span>{action.label}</span>
+              <ChevronDown size={14} aria-hidden />
+            </span>
+          )}
         </Menu.Trigger>
         <Menu.Popup align="end">
           {action.items.map((item) => (
-            <Menu.Item
-              key={item.id}
-              {...(item.isDisabled !== undefined && { disabled: item.isDisabled })}
-              onSelect={() => item.onSelect()}
-            >
-              {item.label}
-            </Menu.Item>
+            <Fragment key={item.id}>
+              {item.separatorBefore ? <Menu.Separator /> : null}
+              <Menu.Item
+                {...(item.isDisabled !== undefined && { disabled: item.isDisabled })}
+                onSelect={() => item.onSelect()}
+              >
+                {hasSelectedColumn || item.meta !== undefined ? (
+                  <span {...stylex.props(styles.menuItemRow)}>
+                    <span {...stylex.props(styles.menuItemLeading)}>
+                      {hasSelectedColumn ? (
+                        <span {...stylex.props(styles.menuItemCheckSlot)}>
+                          {item.isSelected ? <Check size={13} aria-hidden /> : null}
+                        </span>
+                      ) : null}
+                      <span>{item.label}</span>
+                    </span>
+                    {item.meta !== undefined ? <span {...stylex.props(styles.menuItemMeta)}>{item.meta}</span> : null}
+                  </span>
+                ) : (
+                  item.label
+                )}
+              </Menu.Item>
+            </Fragment>
           ))}
         </Menu.Popup>
       </Menu.Root>
@@ -336,7 +437,7 @@ function renderSingleAction(action: CanonicalPageAction): ReactNode {
       <MutationButton
         data-mechane-page-action=""
         density="compact"
-        variant={action.isPrimary === true ? 'solid' : 'outline'}
+        variant={resolveButtonVariant(action.emphasis, action.isPrimary)}
         tone={action.consequence === 'destructive' ? 'negative' : 'default'}
         label={action.label}
         onRun={action.onRun}
@@ -349,39 +450,206 @@ function renderSingleAction(action: CanonicalPageAction): ReactNode {
     );
   }
 
+  const isIcon = action.presentation === 'icon';
+  const localVariant =
+    action.emphasis !== undefined
+      ? resolveButtonVariant(action.emphasis, action.isPrimary)
+      : isIcon
+        ? 'ghost'
+        : resolveButtonVariant(undefined, action.isPrimary);
+
   return (
     <Button
       data-mechane-page-action=""
-      variant={action.isPrimary === true ? 'solid' : 'outline'}
+      variant={action.isPressed === true && isIcon ? 'outline' : localVariant}
       density="compact"
+      {...(isIcon && { 'aria-label': action.label, 'title': action.label })}
+      {...(action.isPressed !== undefined && { 'aria-pressed': action.isPressed })}
       {...(action.isDisabled !== undefined && { disabled: action.isDisabled })}
       onClick={() => action.onAction()}
     >
-      <span {...stylex.props(styles.actionButtonContent)}>
-        {action.icon}
-        <span>{action.label}</span>
-      </span>
+      {isIcon ? (
+        <span {...stylex.props(styles.iconButtonWrap, action.isPressed === true && styles.pressedIcon)}>
+          {action.icon}
+          {action.hasIndicator ? <span aria-hidden {...stylex.props(styles.iconIndicatorDot)} /> : null}
+        </span>
+      ) : (
+        <span {...stylex.props(styles.actionButtonContent)}>
+          {action.icon}
+          <span>{action.label}</span>
+        </span>
+      )}
     </Button>
+  );
+}
+
+function renderViewTool(tool: ViewTool): ReactNode {
+  if (tool.kind === 'note') {
+    return (
+      <span role="status" {...stylex.props(styles.viewNote)}>
+        {tool.label}
+      </span>
+    );
+  }
+
+  return renderSingleAction(tool);
+}
+
+function isPinnedTabTool(tool: ViewTool): boolean {
+  if (tool.kind === 'local') {
+    return tool.presentation === 'icon' || tool.emphasis === 'primary' || tool.isPrimary === true;
+  }
+  if (tool.kind === 'mutate') {
+    return tool.emphasis === 'primary' || tool.isPrimary === true;
+  }
+  if (tool.kind === 'menu') {
+    return tool.presentation === 'icon';
+  }
+  return false;
+}
+
+function buildCompactOverflowItems(tools: ReadonlyArray<ViewTool>): ReadonlyArray<PageActionMenuItem> {
+  const items: PageActionMenuItem[] = [];
+  let needsSeparator = false;
+
+  for (let index = 0; index < tools.length; index += 1) {
+    const tool = tools[index];
+    if (tool === undefined) continue;
+
+    if (tool.kind === 'note') {
+      items.push({
+        id: `compact-note-${index}`,
+        label: tool.label,
+        isDisabled: true,
+        separatorBefore: needsSeparator,
+        onSelect: () => {},
+      });
+      needsSeparator = true;
+      continue;
+    }
+
+    if (tool.kind === 'menu') {
+      tool.items.forEach((menuItem, itemIndex) => {
+        items.push({
+          ...menuItem,
+          id: `compact-menu-${index}-${menuItem.id}`,
+          separatorBefore: itemIndex === 0 ? needsSeparator || menuItem.separatorBefore : menuItem.separatorBefore,
+        });
+      });
+      needsSeparator = tool.items.length > 0;
+      continue;
+    }
+
+    if (tool.kind === 'local') {
+      items.push({
+        id: `compact-local-${index}`,
+        label: tool.label,
+        isDisabled: tool.isDisabled,
+        separatorBefore: needsSeparator,
+        onSelect: () => tool.onAction(),
+      });
+      needsSeparator = false;
+      continue;
+    }
+
+    if (tool.kind === 'mutate') {
+      items.push({
+        id: `compact-mutate-${index}`,
+        label: tool.label,
+        isDisabled: tool.isDisabled,
+        separatorBefore: needsSeparator,
+        onSelect: () => {
+          void tool.onRun();
+        },
+      });
+      needsSeparator = false;
+      continue;
+    }
+
+    if (tool.kind === 'navigation') {
+      items.push({
+        id: `compact-nav-${index}`,
+        label: tool.label,
+        separatorBefore: needsSeparator,
+        onSelect: () => {
+          if (tool.onNavigate !== undefined) {
+            tool.onNavigate();
+          } else if (typeof window !== 'undefined') {
+            window.location.assign(tool.href);
+          }
+        },
+      });
+      needsSeparator = false;
+    }
+  }
+
+  return items;
+}
+
+function TabBarToolsPortal({ tools }: { readonly tools: BoundedViewTools | undefined }): ReactNode {
+  const slot = useTabBarActionsSlot();
+
+  if (slot === null || tools === undefined || tools.length === 0) {
+    return null;
+  }
+
+  const collapsibleTools = tools.filter((tool) => !isPinnedTabTool(tool));
+  const pinnedTools = tools.filter((tool) => isPinnedTabTool(tool));
+  const compactItems = collapsibleTools.length > 0 ? buildCompactOverflowItems(collapsibleTools) : [];
+
+  return createPortal(
+    <div data-mechane-view-tools="" {...stylex.props(styles.actions)}>
+      {collapsibleTools.length > 0 ? (
+        <>
+          <div {...stylex.props(styles.tabToolsInline)}>
+            {collapsibleTools.map((item, index) => (
+              <Fragment key={`inline-${item.kind}-${index}`}>{renderViewTool(item)}</Fragment>
+            ))}
+          </div>
+          {compactItems.length > 0 ? (
+            <div {...stylex.props(styles.tabToolsCompact)}>
+              {renderSingleAction({
+                kind: 'menu',
+                label: 'View options',
+                presentation: 'icon',
+                emphasis: 'quiet',
+                items: compactItems,
+              })}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      {pinnedTools.map((item, index) => (
+        <Fragment key={`pinned-${item.kind}-${index}`}>{renderViewTool(item)}</Fragment>
+      ))}
+    </div>,
+    slot,
   );
 }
 
 /** Renders the bounded toolbar action list and optional quiet freshness indicator. */
 export function renderCanonicalPageActions({
   actions,
+  tools,
   freshness,
 }: {
   readonly actions?: BoundedPageActions | undefined;
+  readonly tools?: BoundedViewTools | undefined;
   readonly freshness?: FreshnessState | undefined;
 }): ReactNode {
   const list = actions ?? [];
+  const toolList = tools ?? [];
 
-  if (list.length === 0 && freshness === undefined) {
+  if (list.length === 0 && toolList.length === 0 && freshness === undefined) {
     return undefined;
   }
 
   return (
     <div {...stylex.props(styles.actions)}>
       {freshness !== undefined && <Freshness state={freshness} />}
+      {toolList.map((item, index) => (
+        <Fragment key={`tool-${item.kind}-${index}`}>{renderViewTool(item)}</Fragment>
+      ))}
       {list.map((item, index) => (
         <Fragment key={`${item.kind}-${index}`}>{renderSingleAction(item)}</Fragment>
       ))}
@@ -419,6 +687,8 @@ export type PageBack = { readonly label: string; readonly href: string; readonly
 export type PageHostProps<Data, Kind extends SurfaceKind, TabId extends string = string> = {
   readonly archetype: 'workspace' | 'record' | 'collection' | 'workbench';
   readonly title: Value<Data, string>;
+  readonly identityStatus?: Value<Data, string | null> | undefined;
+  readonly titleOwnership?: 'toolbar' | 'document' | undefined;
   readonly read?: PageRead<Data> | undefined;
   readonly actions?: Value<Data, BoundedPageActions> | undefined;
   readonly status?: Value<Data, StatusSpec | null> | undefined;
@@ -628,6 +898,8 @@ function renderSingleBodyContent<Data, Kind extends SurfaceKind>({
 export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = string>({
   archetype,
   title,
+  identityStatus,
+  titleOwnership = 'toolbar',
   read,
   actions,
   status,
@@ -667,13 +939,51 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
   }, [resolvedTitle, setAppPageTitle]);
 
   const resolvedActions = !canRenderReady || actions === undefined ? undefined : resolveValue(actions, readyData);
+  const resolvedIdentityStatus =
+    !canRenderReady || identityStatus === undefined ? undefined : resolveValue(identityStatus, readyData);
   const resolvedStatus = !canRenderReady || status === undefined ? undefined : resolveValue(status, readyData);
   const resolvedAlert = !canRenderReady || alert === undefined ? undefined : resolveValue(alert, readyData);
+
+  const activeSingleBody =
+    body.kind === 'single'
+      ? body
+      : body.kind === 'route-tabs'
+        ? body.body
+        : (body.tabs.find((tab) => tab.id === (body.selectedId ?? uncontrolledTab ?? body.tabs[0].id)) ?? body.tabs[0])
+            .body;
+  const resolvedBodyTools =
+    !canRenderReady || activeSingleBody.tools === undefined
+      ? undefined
+      : resolveValue(activeSingleBody.tools, readyData);
 
   const effectiveFreshness: FreshnessState | undefined =
     freshness ?? (read !== undefined && canRenderReady && read.status === 'pending' ? { state: 'syncing' } : undefined);
 
-  const headerActions = renderCanonicalPageActions({ actions: resolvedActions, freshness: effectiveFreshness });
+  const headerActions = renderCanonicalPageActions({
+    actions: resolvedActions,
+    tools: body.kind === 'single' ? resolvedBodyTools : undefined,
+    freshness: effectiveFreshness,
+  });
+
+  const renderBreadcrumbCurrentTitle = (label: string): ReactNode =>
+    titleOwnership === 'document' ? (
+      <span aria-current="page" {...stylex.props(styles.breadcrumbCurrent)}>
+        {label}
+      </span>
+    ) : (
+      <PageTitle tabIndex={-1} aria-current="page" {...stylex.props(styles.breadcrumbCurrent)}>
+        {label}
+      </PageTitle>
+    );
+
+  const identityStatusNode =
+    resolvedIdentityStatus !== undefined &&
+    resolvedIdentityStatus !== null &&
+    resolvedIdentityStatus.trim().length > 0 ? (
+      <span data-mechane-identity-status="" {...stylex.props(styles.identityStatus)}>
+        {resolvedIdentityStatus}
+      </span>
+    ) : null;
 
   const renderToolbarTitle = (): ReactNode => {
     if (back !== undefined) {
@@ -702,10 +1012,9 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
               <SkeletonText width="16ch" />
             </span>
           ) : (
-            <PageTitle tabIndex={-1} aria-current="page" {...stylex.props(styles.breadcrumbCurrent)}>
-              {resolvedTitle}
-            </PageTitle>
+            renderBreadcrumbCurrentTitle(resolvedTitle)
           )}
+          {identityStatusNode}
         </span>
       );
     }
@@ -738,18 +1047,24 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
               </span>
             </Fragment>
           ))}
-          {resolvedTitle === null ? (
-            <SkeletonText width="16ch" />
-          ) : (
-            <PageTitle tabIndex={-1} aria-current="page" {...stylex.props(styles.breadcrumbCurrent)}>
-              {resolvedTitle}
-            </PageTitle>
-          )}
+          {resolvedTitle === null ? <SkeletonText width="16ch" /> : renderBreadcrumbCurrentTitle(resolvedTitle)}
+          {identityStatusNode}
         </span>
       );
     }
 
-    return resolvedTitle === null ? <SkeletonText width="16ch" /> : resolvedTitle;
+    if (resolvedTitle === null) {
+      return <SkeletonText width="16ch" />;
+    }
+
+    return identityStatusNode !== null ? (
+      <span {...stylex.props(styles.breadcrumb)}>
+        <span>{resolvedTitle}</span>
+        {identityStatusNode}
+      </span>
+    ) : (
+      resolvedTitle
+    );
   };
 
   const staleFailure = read !== undefined && canRenderReady && read.status === 'failed' ? read : null;
@@ -884,6 +1199,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         }}
         {...(scrollRestorationId !== undefined && { scrollRestorationId })}
       >
+        <TabBarToolsPortal tools={resolvedBodyTools} />
         <div data-mechane-page={archetype} {...stylex.props(styles.pageBody)}>
           <div
             role="tabpanel"
@@ -949,6 +1265,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         }}
         {...(scrollRestorationId !== undefined && { scrollRestorationId })}
       >
+        <TabBarToolsPortal tools={resolvedBodyTools} />
         <div data-mechane-page={archetype} {...stylex.props(styles.pageBody)}>
           <div role="tabpanel" aria-labelledby={tabHeadingId} {...stylex.props(styles.tabPanel)}>
             {wrapReadBoundary(renderContent, renderPlaceholder)}

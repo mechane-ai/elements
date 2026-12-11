@@ -17,6 +17,9 @@ export type ActionConfirmation = {
   readonly requireTypedMatch?: string | undefined;
 };
 
+/** Semantic visual emphasis for toolbar and view actions. */
+export type ActionEmphasis = 'quiet' | 'outline' | 'primary';
+
 /** Risk level of a mutation action. `destructive` requires an explicit `confirm` dialog at compile time. */
 export type ActionConsequence = 'default' | 'destructive';
 
@@ -37,6 +40,7 @@ export type NavigationAction<Label extends string = string> = {
   readonly onNavigate?: (() => SyncVoid) | undefined;
   readonly icon?: ReactNode;
   readonly isExternal?: boolean | undefined;
+  readonly emphasis?: ActionEmphasis | undefined;
   readonly appearance?: never;
   readonly trailingIcon?: never;
 };
@@ -47,6 +51,7 @@ export type CopyAction<Label extends string = string> = {
   readonly value: string;
   readonly copiedLabel?: string | undefined;
   readonly icon?: ReactNode;
+  readonly emphasis?: ActionEmphasis | undefined;
 };
 
 export type LocalAction<Label extends string = string> = {
@@ -55,6 +60,10 @@ export type LocalAction<Label extends string = string> = {
   readonly onAction: () => SyncVoid;
   readonly icon?: ReactNode;
   readonly isPrimary?: boolean | undefined;
+  readonly emphasis?: ActionEmphasis | undefined;
+  readonly presentation?: 'label' | 'icon' | undefined;
+  readonly isPressed?: boolean | undefined;
+  readonly hasIndicator?: boolean | undefined;
   readonly isDisabled?: boolean | undefined;
   readonly variant?: never;
   readonly tone?: never;
@@ -67,6 +76,7 @@ export type MutateAction<Label extends string = string> = {
   readonly onRun: () => Promise<void>;
   readonly icon?: ReactNode;
   readonly isPrimary?: boolean | undefined;
+  readonly emphasis?: ActionEmphasis | undefined;
   readonly isDisabled?: boolean | undefined;
   readonly successToast?: string | undefined;
   readonly errorTitle?: string | undefined;

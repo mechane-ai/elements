@@ -14,6 +14,8 @@ const styles = stylex.create({
     alignItems: 'stretch',
     minWidth: 0,
     flexShrink: 0,
+    containerType: 'inline-size',
+    containerName: 'tab-bar',
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomStyle: 'solid',

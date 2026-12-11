@@ -21,6 +21,7 @@ export type {
   Action,
   ActionConfirmation,
   ActionConsequence,
+  ActionEmphasis,
   CopyAction,
   ItemAction,
   LocalAction,
@@ -32,6 +33,7 @@ export type { NonRefreshLabel } from '../../foundations/src/labels.ts';
 export type {
   AlertSpec,
   BoundedPageActions as PageActions,
+  BoundedViewTools as ViewTools,
   CanonicalPageAction as PageAction,
   Fact,
   PageActionMenuItem,
@@ -43,6 +45,8 @@ export type {
   TabSelectionControl as TabSelectionProps,
   TwoOrThree,
   Value,
+  ViewStatusNote,
+  ViewTool,
 } from '../../foundations/src/page-types.ts';
 export type {
   DocumentSurfaceKind,
