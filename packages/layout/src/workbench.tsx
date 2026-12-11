@@ -141,6 +141,7 @@ const styles = stylex.create({
   inspectorTabList: { flexShrink: 0 },
   inspectorTabPanel: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, overflow: 'auto' },
   inspectorFactsBand: {
+    flexShrink: 0,
     paddingBlock: spacing.sm,
     paddingInline: spacing.md,
     borderBottomWidth: 1,
@@ -150,6 +151,7 @@ const styles = stylex.create({
     minWidth: 0,
   },
   inspectorSummaryBand: {
+    flexShrink: 0,
     paddingBlock: spacing.sm,
     paddingInline: spacing.md,
     borderBottomWidth: 1,
@@ -159,12 +161,14 @@ const styles = stylex.create({
     minWidth: 0,
   },
   inspectorPropertiesSection: {
+    flexShrink: 0,
     padding: spacing.md,
     borderTopWidth: 1,
     borderTopStyle: 'solid',
     borderTopColor: colors.line,
     minWidth: 0,
   },
+  inspectorStackedContainer: { display: 'flex', flexDirection: 'column', flexShrink: 0, minWidth: 0 },
   mainPaneContent: { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 },
   toggleContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
 });
@@ -256,8 +260,11 @@ function renderInspectorSingleBody<Data>({
     isInspectorRail: true,
   };
 
+  const hasSupplementary = hasFacts || summaryRecord !== null || propertiesRecord !== null;
+  const containerStyle = hasSupplementary ? styles.inspectorStackedContainer : styles.mainPaneContent;
+
   return (
-    <div {...stylex.props(styles.mainPaneContent)}>
+    <div data-mechane-inspector-flow={hasSupplementary ? 'stacked' : 'fill'} {...stylex.props(containerStyle)}>
       {resolvedFacts.length > 0 ? (
         <div data-mechane-identity-band="" {...stylex.props(styles.inspectorFactsBand)}>
           {renderFactList(resolvedFacts)}
@@ -278,7 +285,7 @@ function renderInspectorSingleBody<Data>({
       <div
         data-mechane-surface-owner="inspector"
         data-mechane-surface-kind={record.kind}
-        {...stylex.props(styles.mainPaneContent)}
+        {...stylex.props(containerStyle)}
       >
         {isPlaceholder ? record.renderPlaceholder(inspectorHost) : record.render(data as Data, inspectorHost)}
       </div>
