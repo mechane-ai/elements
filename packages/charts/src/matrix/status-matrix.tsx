@@ -11,15 +11,7 @@ import { accessibility } from '../../../foundations/src/accessibility.ts';
 import type { SyncVoid } from '../../../foundations/src/action.ts';
 import { conditions, layers } from '../../../foundations/src/constants.stylex.ts';
 import { isCurrentPageClick } from '../../../foundations/src/current-page-click.ts';
-import {
-  chartColors,
-  colors,
-  controls,
-  motion,
-  radii,
-  spacing,
-  typography,
-} from '../../../foundations/src/tokens.stylex.ts';
+import { chartColors, colors, controls, motion, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartFrame } from '../chart-frame.tsx';
 import type { ChartReport } from '../chart-frame.tsx';
 import { formatValue } from '../figure/figure-format.ts';
@@ -236,7 +228,7 @@ const styles = stylex.create({
   scroll: { overflowX: 'auto', minWidth: 0, maxWidth: '100%', WebkitOverflowScrolling: 'touch' },
   table: {
     borderCollapse: 'separate',
-    borderSpacing: '0 2px',
+    borderSpacing: 0,
     width: 'max-content',
     minWidth: '100%',
     fontFamily: typography.fontFamily,
@@ -321,12 +313,7 @@ const styles = stylex.create({
     maxWidth: 220,
   },
   rowHeadCompact: { paddingInlineEnd: spacing.sm, maxWidth: 180 },
-  rowGroupDivider: {
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: colors.line,
-    paddingBlockStart: spacing.xs,
-  },
+  rowGroupDivider: { borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: colors.line },
   subLabelCell: {
     backgroundColor: colors.surface,
     paddingBlockStart: 0,
@@ -364,8 +351,8 @@ const styles = stylex.create({
   gridCell: {
     paddingBlockStart: 0,
     paddingBlockEnd: 0,
-    paddingInlineStart: 1,
-    paddingInlineEnd: 1,
+    paddingInlineStart: 0,
+    paddingInlineEnd: 0,
     textAlign: 'center',
     verticalAlign: 'middle',
   },
@@ -399,6 +386,7 @@ const styles = stylex.create({
   },
   tile: {
     'position': 'relative',
+    'zIndex': { 'default': 0, ':hover': 2, ':focus-visible': 2 },
     'display': 'flex',
     'alignItems': 'center',
     'justifyContent': 'center',
@@ -408,11 +396,10 @@ const styles = stylex.create({
     'height': { default: 32, [conditions.coarsePointer]: controls.coarseTarget },
     'paddingInline': spacing.xs,
     'margin': 0,
-    'borderWidth': 1,
-    'borderStyle': 'solid',
-    'borderColor': colors.line,
-    'borderRadius': radii.sm,
+    'borderWidth': 0,
+    'borderRadius': 0,
     'backgroundColor': colors.surface,
+    'boxShadow': { 'default': `inset -1px -1px 0 ${colors.surface}`, ':hover': `0 0 0 1px ${colors.ink}` },
     'color': colors.ink,
     'textDecoration': 'none',
     'fontFamily': typography.monoFamily,
@@ -422,7 +409,7 @@ const styles = stylex.create({
     'fontVariantNumeric': 'tabular-nums',
     'cursor': 'default',
     'overflow': 'hidden',
-    'transitionProperty': 'border-color, background-color, box-shadow',
+    'transitionProperty': 'background-color, box-shadow',
     'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
     'transitionTimingFunction': motion.easing,
     'outlineStyle': 'none',
@@ -430,7 +417,8 @@ const styles = stylex.create({
       outlineWidth: controls.focusWidth,
       outlineStyle: 'solid',
       outlineColor: colors.focus,
-      outlineOffset: 1,
+      outlineOffset: -2,
+      boxShadow: `0 0 0 1px ${colors.ink}`,
     },
   },
   tileNumeric: { minWidth: { default: 56, [conditions.coarsePointer]: controls.coarseTarget } },
@@ -447,90 +435,59 @@ const styles = stylex.create({
     paddingInline: spacing.xxs,
     fontSize: '11px',
   },
-  tileInteractive: { 'cursor': 'pointer', ':hover': { borderColor: colors.ink } },
-  tileSelected: { borderColor: colors.ink, boxShadow: `inset 0 0 0 1px ${colors.ink}` },
-  tileQueued: {
-    backgroundColor: colors.canvas,
-    borderColor: colors.line,
-    color: colors.faint,
-    fontWeight: typography.regularWeight,
-  },
+  tileInteractive: { cursor: 'pointer' },
+  tileSelected: { zIndex: 2, boxShadow: `0 0 0 1px ${colors.ink}, inset 0 0 0 1px ${colors.ink}` },
+  tileQueued: { backgroundColor: colors.canvas, color: colors.faint, fontWeight: typography.regularWeight },
   tileRunning: {
-    backgroundColor: `color-mix(in srgb, ${chartColors.series1} 10%, ${colors.surface})`,
-    borderColor: `color-mix(in srgb, ${chartColors.series1} 40%, ${colors.line})`,
+    backgroundColor: `color-mix(in srgb, ${chartColors.series1} 12%, ${colors.surface})`,
     color: chartColors.series1,
   },
-  tileRetrying: {
-    backgroundColor: colors.warningSoft,
-    borderColor: `color-mix(in srgb, ${colors.warning} 45%, ${colors.line})`,
-    color: colors.warning,
-  },
+  tileRetrying: { backgroundColor: colors.warningSoft, color: colors.warning },
   tileOutcomePositive: {
     backgroundColor: colors.accentSoft,
-    borderColor: `color-mix(in srgb, ${colors.accent} 32%, ${colors.line})`,
     color: colors.accent,
     fontWeight: typography.strongWeight,
   },
   tileOutcomeNegative: {
     // Subdued negative tint keeps competitive losses visually calm and distinct from execution failures.
-    backgroundColor: `color-mix(in srgb, ${colors.danger} 7%, ${colors.surface})`,
-    borderColor: `color-mix(in srgb, ${colors.danger} 22%, ${colors.line})`,
+    backgroundColor: `color-mix(in srgb, ${colors.danger} 9%, ${colors.surface})`,
     color: `color-mix(in srgb, ${colors.danger} 78%, ${colors.muted})`,
     fontWeight: typography.mediumWeight,
   },
-  tileOutcomeNeutral: {
-    backgroundColor: colors.canvas,
-    borderColor: colors.line,
-    color: colors.muted,
-    fontWeight: typography.mediumWeight,
-  },
+  tileOutcomeNeutral: { backgroundColor: colors.canvas, color: colors.muted, fontWeight: typography.mediumWeight },
   tileOutcomeWarning: {
     backgroundColor: colors.warningSoft,
-    borderColor: `color-mix(in srgb, ${colors.warning} 34%, ${colors.line})`,
     color: colors.warning,
     fontWeight: typography.strongWeight,
   },
   tileOutcomeAccent: {
-    backgroundColor: `color-mix(in srgb, ${chartColors.series1} 12%, ${colors.surface})`,
-    borderColor: `color-mix(in srgb, ${chartColors.series1} 36%, ${colors.line})`,
+    backgroundColor: `color-mix(in srgb, ${chartColors.series1} 14%, ${colors.surface})`,
     color: chartColors.series1,
     fontWeight: typography.strongWeight,
   },
-  tileNumericComplete: {
-    borderColor: `color-mix(in srgb, ${chartColors.series1} 28%, ${colors.line})`,
-    color: colors.ink,
-    fontWeight: typography.mediumWeight,
-  },
-  tileNumericDivergingPositive: {
-    borderColor: `color-mix(in srgb, ${chartColors.positive} 32%, ${colors.line})`,
-    color: colors.ink,
-    fontWeight: typography.mediumWeight,
-  },
-  tileNumericDivergingNegative: {
-    borderColor: `color-mix(in srgb, ${chartColors.negative} 32%, ${colors.line})`,
-    color: colors.ink,
-    fontWeight: typography.mediumWeight,
-  },
-  tileNumericDivergingNeutral: { borderColor: colors.line, color: colors.ink, fontWeight: typography.mediumWeight },
+  tileNumericComplete: { color: colors.ink, fontWeight: typography.mediumWeight },
+  tileNumericDivergingPositive: { color: colors.ink, fontWeight: typography.mediumWeight },
+  tileNumericDivergingNegative: { color: colors.ink, fontWeight: typography.mediumWeight },
+  tileNumericDivergingNeutral: { color: colors.ink, fontWeight: typography.mediumWeight },
   tileNumericFill: (backgroundColor: string) => ({ backgroundColor }),
-  tileCompleteGeneric: {
-    backgroundColor: colors.accentSoft,
-    borderColor: `color-mix(in srgb, ${colors.accent} 28%, ${colors.line})`,
-    color: colors.accent,
-  },
+  tileCompleteGeneric: { backgroundColor: colors.accentSoft, color: colors.accent },
   tileFailed: {
     backgroundColor: colors.dangerSoft,
-    borderColor: colors.danger,
     color: colors.danger,
     fontWeight: typography.boldWeight,
-    boxShadow: `inset 2px 0 0 ${colors.danger}`,
+    boxShadow: {
+      'default': `inset -1px -1px 0 ${colors.surface}, inset 2px 0 0 ${colors.danger}`,
+      ':hover': `0 0 0 1px ${colors.ink}, inset 2px 0 0 ${colors.danger}`,
+    },
   },
   tileMuted: {
     backgroundColor: colors.surface,
-    borderStyle: 'dashed',
-    borderColor: colors.line,
     color: colors.faint,
     fontWeight: typography.regularWeight,
+    boxShadow: {
+      'default': `inset -1px -1px 0 ${colors.surface}, inset 1px 1px 0 ${colors.line}`,
+      ':hover': `0 0 0 1px ${colors.ink}`,
+    },
   },
   glyphRunning: {
     animationName: { default: activePulse, [conditions.reducedMotion]: 'none' },
@@ -592,7 +549,7 @@ const styles = stylex.create({
     minWidth: 16,
     height: 16,
     paddingInline: spacing.xxs,
-    borderRadius: radii.sm,
+    borderRadius: 0,
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: colors.line,

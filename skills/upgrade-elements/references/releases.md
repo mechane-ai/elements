@@ -2,6 +2,19 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.139.0
+
+No breaking changes for application code. elements `0.139.0` aligns `OutcomeStripCell` and `StatusMatrix` with mechane's sharp architectural `Matrix` / `MatrixStrip` grid geometry—removing rounded pill corners and hover dead zones in favor of `0px` corners, ultra-tight `1px` surface seams, and crisp `colors.ink` hover framing.
+
+### Adopt
+
+- **Sharp architectural `OutcomeStripCell` (`@mechane-ai/elements/charts/cells`, `tableColumns.outcomeStrip`):**
+  - Contiguous `10×24px` zero-gap hit targets wrapping sharp `9×16px` (`borderRadius: 0`) ticks separated by a crisp `1px` surface seam (and sharp `borderRadius: 0` on proportional stacked bars).
+  - Hovering or focusing any tick elevates it (`zIndex: 2`) with a crisp `1px` `colors.ink` frame and subtle vertical lift (`scaleY(1.125)`, disabled under `prefers-reduced-motion`) with zero layout shift and zero hover gap across neighbors.
+- **Sharp zero-gap `StatusMatrix` grid (`@mechane-ai/elements/charts/matrix`):**
+  - `0px` corners on matrix tiles and legend swatches, `borderSpacing: 0` and `0px` cell padding so adjacent cells touch edge-to-edge with zero hover dead zone, separated by a crisp `1px` `colors.surface` seam (and `1px solid colors.line` group dividers).
+  - Hovering, focusing, or selecting any tile elevates it (`zIndex: 2`) and frames it cleanly with `0 0 0 1px ${colors.ink}` directly over the seam with zero layout shift.
+
 ## 0.138.0
 
 elements `0.138.0` unifies multi-section run breakdown views around real `DataTable` primitives—upgrading `OutcomeStripCell` into the single canonical 24-tick pip/outcome strip with continuous floating hover tooltips, adding compact `38px` density and `tableSectionsSurface` to `@mechane-ai/elements/collections`, right-aligning `tableColumns.benchmark`, and removing the duplicated swim-lane/subject/benchmark machinery from `RunProgressMap`.

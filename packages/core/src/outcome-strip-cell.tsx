@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { formatNumber } from '@ui-sdk/core/number';
+import { useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { accessibility } from '../../foundations/src/accessibility.ts';
 import type { SyncVoid } from '../../foundations/src/action.ts';
@@ -120,16 +121,25 @@ const styles = stylex.create({
     padding: 0,
     listStyle: 'none',
   },
-  pipItem: { display: 'inline-flex', alignItems: 'center', flexShrink: 0 },
+  pipItem: {
+    position: 'relative',
+    zIndex: { 'default': 0, ':hover': 2 },
+    display: 'inline-flex',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  pipItemActive: { zIndex: 2 },
   pipHit: {
+    'position': 'relative',
     'display': 'inline-flex',
     'alignItems': 'center',
-    'justifyContent': 'center',
+    'justifyContent': 'flex-start',
     'boxSizing': 'border-box',
-    'width': 12,
+    'width': 10,
     'height': 24,
     'paddingBlock': 4,
-    'paddingInline': 2,
+    'paddingInlineStart': 0,
+    'paddingInlineEnd': 1,
     'textDecoration': 'none',
     'outlineStyle': 'none',
     ':focus-visible': {
@@ -137,62 +147,48 @@ const styles = stylex.create({
       outlineStyle: 'solid',
       outlineColor: colors.focus,
       outlineOffset: 0,
-      borderRadius: radii.sm,
+      borderRadius: 0,
     },
   },
+  pipHitLast: { width: 9, paddingInlineEnd: 0 },
   pipHitLink: { cursor: 'pointer' },
   pipVisual: {
-    display: 'block',
-    boxSizing: 'border-box',
-    width: 8,
-    height: 16,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colors.line,
-    borderRadius: 2,
-    backgroundColor: colors.surface,
-    transitionProperty: 'border-color, transform',
-    transitionDuration: { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    transitionTimingFunction: motion.easing,
+    'position': 'relative',
+    'display': 'block',
+    'boxSizing': 'border-box',
+    'width': 9,
+    'height': 16,
+    'borderWidth': 0,
+    'borderRadius': 0,
+    'backgroundColor': colors.canvas,
+    'transitionProperty': 'box-shadow, transform',
+    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
+    'transitionTimingFunction': motion.easing,
+    ':hover': { boxShadow: `0 0 0 1px ${colors.ink}` },
   },
-  pipVisualInteractive: { ':hover': { borderColor: colors.ink } },
-  pipQueued: { backgroundColor: colors.canvas, borderColor: colors.line },
-  pipRunning: {
-    backgroundColor: `color-mix(in srgb, ${chartColors.series1} 18%, ${colors.surface})`,
-    borderColor: `color-mix(in srgb, ${chartColors.series1} 52%, ${colors.line})`,
+  pipVisualHovered: {
+    zIndex: 2,
+    boxShadow: `0 0 0 1px ${colors.ink}`,
+    transform: { default: 'scaleY(1.125)', [conditions.reducedMotion]: 'none' },
   },
+  pipQueued: { backgroundColor: colors.canvas, boxShadow: `inset 0 0 0 1px ${colors.line}` },
+  pipRunning: { backgroundColor: `color-mix(in srgb, ${chartColors.series1} 34%, ${colors.surface})` },
   pipRetrying: {
     backgroundColor: colors.warningSoft,
-    borderColor: `color-mix(in srgb, ${colors.warning} 52%, ${colors.line})`,
+    boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${colors.warning} 52%, ${colors.line})`,
   },
-  pipPositive: {
-    backgroundColor: colors.accentSoft,
-    borderColor: `color-mix(in srgb, ${colors.accent} 44%, ${colors.line})`,
-  },
-  pipNegative: {
-    backgroundColor: `color-mix(in srgb, ${colors.danger} 12%, ${colors.surface})`,
-    borderColor: `color-mix(in srgb, ${colors.danger} 34%, ${colors.line})`,
-  },
-  pipNeutral: { backgroundColor: colors.canvas, borderColor: colors.line },
-  pipComplete: {
-    backgroundColor: `color-mix(in srgb, ${chartColors.series1} 16%, ${colors.surface})`,
-    borderColor: `color-mix(in srgb, ${chartColors.series1} 42%, ${colors.line})`,
-  },
+  pipPositive: { backgroundColor: `color-mix(in srgb, ${colors.accent} 26%, ${colors.surface})` },
+  pipNegative: { backgroundColor: `color-mix(in srgb, ${colors.danger} 20%, ${colors.surface})` },
+  pipNeutral: { backgroundColor: colors.canvas, boxShadow: `inset 0 0 0 1px ${colors.line}` },
+  pipComplete: { backgroundColor: `color-mix(in srgb, ${chartColors.series1} 24%, ${colors.surface})` },
   pipFailed: {
-    backgroundColor: colors.dangerSoft,
-    borderColor: colors.danger,
-    boxShadow: `inset 2px 0 0 ${colors.danger}`,
+    backgroundColor: `color-mix(in srgb, ${colors.danger} 78%, ${colors.surface})`,
+    boxShadow: `inset 0 0 0 1px ${colors.danger}`,
   },
-  pipCanceled: { backgroundColor: colors.surface, borderStyle: 'dashed', borderColor: colors.line },
-  pipNumericAbove: {
-    backgroundColor: `color-mix(in srgb, ${chartColors.positive} 28%, ${colors.surface})`,
-    borderColor: `color-mix(in srgb, ${chartColors.positive} 58%, ${colors.line})`,
-  },
-  pipNumericAverage: { backgroundColor: colors.canvas, borderColor: colors.line },
-  pipNumericBelow: {
-    backgroundColor: `color-mix(in srgb, ${chartColors.negative} 24%, ${colors.surface})`,
-    borderColor: `color-mix(in srgb, ${chartColors.negative} 54%, ${colors.line})`,
-  },
+  pipCanceled: { backgroundColor: colors.surface, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.line },
+  pipNumericAbove: { backgroundColor: `color-mix(in srgb, ${chartColors.positive} 36%, ${colors.surface})` },
+  pipNumericAverage: { backgroundColor: colors.canvas, boxShadow: `inset 0 0 0 1px ${colors.line}` },
+  pipNumericBelow: { backgroundColor: `color-mix(in srgb, ${chartColors.negative} 32%, ${colors.surface})` },
   pipActive: {
     animationName: { default: activePulse, [conditions.reducedMotion]: 'none' },
     animationDuration: '1800ms',
@@ -214,7 +210,7 @@ const styles = stylex.create({
     'width': '100%',
     'minWidth': 0,
     'height': 10,
-    'borderRadius': radii.sm,
+    'borderRadius': 0,
     'backgroundColor': colors.canvas,
     'borderWidth': 1,
     'borderStyle': 'solid',
@@ -463,6 +459,7 @@ function handlePipAnchorClick(event: MouseEvent<HTMLAnchorElement>, onNavigate?:
  */
 export function OutcomeStripCell(props: OutcomeStripCellProps): ReactNode {
   const hover = useFloatingHoverCard();
+  const [activePipId, setActivePipId] = useState<string | null>(null);
 
   if (props.kind === 'categorical') {
     const locale = props.locale ?? DEFAULT_LOCALE;
@@ -486,11 +483,16 @@ export function OutcomeStripCell(props: OutcomeStripCellProps): ReactNode {
         <div
           data-outcome-strip=""
           data-mechane-outcome-strip="pips"
-          onMouseLeave={hover.containerProps.onMouseLeave}
+          onMouseLeave={() => {
+            setActivePipId(null);
+            hover.containerProps.onMouseLeave();
+          }}
           {...stylex.props(styles.root)}
         >
           <ul aria-label={accessibleSummary} {...stylex.props(styles.pips)}>
-            {visibleItems.map((item) => {
+            {visibleItems.map((item, itemIndex) => {
+              const isLast = itemIndex === visibleItems.length - 1;
+              const isHovered = activePipId === item.id;
               const hoverContent = buildItemHoverContent(item);
               const isActive = item.state === 'running' || item.state === 'retrying';
               const numericToneStyle =
@@ -509,8 +511,8 @@ export function OutcomeStripCell(props: OutcomeStripCellProps): ReactNode {
                     styles.pipVisual,
                     pipStateStyles[item.state],
                     numericToneStyle,
-                    item.href !== undefined && styles.pipVisualInteractive,
                     isActive && styles.pipActive,
+                    isHovered && styles.pipVisualHovered,
                   )}
                 />
               );
@@ -521,18 +523,30 @@ export function OutcomeStripCell(props: OutcomeStripCellProps): ReactNode {
                   data-item-id={item.id}
                   data-pip-state={item.state}
                   data-numeric-tone={item.numericTone}
-                  {...stylex.props(styles.pipItem)}
+                  {...stylex.props(styles.pipItem, isHovered && styles.pipItemActive)}
                 >
                   {item.href !== undefined ? (
                     <a
                       href={item.href}
                       aria-label={accessibleLabel}
-                      onMouseEnter={(event) => hover.show(event.currentTarget, hoverContent)}
-                      onMouseLeave={hover.scheduleHide}
-                      onFocus={(event) => hover.show(event.currentTarget, hoverContent)}
-                      onBlur={hover.scheduleHide}
+                      onMouseEnter={(event) => {
+                        setActivePipId(item.id);
+                        hover.show(event.currentTarget, hoverContent);
+                      }}
+                      onMouseLeave={() => {
+                        setActivePipId((current) => (current === item.id ? null : current));
+                        hover.scheduleHide();
+                      }}
+                      onFocus={(event) => {
+                        setActivePipId(item.id);
+                        hover.show(event.currentTarget, hoverContent);
+                      }}
+                      onBlur={() => {
+                        setActivePipId((current) => (current === item.id ? null : current));
+                        hover.scheduleHide();
+                      }}
                       onClick={(event) => handlePipAnchorClick(event, item.onNavigate)}
-                      {...stylex.props(styles.pipHit, styles.pipHitLink)}
+                      {...stylex.props(styles.pipHit, isLast && styles.pipHitLast, styles.pipHitLink)}
                     >
                       {visualTick}
                     </a>
@@ -541,12 +555,24 @@ export function OutcomeStripCell(props: OutcomeStripCellProps): ReactNode {
                       role="img"
                       tabIndex={0}
                       aria-label={accessibleLabel}
-                      onMouseEnter={(event) => hover.show(event.currentTarget, hoverContent)}
-                      onMouseLeave={hover.scheduleHide}
-                      onFocus={(event) => hover.show(event.currentTarget, hoverContent)}
-                      onBlur={hover.scheduleHide}
+                      onMouseEnter={(event) => {
+                        setActivePipId(item.id);
+                        hover.show(event.currentTarget, hoverContent);
+                      }}
+                      onMouseLeave={() => {
+                        setActivePipId((current) => (current === item.id ? null : current));
+                        hover.scheduleHide();
+                      }}
+                      onFocus={(event) => {
+                        setActivePipId(item.id);
+                        hover.show(event.currentTarget, hoverContent);
+                      }}
+                      onBlur={() => {
+                        setActivePipId((current) => (current === item.id ? null : current));
+                        hover.scheduleHide();
+                      }}
                       onClick={forwardClickToRowAction}
-                      {...stylex.props(styles.pipHit)}
+                      {...stylex.props(styles.pipHit, isLast && styles.pipHitLast)}
                     >
                       {visualTick}
                     </span>
