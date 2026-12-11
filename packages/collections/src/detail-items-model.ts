@@ -10,8 +10,8 @@ import {
   resolveTimestampMs,
 } from './column-formatters.ts';
 import type { TimestampFormatOption, TimestampInput } from './column-formatters.ts';
-import { createInternalDetailItem } from './inspector.tsx';
-import type { DetailItem } from './inspector.tsx';
+import { createInternalDetailItem } from './detail-item-registry.ts';
+import type { DetailItem } from './detail-item-registry.ts';
 
 export type DetailStatusTone = 'neutral' | 'positive' | 'warning' | 'negative';
 

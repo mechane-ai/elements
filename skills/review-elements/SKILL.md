@@ -148,7 +148,7 @@ and its readout.
 
 ## 9. Editorial restraint & layout defaults
 
-- **Automated gates first.** Run `pnpm exec mechane-elements-check src` (pass `--max-unsafe=<N>` during migration;
+- **Automated gates first.** Run `bunx mechane-elements-check src` (or `pnpm exec mechane-elements-check src`; pass `--max-unsafe=<N>` during migration;
   34 `oxc-parser` AST rules covering CSS ownership `no-consumer-stylesheet`, `no-consumer-style-authoring`,
   `no-style-override`, `no-style-injection`, `no-reserved-markers`, closed page grammar `closed-page-body`,
   `no-compound-nav-label`, `no-nested-page-archetypes`, `max-blocks-per-view`, `no-single-icon-rail`, plus

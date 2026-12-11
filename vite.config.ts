@@ -3,11 +3,31 @@ import { defineConfig } from 'vite';
 import { stylexPlugin } from './.storybook/catalog/index.ts';
 import manifest from './package.json' with { type: 'json' };
 
-const entries = Object.fromEntries(
+const NON_LIBRARY_EXPORTS: ReadonlySet<string> = new Set([
+  './check',
+  './catalog',
+  './extend/stylex-rules.json',
+  './extend/base.css',
+  './styles.css',
+  './catalog.json',
+]);
+
+const manifestEntries = Object.fromEntries(
   Object.entries(manifest.exports)
-    .filter(([name, source]) => /\.tsx?$/.test(source) && !name.endsWith('.stylex'))
+    .filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === 'string' &&
+        /\.tsx?$/.test(entry[1]) &&
+        !entry[0].endsWith('.stylex') &&
+        !NON_LIBRARY_EXPORTS.has(entry[0]),
+    )
     .map(([name, source]) => [name === '.' ? 'index' : name.replace(/^[.]\//, ''), source]),
 );
+
+const entries: Record<string, string> = {
+  ...manifestEntries,
+  extend: manifestEntries['extend'] ?? './packages/extend/src/index.ts',
+};
 
 const runtimeDependencies: ReadonlySet<string> = new Set([
   ...Object.keys(manifest.dependencies),

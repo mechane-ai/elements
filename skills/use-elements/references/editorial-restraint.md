@@ -78,8 +78,9 @@ from shell `appName` with deduplication), and filterable entity selectors in `Co
 
 Enforce these defaults in CI and local checks:
 
-- Static `oxc-parser` AST check (34 rules including CSS lockdown, `closed-page-body`, `no-compound-nav-label`, plus
-  `--max-unsafe=<N>` migration ratchet): `pnpm exec mechane-elements-check src`
+- Static `oxc-parser` AST check (including CSS lockdown, `closed-page-body`, `no-compound-nav-label`, `/extend` ban in
+  application code, plus `--max-unsafe=<N>` migration ratchet): `bunx mechane-elements-check src` (or
+  `pnpm exec mechane-elements-check src`)
 - Synchronous Vitest/JSDOM DOM check (`unowned-page-content`, `surface-owner-mismatch`, `unexpected-nested-surface`,
   `chart-header-owner-missing`, `invalid-summary-content`, `rail-sidebar-area-mismatch`, `toolbar-action-appearance`,
   `toolbar-badge-soup`, `visible-loading-text`, `raw-snake-case-label`, `table-too-many-columns`, etc.):

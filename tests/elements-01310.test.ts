@@ -1,11 +1,8 @@
-import { transformSync } from '@swc/core';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { checkElementsPaths } from '../bin/mechane-elements-check.mjs';
@@ -457,51 +454,6 @@ await describe('0.131.0 mechane-elements-check root-cause rules', async () => {
 // 2. Runtime Surfaces, Reads, Row Actions, and BarMeter
 // ============================================================================
 
-const loaderHook = registerHooks({
-  load(url, context, nextLoad) {
-    if (url.endsWith('.tsx') || url.endsWith('.stylex.ts')) {
-      const filename = fileURLToPath(url);
-      const source = readFileSync(filename, 'utf8');
-      const { code } = transformSync(source, {
-        filename,
-        jsc: {
-          parser: { syntax: 'typescript', tsx: url.endsWith('.tsx') },
-          transform: { react: { runtime: 'automatic' } },
-          target: 'es2024',
-        },
-        module: { type: 'es6' },
-      });
-
-      return { format: 'module', source: code, shortCircuit: true };
-    }
-
-    if (url.includes('@stylexjs/stylex')) {
-      return {
-        format: 'module',
-        shortCircuit: true,
-        source: `
-          export function create(obj) { return obj; }
-          export function defineVars(obj) { return obj; }
-          export function defineConsts(obj) { return obj; }
-          export function createTheme(_vars, obj) { return obj; }
-          export function props() { return {}; }
-          export function keyframes() { return ''; }
-          export function defaultMarker() { return {}; }
-          export const when = {
-            ancestor: (s) => s,
-            descendant: (s) => s,
-            siblingBefore: (s) => s,
-            siblingAfter: (s) => s,
-            anySibling: (s) => s,
-          };
-        `,
-      };
-    }
-
-    return nextLoad(url, context);
-  },
-});
-
 await describe('0.131.0 runtime surfaces, readAfter, nullable rowAction, and BarMeter', async () => {
   await test('resolveSurfaceRecord throws on forged descriptors and official factories register opaque descriptors with placeholders', async () => {
     assert.throws(() => resolveSurfaceRecord({} as never), TypeError);
@@ -684,8 +636,6 @@ await describe('0.131.0 runtime surfaces, readAfter, nullable rowAction, and Bar
     );
   });
 });
-
-loaderHook.deregister();
 
 // ============================================================================
 // 3. DOM Verifier 0.131.0 Guarantees (verifyMechaneDocument & verifyMechaneRoutes)

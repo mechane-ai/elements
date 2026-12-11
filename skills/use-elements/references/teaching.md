@@ -34,7 +34,7 @@ article renders the same beats as a scrolling essay, a presentation, a static pa
 - Asked to explain a topic, a paper or a result interactively: follow the `plan-lesson` skill before writing a
   component.
 - Building or changing the essay: follow the `write-explainer` skill. Start a new one with
-  `pnpm exec mechane-elements-catalog --new-essay <directory>`.
+  `bunx mechane-elements-catalog --new-essay <directory>` (or `pnpm exec mechane-elements-catalog --new-essay <directory>`).
 - Checking someone's essay: follow the `review-explainer` skill.
 
 ## Moved from the explainers kit

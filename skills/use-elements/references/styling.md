@@ -48,16 +48,21 @@ wrapper element (never merge it onto an element that spreads another `className`
 `@mechane-ai/elements/styles.css` defines the top-level `reset` layer followed by StyleX `priority` layers. Never wrap
 `@mechane-ai/elements/styles.css` inside another `@layer` rule, or base resets will override hover and focus states.
 
-## Tokens (library & StyleX package authoring only)
+## Tokens & wrapper design-system authoring (`@mechane-ai/elements/extend`)
 
 `@mechane-ai/elements/tokens` exports compiled runtime token references (`colors`, `spacing`, `typography`, `radii`,
-`motion`, chart tones), and `/tokens.stylex` + `/constants.stylex` support library-internal StyleX authoring when
-extending elements itself (`extend-elements`). Consumer applications should not author custom StyleX stylesheets or
-override library styles—compose public components and closed surface descriptors instead.
+`motion`, chart tones), and `/tokens.stylex` + `/constants.stylex` support StyleX authoring inside elements itself or in
+an authoring-only wrapper design system (such as `@softmax-universe/toolbox-ui`). Consumer applications must not author
+custom StyleX stylesheets, import `@mechane-ai/elements/extend`, or override library styles—compose public components
+and closed surface descriptors instead.
 
-When building an internal StyleX package or custom theme override with Vite and StyleX 0.19.1, alias
-`@mechane-ai/elements/tokens.stylex` to `@mechane-ai/elements/tokens`, keep `/constants.stylex` direct, and derive
-dimensions with CSS `calc()` (never JavaScript arithmetic on token references).
+Wrapper design systems that ship custom domain surfaces, table columns, detail items, or chart frames on top of
+elements import `@mechane-ai/elements/extend` (`defineSurface`, `defineTableColumn`, `defineDetailItem`,
+`ExtensionChartFrame`), compile their own StyleX modules against `@mechane-ai/elements/tokens.stylex` and
+`@mechane-ai/elements/constants.stylex` (aliasing `/tokens.stylex` to `/tokens` at runtime and deriving dimensions with
+CSS `calc()`, never JavaScript arithmetic on token references), and combine their emitted StyleX rules with
+`@mechane-ai/elements/extend/stylex-rules.json` and `@mechane-ai/elements/extend/base.css` so downstream apps still
+consume one compiled stylesheet with zero StyleX compiler.
 
 ## A nonce policy
 

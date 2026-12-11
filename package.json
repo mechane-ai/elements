@@ -1,6 +1,6 @@
 {
   "name": "@mechane-ai/elements",
-  "version": "0.132.0",
+  "version": "0.133.0",
   "description": "mechane elements — React components for applications, AI interfaces, and analytical graphics",
   "license": "Apache-2.0",
   "repository": {
@@ -80,6 +80,11 @@
     "./tokens.stylex": "./packages/foundations/src/tokens.stylex.ts",
     "./styles.css": "./packages/foundations/src/styles.css",
     "./catalog.json": "./dist/catalog.json",
+    "./extend": "./packages/extend/src/index.ts",
+    "./extend/stylex-rules.json": "./dist/extend/stylex-rules.json",
+    "./extend/base.css": "./dist/extend/base.css",
+    "./check": "./bin/mechane-elements-check.mjs",
+    "./catalog": "./bin/mechane-elements-catalog.mjs",
     "./unsafe": "./packages/unsafe/src/index.ts",
     "./unsafe/plot": "./packages/unsafe/src/plot.ts",
     "./verify": "./packages/verify/src/index.ts"
@@ -88,18 +93,18 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node scripts/build.mts && node scripts/build-catalog.mts",
+    "build": "bun scripts/build.mts && bun scripts/build-catalog.mts",
     "build-storybook": "storybook build",
     "build:bundle": "vite build",
     "build:types": "tsc -p tsconfig.build.json",
     "check:deps": "depcruise --config .dependency-cruiser.cjs packages",
-    "check:elements": "node -e \"import('./bin/mechane-elements-check.mjs').then(m => { const r = m.checkElementsPaths(['recipes']); if (r.errors.length || r.unsafeRefs.length) { console.error(r); process.exit(1); } console.log('mechane-elements-check: passed (' + r.fileCount + ' recipe files)'); })\"",
+    "check:elements": "bun -e \"import('./bin/mechane-elements-check.mjs').then(m => { const r = m.checkElementsPaths(['recipes']); if (r.errors.length || r.unsafeRefs.length) { console.error(r); process.exit(1); } console.log('mechane-elements-check: passed (' + r.fileCount + ' recipe files)'); })\"",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint -c .oxlintrc.json .",
-    "pack:local": "node scripts/elements-package.mts --local",
+    "pack:local": "bun scripts/elements-package.mts --local",
     "storybook": "storybook dev -p 6006 --no-open",
-    "test": "node --test tests/*.test.ts",
+    "test": "bun test ./tests",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -121,12 +126,13 @@
     "@storybook/addon-themes": "10.6.5",
     "@storybook/react-vite": "10.6.5",
     "@stylexjs/unplugin": "0.19.1",
-    "@swc/core": "1.15.3",
+    "@types/bun": "1.4.5",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.2.1",
     "dependency-cruiser": "18.7.0",
+    "effect": "4.2.1",
     "lightningcss": "1.33.0",
     "oxfmt": "0.75.0",
     "oxlint": "1.90.0",
@@ -145,5 +151,6 @@
     "@types/react": {
       "optional": true
     }
-  }
+  },
+  "packageManager": "bun@1.4.5"
 }

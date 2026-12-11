@@ -7,6 +7,11 @@ import { JsonViewer } from '../../content/src/json-viewer.tsx';
 import type { JsonValue } from '../../content/src/json-viewer.tsx';
 import { Button, Collapsible } from '../../core/src/index.ts';
 import { colors, controls, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
+import { createInternalDetailItem, resolveDetailItem } from './detail-item-registry.ts';
+import type { DetailItem, InternalDetailItem } from './detail-item-registry.ts';
+
+export { createInternalDetailItem, resolveDetailItem };
+export type { DetailItem, InternalDetailItem };
 
 const SPLIT_MIN_WIDTH = 860;
 const COMPACT_LAYOUT = `@container inspector (max-width:${SPLIT_MIN_WIDTH}px)`;
@@ -76,47 +81,6 @@ export type InspectorProps = ComponentProps<'div'> & {
   readonly revealKey?: string | undefined;
   readonly returnFocusRef?: RefObject<HTMLElement | null>;
 };
-
-declare const DETAIL_ITEM_BRAND: unique symbol;
-
-/**
- * Opaque branded detail item produced exclusively by `detailItems.*`.
- * Exposes no public `value` property; rendered content lives in a module-private `WeakMap` so spread clones
- * (`{ ...detailItems.text(...), value: ... }`) and hand-built objects are rejected at compile time and runtime.
- */
-export type DetailItem = { readonly [DETAIL_ITEM_BRAND]: true; readonly label: string };
-
-/** Full internal detail item record stored in the module-private `WeakMap`. */
-export type InternalDetailItem = { readonly label: string; readonly value: ReactNode };
-
-const DETAIL_ITEM_REGISTRY = new WeakMap<object, InternalDetailItem>();
-
-const DETAIL_ITEM_PROVENANCE_ERROR =
-  'Detail items must be created with detailItems.* factories, not cloned or hand-built.';
-
-/** Internal factory for `detailItems.*` builders. Not exported publicly. */
-export function createInternalDetailItem(label: string, value: ReactNode): DetailItem {
-  const handle = Object.freeze({ label }) as DetailItem;
-
-  DETAIL_ITEM_REGISTRY.set(handle, { label, value });
-
-  return handle;
-}
-
-/** Resolves the private label/value record for a factory-issued `DetailItem`. Throws on clones or hand-built objects. */
-export function resolveDetailItem(item: DetailItem): InternalDetailItem {
-  if (typeof item !== 'object' || item === null) {
-    throw new Error(DETAIL_ITEM_PROVENANCE_ERROR);
-  }
-
-  const record = DETAIL_ITEM_REGISTRY.get(item);
-
-  if (record === undefined) {
-    throw new Error(DETAIL_ITEM_PROVENANCE_ERROR);
-  }
-
-  return record;
-}
 
 export type DetailsProps = ComponentProps<'dl'> & {
   readonly items: ReadonlyArray<DetailItem>;
@@ -202,13 +166,22 @@ export function Inspector({
   );
 }
 
-function DetailValue({ value, label }: { readonly label: string; readonly value: ReactNode }): ReactNode {
-  const reading = typeof value === 'number' ? String(value) : value;
+function DetailValue({
+  value,
+  label,
+  reading,
+}: {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly reading?: string | undefined;
+}): ReactNode {
+  const resolvedReading =
+    reading ?? (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined);
 
-  if (typeof reading === 'string') {
+  if (resolvedReading !== undefined) {
     return (
-      <FieldValue aria-label={label} reading={reading} {...stylex.props(styles.value)}>
-        {reading}
+      <FieldValue aria-label={label} reading={resolvedReading} {...stylex.props(styles.value)}>
+        {value}
       </FieldValue>
     );
   }
@@ -226,10 +199,10 @@ export function Details({ items, rawPayload, rawPayloadLabel = 'View JSON', ...p
       data-mechane-surface={rawPayload === undefined ? 'details' : undefined}
       {...mergeProps(stylex.props(styles.list), props)}
     >
-      {resolvedItems.map(({ label, value }) => (
+      {resolvedItems.map(({ label, value, reading }) => (
         <div key={label} {...stylex.props(styles.item)}>
           <dt {...stylex.props(styles.label)}>{label}</dt>
-          <DetailValue value={value} label={group === undefined ? label : `${group} · ${label}`} />
+          <DetailValue value={value} reading={reading} label={group === undefined ? label : `${group} · ${label}`} />
         </div>
       ))}
     </dl>

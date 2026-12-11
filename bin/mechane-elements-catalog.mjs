@@ -1,11 +1,12 @@
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { parseSync } from 'oxc-parser';
 
+const DEFAULT_ELEMENTS_PACKAGE = '@mechane-ai/elements';
+const DEFAULT_PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ignored = new Set(['a', 'an', 'and', 'are', 'build', 'for', 'in', 'of', 'on', 'page', 'the', 'to', 'with']);
-const UNSAFE_SPECIFIER_RE = /^@mechane-ai\/elements\/(?:unsafe(?:\/|$)|charts\/plot(?:\/|$))/;
-const UNSAFE_IMPORT_LINE_RE = /@mechane-ai\/elements\/(?:unsafe|charts\/plot)(?:\/|['"])/;
 const IMPORT_SPECIFIER_RE = /from\s+['"]([^'"]+)['"]/;
 const OWNER_HOST_PRIORITY = [
   'CollectionPage',
@@ -17,15 +18,16 @@ const OWNER_HOST_PRIORITY = [
   'MotionFigure',
   'AppShell',
 ];
-const AUTHORING_PRIMITIVE_SPECIFIERS = new Set([
-  '@mechane-ai/elements/charts/plot',
-  '@mechane-ai/elements/charts/cells',
-  '@mechane-ai/elements/charts/transforms',
-  '@mechane-ai/elements/tokens',
-  '@mechane-ai/elements/tokens.stylex',
-  '@mechane-ai/elements/constants.stylex',
-  '@mechane-ai/elements/csp',
-  '@mechane-ai/elements/agent',
+const AUTHORING_PRIMITIVE_SUBPATHS = new Set([
+  'extend',
+  'charts/plot',
+  'charts/cells',
+  'charts/transforms',
+  'tokens',
+  'tokens.stylex',
+  'constants.stylex',
+  'csp',
+  'agent',
 ]);
 
 /** The skills for an application that uses elements. The package also ships a skill for changing the library. */
@@ -41,6 +43,8 @@ const appSkills = [
 /**
  * @import {
  *   Catalog,
+ *   CatalogCliOptions,
+ *   CatalogCliResult,
  *   CatalogLookupOptions,
  *   CatalogLookupResult,
  *   EnrichedExport,
@@ -48,8 +52,219 @@ const appSkills = [
  *   PublicExport,
  *   Recipe,
  *   SafetyTier,
- * } from './catalog.d.mts'
+ * } from './mechane-elements-catalog.d.mts'
  */
+
+/**
+ * Extracts the subpath after `packageName/` (`''` for root package match) or `null` when not matching.
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {string} packageName Package name to test against.
+ * @returns {string | null} Subpath without leading slash, `''` for exact match, or `null`.
+ */
+function packageSubpath(specifier, packageName) {
+  if (specifier === packageName) {
+    return '';
+  }
+
+  const prefix = `${packageName}/`;
+
+  return specifier.startsWith(prefix) ? specifier.slice(prefix.length) : null;
+}
+
+/**
+ * Extracts the matching subpath across a set of candidate elements-compatible package names.
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} packageNames Candidate elements package names.
+ * @returns {string | null} Matched subpath or `null`.
+ */
+function matchingPackageSubpath(specifier, packageNames) {
+  const clean = specifier.split('?')[0] ?? specifier;
+
+  for (const pkg of packageNames) {
+    const sub = packageSubpath(clean, pkg);
+
+    if (sub !== null) {
+      return sub;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns deduplicated elements-compatible package names to classify against.
+ *
+ * @param {ReadonlyArray<string> | undefined} packageNames Optional explicit package names.
+ * @returns {ReadonlyArray<string>} Unique non-empty package names including `@mechane-ai/elements`.
+ */
+function normalizePackageNames(packageNames) {
+  /** @type {Set<string>} */
+  const seen = new Set([DEFAULT_ELEMENTS_PACKAGE]);
+
+  if (packageNames !== undefined) {
+    for (const raw of packageNames) {
+      const trimmed = raw.trim();
+
+      if (trimmed.length > 0) {
+        seen.add(trimmed);
+      }
+    }
+  }
+
+  return [...seen];
+}
+
+/**
+ * Returns true if `specifier` targets `/unsafe`, `/unsafe/*`, `/charts/plot`, or `/charts/plot/*`.
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} packageNames Candidate package names.
+ * @returns {boolean} True when `specifier` is an unsafe escape hatch.
+ */
+function isUnsafeSpecifier(specifier, packageNames) {
+  const sub = matchingPackageSubpath(specifier, packageNames);
+
+  return (
+    sub !== null &&
+    (sub === 'unsafe' || sub.startsWith('unsafe/') || sub === 'charts/plot' || sub.startsWith('charts/plot/'))
+  );
+}
+
+/**
+ * Returns true if `specifier` targets `/extend`, `/extend/*`, or `*.stylex`.
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} packageNames Candidate package names.
+ * @returns {boolean} True when `specifier` is an authoring-only SDK entry.
+ */
+function isExtendAuthoringSpecifier(specifier, packageNames) {
+  const clean = specifier.split('?')[0] ?? specifier;
+
+  if (clean.endsWith('.stylex') || /\.stylex\.[cm]?[jt]sx?$/i.test(clean)) {
+    return true;
+  }
+
+  const sub = matchingPackageSubpath(clean, packageNames);
+
+  return sub !== null && (sub === 'extend' || sub.startsWith('extend/'));
+}
+
+/**
+ * Returns true if `specifier` is a low-level authoring primitive (never recommended by default to app authors).
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} packageNames Candidate package names.
+ * @returns {boolean} True when `specifier` is an authoring primitive.
+ */
+function isAuthoringPrimitiveSpecifier(specifier, packageNames) {
+  if (isExtendAuthoringSpecifier(specifier, packageNames)) {
+    return true;
+  }
+
+  const sub = matchingPackageSubpath(specifier, packageNames);
+
+  return sub !== null && AUTHORING_PRIMITIVE_SUBPATHS.has(sub);
+}
+
+/**
+ * Projects a single module specifier from any source package name to `targetPackage` without regex interpolation.
+ *
+ * @param {string} specifier Original module specifier.
+ * @param {ReadonlyArray<string>} sourcePackages Source package names to project from.
+ * @param {string} targetPackage Destination facade package name.
+ * @returns {string} Projected module specifier.
+ */
+function projectSpecifier(specifier, sourcePackages, targetPackage) {
+  for (const sourcePackage of sourcePackages) {
+    if (sourcePackage === targetPackage) {
+      continue;
+    }
+
+    if (specifier === sourcePackage) {
+      return targetPackage;
+    }
+
+    const prefix = `${sourcePackage}/`;
+
+    if (specifier.startsWith(prefix)) {
+      return `${targetPackage}/${specifier.slice(prefix.length)}`;
+    }
+  }
+
+  return specifier;
+}
+
+/**
+ * Rewrites ONLY static `import ... from '...'` and `export ... from '...'` module specifier string literals in TS/TSX
+ * source code using `oxc-parser`, leaving prose, comments, and runtime strings untouched.
+ *
+ * @param {string} source TypeScript/TSX source text.
+ * @param {ReadonlyArray<string>} sourcePackages Source package names to project from.
+ * @param {string} targetPackage Destination facade package name.
+ * @param {string} [filename] Virtual filename for `oxc-parser`.
+ * @returns {string} Source text with projected import/export module specifiers.
+ */
+function projectModuleSpecifiersInCode(source, sourcePackages, targetPackage, filename = 'example.tsx') {
+  const effectiveSources = sourcePackages.filter((pkg) => pkg !== targetPackage);
+
+  if (effectiveSources.length === 0 || source.length === 0) {
+    return source;
+  }
+
+  const parsed = parseSync(filename, source);
+  /** @type {Array<{ readonly start: number; readonly end: number; readonly replacement: string }>} */
+  const replacements = [];
+  /** @type {Set<number>} */
+  const seenStarts = new Set();
+
+  /**
+   * Queues a replacement for a moduleRequest string literal span when projection changes its value.
+   *
+   * @param {{ readonly value: string; readonly start: number; readonly end: number } | null} request Module request.
+   */
+  function visitRequest(request) {
+    if (request === null || seenStarts.has(request.start)) {
+      return;
+    }
+
+    const projected = projectSpecifier(request.value, effectiveSources, targetPackage);
+
+    if (projected === request.value) {
+      return;
+    }
+
+    seenStarts.add(request.start);
+    const raw = source.slice(request.start, request.end);
+    const quote = raw.startsWith('"') ? '"' : "'";
+
+    replacements.push({ start: request.start, end: request.end, replacement: `${quote}${projected}${quote}` });
+  }
+
+  for (const stmt of parsed.module.staticImports) {
+    visitRequest(stmt.moduleRequest);
+  }
+
+  for (const stmt of parsed.module.staticExports) {
+    for (const entry of stmt.entries) {
+      visitRequest(entry.moduleRequest);
+    }
+  }
+
+  if (replacements.length === 0) {
+    return source;
+  }
+
+  replacements.sort((left, right) => right.start - left.start);
+  let output = source;
+
+  for (const { start, end, replacement } of replacements) {
+    output = `${output.slice(0, start)}${replacement}${output.slice(end)}`;
+  }
+
+  return output;
+}
 
 /**
  * Extracts the first sentence of a description as a concise task summary.
@@ -78,7 +293,9 @@ function firstSentenceOf(description, fallback) {
  * @returns {boolean} True when the import line mentions `symbol`.
  */
 function importLineMentions(importLine, symbol) {
-  return new RegExp(`\\b${symbol}\\b`).test(importLine);
+  const escaped = symbol.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  return new RegExp(`\\b${escaped}\\b`).test(importLine);
 }
 
 /**
@@ -116,9 +333,10 @@ function inferRecipeOwnerHost(recipe) {
  *
  * @param {Recipe} recipe Raw recipe record.
  * @param {string} ownerHost Resolved owner host component name.
- * @returns {string} Preferred `@mechane-ai/elements*` import specifier.
+ * @param {string} defaultPackage Default package name when no value import matches.
+ * @returns {string} Preferred import specifier.
  */
-function inferRecipePreferredImport(recipe, ownerHost) {
+function inferRecipePreferredImport(recipe, ownerHost, defaultPackage) {
   const valueImports = recipe.imports.filter((line) => !line.trimStart().startsWith('import type'));
   const hostLine = valueImports.find((line) => importLineMentions(line, ownerHost));
   const hostSpec = hostLine === undefined ? null : extractSpecifier(hostLine);
@@ -135,7 +353,7 @@ function inferRecipePreferredImport(recipe, ownerHost) {
     }
   }
 
-  return '@mechane-ai/elements';
+  return defaultPackage;
 }
 
 /**
@@ -143,31 +361,39 @@ function inferRecipePreferredImport(recipe, ownerHost) {
  *
  * @param {string} name Exported symbol name.
  * @param {string} specifier Package entry specifier.
+ * @param {ReadonlyArray<string>} packageNames Candidate elements package names.
  * @returns {string} Owning host archetype name.
  */
-function inferExportOwnerHost(name, specifier) {
+function inferExportOwnerHost(name, specifier, packageNames) {
   if (OWNER_HOST_PRIORITY.includes(name)) {
     return name;
   }
 
-  if (UNSAFE_SPECIFIER_RE.test(specifier)) {
+  if (isUnsafeSpecifier(specifier, packageNames)) {
     return 'UnsafeEscapeHatch';
   }
 
-  if (specifier === '@mechane-ai/elements/collections') {
+  if (isExtendAuthoringSpecifier(specifier, packageNames)) {
+    return 'AuthoringSdk';
+  }
+
+  const sub = matchingPackageSubpath(specifier, packageNames);
+
+  if (sub === 'collections') {
     return 'CollectionPage';
   }
 
   if (
-    specifier === '@mechane-ai/elements/article' ||
-    specifier.startsWith('@mechane-ai/elements/lesson') ||
-    specifier === '@mechane-ai/elements/scene' ||
-    specifier === '@mechane-ai/elements/mdx'
+    sub === 'article' ||
+    sub === 'lesson' ||
+    sub?.startsWith('lesson/') === true ||
+    sub === 'scene' ||
+    sub === 'mdx'
   ) {
     return 'Article';
   }
 
-  if (specifier === '@mechane-ai/elements/kits/research') {
+  if (sub === 'kits/research') {
     return 'MotionFigure';
   }
 
@@ -175,18 +401,50 @@ function inferExportOwnerHost(name, specifier) {
 }
 
 /**
+ * Infers the safety tier for an entry specifier (`authoring` for `/extend` & `*.stylex`, `unsafe` for `/unsafe` &
+ * `/charts/plot`, `safe` otherwise).
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} packageNames Candidate elements package names.
+ * @returns {SafetyTier} Inferred safety tier.
+ */
+function inferSpecifierSafetyTier(specifier, packageNames) {
+  if (isExtendAuthoringSpecifier(specifier, packageNames)) {
+    return 'authoring';
+  }
+
+  if (isUnsafeSpecifier(specifier, packageNames)) {
+    return 'unsafe';
+  }
+
+  return 'safe';
+}
+
+/**
  * Enriches a catalog recipe with canonical metadata (`task`, `ownerHost`, `preferredImport`, `safetyTier`,
  * `canonicalRecipe`).
  *
  * @param {Recipe} recipe Raw catalog recipe.
+ * @param {ReadonlyArray<string>} [packageNames] Optional elements-compatible package names.
  * @returns {EnrichedRecipe} Recipe with guaranteed canonical metadata fields.
  */
-export function enrichRecipe(recipe) {
+export function enrichRecipe(recipe, packageNames) {
+  const knownPackages = normalizePackageNames(packageNames);
+  const defaultPackage = packageNames?.[0] ?? DEFAULT_ELEMENTS_PACKAGE;
+  const importedSpecifiers = recipe.imports.map((line) => extractSpecifier(line)).filter((spec) => spec !== null);
+
   /** @type {SafetyTier} */
-  const safetyTier =
-    recipe.safetyTier ?? (recipe.imports.some((line) => UNSAFE_IMPORT_LINE_RE.test(line)) ? 'unsafe' : 'safe');
+  let inferredTier = 'safe';
+
+  if (importedSpecifiers.some((spec) => isExtendAuthoringSpecifier(spec, knownPackages))) {
+    inferredTier = 'authoring';
+  } else if (importedSpecifiers.some((spec) => isUnsafeSpecifier(spec, knownPackages))) {
+    inferredTier = 'unsafe';
+  }
+
+  const safetyTier = recipe.safetyTier ?? inferredTier;
   const ownerHost = recipe.ownerHost ?? inferRecipeOwnerHost(recipe);
-  const preferredImport = recipe.preferredImport ?? inferRecipePreferredImport(recipe, ownerHost);
+  const preferredImport = recipe.preferredImport ?? inferRecipePreferredImport(recipe, ownerHost, defaultPackage);
   const task = recipe.task ?? firstSentenceOf(recipe.description, recipe.title);
   const canonicalRecipe = recipe.canonicalRecipe ?? recipe.slug;
 
@@ -201,18 +459,23 @@ export function enrichRecipe(recipe) {
  * @param {string} specifier Package entry specifier.
  * @param {PublicExport} member Export descriptor from the catalog.
  * @param {ReadonlyArray<EnrichedRecipe>} recipes Enriched recipes used to resolve canonical recipes.
+ * @param {ReadonlyArray<string>} [packageNames] Optional elements-compatible package names.
  * @returns {EnrichedExport} Export entry with guaranteed canonical metadata fields.
  */
-export function enrichExport(name, specifier, member, recipes) {
+export function enrichExport(name, specifier, member, recipes, packageNames) {
+  const knownPackages = normalizePackageNames(packageNames);
+  const isExtend = isExtendAuthoringSpecifier(specifier, knownPackages);
   /** @type {SafetyTier} */
-  const safetyTier = member.safetyTier ?? (UNSAFE_SPECIFIER_RE.test(specifier) ? 'unsafe' : 'safe');
-  const ownerHost = member.ownerHost ?? inferExportOwnerHost(name, specifier);
+  const safetyTier = isExtend ? 'authoring' : (member.safetyTier ?? inferSpecifierSafetyTier(specifier, knownPackages));
+  const ownerHost = member.ownerHost ?? inferExportOwnerHost(name, specifier, knownPackages);
   const preferredImport = member.preferredImport ?? specifier;
   const safeRecipes = recipes.filter((recipe) => recipe.safetyTier === 'safe');
   const matchingRecipe =
-    safeRecipes.find((recipe) => recipe.imports.some((line) => importLineMentions(line, name))) ??
-    safeRecipes.find((recipe) => recipe.preferredImport === specifier) ??
-    safeRecipes.find((recipe) => recipe.ownerHost === ownerHost);
+    safetyTier === 'authoring'
+      ? undefined
+      : (safeRecipes.find((recipe) => recipe.imports.some((line) => importLineMentions(line, name))) ??
+        safeRecipes.find((recipe) => recipe.preferredImport === specifier) ??
+        safeRecipes.find((recipe) => recipe.ownerHost === ownerHost));
   const canonicalRecipe = member.canonicalRecipe ?? matchingRecipe?.slug ?? '';
   const task = member.task ?? matchingRecipe?.task ?? `Use ${name} from ${preferredImport}.`;
 
@@ -220,17 +483,109 @@ export function enrichExport(name, specifier, member, recipes) {
 }
 
 /**
+ * Projects a catalog's structured module specifiers and recipe import statements to a facade package name (e.g.
+ * `@softmax-universe/toolbox-ui`), preserving prose/descriptions without blind global string replacement and ensuring
+ * `/extend` entries remain classified as `authoring`.
+ *
+ * @param {Catalog} catalog Source catalog.
+ * @param {string} packageName Target facade package name.
+ * @returns {Catalog} Projected catalog.
+ */
+export function projectCatalogForPackage(catalog, packageName) {
+  const targetPackage = packageName.trim();
+
+  if (targetPackage.length === 0) {
+    throw new Error('Target package name must be a non-empty string.');
+  }
+
+  const sourcePackages = normalizePackageNames([catalog.package]);
+  const projectedRecipes = catalog.recipes.map((recipe) => {
+    const projectedImports = recipe.imports.map((line) =>
+      projectModuleSpecifiersInCode(line, sourcePackages, targetPackage, `${recipe.slug}.tsx`),
+    );
+    const projectedPreferred =
+      recipe.preferredImport !== undefined
+        ? projectSpecifier(recipe.preferredImport, sourcePackages, targetPackage)
+        : undefined;
+    const importedSpecifiers = projectedImports.map((line) => extractSpecifier(line)).filter((spec) => spec !== null);
+    const safetyTier =
+      recipe.safetyTier ??
+      (importedSpecifiers.some((spec) => isExtendAuthoringSpecifier(spec, [...sourcePackages, targetPackage]))
+        ? 'authoring'
+        : undefined);
+
+    return {
+      ...recipe,
+      imports: projectedImports,
+      ...(projectedPreferred !== undefined && { preferredImport: projectedPreferred }),
+      ...(safetyTier !== undefined && { safetyTier }),
+    };
+  });
+
+  /** @type {Record<string, Record<string, PublicExport>>} */
+  const projectedEntries = {};
+
+  for (const [specifier, members] of Object.entries(catalog.entries)) {
+    const projectedSpecifier = projectSpecifier(specifier, sourcePackages, targetPackage);
+    const isExtend = isExtendAuthoringSpecifier(specifier, sourcePackages);
+    const targetMembers = projectedEntries[projectedSpecifier] ?? {};
+
+    for (const [name, member] of Object.entries(members)) {
+      const projectedPreferred =
+        member.preferredImport !== undefined
+          ? projectSpecifier(member.preferredImport, sourcePackages, targetPackage)
+          : undefined;
+      /** @type {SafetyTier | undefined} */
+      const safetyTier = isExtend ? 'authoring' : member.safetyTier;
+      const ownerHost = isExtend ? (member.ownerHost ?? 'AuthoringSdk') : member.ownerHost;
+
+      targetMembers[name] = {
+        ...member,
+        ...(projectedPreferred !== undefined && { preferredImport: projectedPreferred }),
+        ...(safetyTier !== undefined && { safetyTier }),
+        ...(ownerHost !== undefined && { ownerHost }),
+      };
+    }
+
+    projectedEntries[projectedSpecifier] = targetMembers;
+  }
+
+  return { package: targetPackage, version: catalog.version, recipes: projectedRecipes, entries: projectedEntries };
+}
+
+/**
+ * Resolves a package-relative asset directory (`skills/<name>` or `templates/essay`), checking `packageRoot` first and
+ * falling back to the upstream elements package root.
+ *
+ * @param {string} relativePath Relative path within a package root.
+ * @param {string | undefined} packageRoot Optional configured package root.
+ * @returns {string} Resolved absolute path.
+ */
+function resolvePackageAssetPath(relativePath, packageRoot) {
+  if (packageRoot !== undefined) {
+    const candidate = resolve(packageRoot, relativePath);
+
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return resolve(DEFAULT_PACKAGE_ROOT, relativePath);
+}
+
+/**
  * Replaces each application skill in the directory with the copy from the installed package.
  *
  * @param {Catalog} catalog The catalog built from the public package.
  * @param {string} directory The agent's skills directory, such as `.claude/skills`.
+ * @param {string} [packageRoot] Optional package root directory.
  */
-function installSkills(catalog, directory) {
+function installSkills(catalog, directory, packageRoot) {
   const installed = appSkills.map((name) => {
     const target = resolve(directory, name);
 
     rmSync(target, { recursive: true, force: true });
-    cpSync(fileURLToPath(new URL(`../skills/${name}`, import.meta.url)), target, { recursive: true });
+    cpSync(resolvePackageAssetPath(`skills/${name}`, packageRoot), target, { recursive: true });
 
     return join(directory, name);
   });
@@ -267,15 +622,16 @@ function packageNameOf(directory) {
  *
  * @param {Catalog} catalog The catalog built from the public package.
  * @param {string} directory The new project directory.
+ * @param {string} [packageRoot] Optional package root directory.
  */
-function newEssay(catalog, directory) {
+function newEssay(catalog, directory, packageRoot) {
   const target = resolve(directory);
 
   if (existsSync(target) && readdirSync(target).length > 0) {
     throw new Error(`Choose a new or empty directory: ${directory} already has files.`);
   }
 
-  cpSync(fileURLToPath(new URL('../templates/essay', import.meta.url)), target, { recursive: true });
+  cpSync(resolvePackageAssetPath('templates/essay', packageRoot), target, { recursive: true });
 
   for (const [from, to] of Object.entries(renamedFiles)) {
     renameSync(join(target, from), join(target, to));
@@ -319,16 +675,17 @@ function newEssay(catalog, directory) {
  *
  * @param {EnrichedExport} entry Enriched export match.
  * @param {string} normalizedQuery Lowercased query string.
+ * @param {ReadonlyArray<string>} packageNames Candidate elements package names.
  * @returns {number} Higher score means more canonical match.
  */
-function rankExportMatch(entry, normalizedQuery) {
+function rankExportMatch(entry, normalizedQuery, packageNames) {
   let score = 0;
 
   if (entry.safetyTier === 'safe') {
     score += 100;
   }
 
-  if (!AUTHORING_PRIMITIVE_SPECIFIERS.has(entry.specifier)) {
+  if (!isAuthoringPrimitiveSpecifier(entry.specifier, packageNames)) {
     score += 20;
   }
 
@@ -346,6 +703,33 @@ function rankExportMatch(entry, normalizedQuery) {
 }
 
 /**
+ * Reads a recipe example file from `packageRoot` (with fallback to the default elements package root) and projects its
+ * import/export specifiers when targeting a facade package.
+ *
+ * @param {string} recipePath Package-relative recipe file path.
+ * @param {string | undefined} packageRoot Optional configured root directory.
+ * @param {ReadonlyArray<string>} sourcePackages Source package names to project from.
+ * @param {string} targetPackage Target package name.
+ * @returns {string | undefined} Example source code or undefined if not found.
+ */
+function readRecipeExample(recipePath, packageRoot, sourcePackages, targetPackage) {
+  const candidates =
+    packageRoot !== undefined
+      ? [resolve(packageRoot, recipePath), resolve(DEFAULT_PACKAGE_ROOT, recipePath)]
+      : [resolve(DEFAULT_PACKAGE_ROOT, recipePath)];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      const raw = readFileSync(candidate, 'utf8');
+
+      return projectModuleSpecifiersInCode(raw, sourcePackages, targetPackage, recipePath);
+    }
+  }
+
+  return undefined;
+}
+
+/**
  * Looks up recipes and public exports in the catalog. By default returns 1 canonical safest composition per query; pass
  * `{ all: true }` (CLI `--all`) to include alternatives and authoring/unsafe primitives.
  *
@@ -354,11 +738,16 @@ function rankExportMatch(entry, normalizedQuery) {
  * @param {CatalogLookupOptions} [options] Lookup options.
  * @returns {CatalogLookupResult} Canonical (or full) catalog lookup result.
  */
-export function lookup(catalog, query, options = {}) {
+export function lookupCatalog(catalog, query, options = {}) {
+  const requestedPackage = typeof options.packageName === 'string' ? options.packageName.trim() : '';
+  const activeCatalog = requestedPackage.length > 0 ? projectCatalogForPackage(catalog, requestedPackage) : catalog;
+  const knownPackages = normalizePackageNames([catalog.package, activeCatalog.package]);
   const showAll = options.all === true;
   const normalizedQuery = query.trim().toLowerCase();
-  const version = { package: catalog.package, version: catalog.version };
-  const enrichedRecipes = catalog.recipes.map((recipe) => enrichRecipe(recipe));
+  const version = { package: activeCatalog.package, version: activeCatalog.version };
+  const enrichedRecipes = activeCatalog.recipes.map((recipe) =>
+    enrichRecipe(recipe, [activeCatalog.package, ...knownPackages]),
+  );
 
   if (normalizedQuery.length === 0) {
     const visibleRecipes = showAll ? enrichedRecipes : enrichedRecipes.filter((recipe) => recipe.safetyTier === 'safe');
@@ -367,8 +756,10 @@ export function lookup(catalog, query, options = {}) {
       return { ...version, recipes: visibleRecipes };
     }
 
-    const allExports = Object.entries(catalog.entries).flatMap(([specifier, members]) =>
-      Object.entries(members).map(([name, member]) => enrichExport(name, specifier, member, enrichedRecipes)),
+    const allExports = Object.entries(activeCatalog.entries).flatMap(([specifier, members]) =>
+      Object.entries(members).map(([name, member]) =>
+        enrichExport(name, specifier, member, enrichedRecipes, knownPackages),
+      ),
     );
 
     return { ...version, recipes: visibleRecipes, exports: allExports };
@@ -397,26 +788,35 @@ export function lookup(catalog, query, options = {}) {
       return second.score - first.score;
     });
 
-  const matchingExports = Object.entries(catalog.entries)
+  const matchingExports = Object.entries(activeCatalog.entries)
     .flatMap(([specifier, members]) =>
       Object.entries(members)
         .filter(([name]) => name.toLowerCase().includes(normalizedQuery) || specifier.toLowerCase() === normalizedQuery)
-        .map(([name, member]) => enrichExport(name, specifier, member, enrichedRecipes)),
+        .map(([name, member]) => enrichExport(name, specifier, member, enrichedRecipes, knownPackages)),
     )
-    .toSorted((first, second) => rankExportMatch(second, normalizedQuery) - rankExportMatch(first, normalizedQuery));
+    .toSorted(
+      (first, second) =>
+        rankExportMatch(second, normalizedQuery, knownPackages) -
+        rankExportMatch(first, normalizedQuery, knownPackages),
+    );
 
   const queryMentionsUnsafe = normalizedQuery.includes('unsafe');
   const safeCanonicalExports = matchingExports.filter(
     (entry) =>
-      (queryMentionsUnsafe || entry.safetyTier === 'safe') && !AUTHORING_PRIMITIVE_SPECIFIERS.has(entry.specifier),
+      entry.safetyTier !== 'authoring' &&
+      (queryMentionsUnsafe || entry.safetyTier === 'safe') &&
+      !isAuthoringPrimitiveSpecifier(entry.specifier, knownPackages),
   );
   const selectedExports = showAll ? matchingExports : safeCanonicalExports.length > 0 ? [safeCanonicalExports[0]] : [];
 
-  const best = matches[0]?.recipe;
+  const safeMatches = matches.filter(({ recipe }) => recipe.safetyTier === 'safe');
+  const best = showAll ? matches[0]?.recipe : safeMatches[0]?.recipe;
   const selectedRecipes = showAll ? matches.map(({ recipe }) => recipe) : best !== undefined ? [best] : [];
   const alternativesAvailable = Math.max(0, matches.length - selectedRecipes.length);
-  const exampleUrl = best !== undefined ? new URL(`../${best.path}`, import.meta.url) : null;
-  const example = exampleUrl !== null && existsSync(exampleUrl) ? readFileSync(exampleUrl, 'utf8') : undefined;
+  const example =
+    best !== undefined
+      ? readRecipeExample(best.path, options.packageRoot, knownPackages, activeCatalog.package)
+      : undefined;
 
   return {
     ...version,
@@ -428,45 +828,143 @@ export function lookup(catalog, query, options = {}) {
   };
 }
 
+/** Backwards-compatible alias for {@link lookupCatalog}. */
+export const lookup = lookupCatalog;
+
 const usage = [
-  'Usage: mechane-elements-catalog [--all] [task or public export name]',
+  'Usage: mechane-elements-catalog [options] [task or public export name]',
   '       mechane-elements-catalog --install-skills <directory>',
   '       mechane-elements-catalog --new-essay <directory>',
   '',
   'With a task, prints the single canonical safest recipe, primary export, and example as JSON.',
-  'Pass --all (-a) to include alternative recipes and authoring/unsafe primitives.',
-  'With --install-skills, copies the elements skills into an agent skills directory such as .claude/skills.',
-  'With --new-essay, copies the explorable essay starter into a new or empty directory and prints what it wrote.',
+  '',
+  'Options:',
+  '  -a, --all               Include alternative recipes and authoring/unsafe primitives',
+  '  --package <name>        Project module specifiers and example imports to <name>',
+  '  --catalog <path>        Load a custom or merged catalog JSON file',
+  '  --package-root <dir>    Resolve recipe files, skills, and templates from <dir>',
+  '  --install-skills <dir>  Copy the elements skills into an agent skills directory',
+  '  --new-essay <dir>       Copy the explorable essay starter into a new or empty directory',
+  '  -h, --help              Print this usage message',
 ].join('\n');
 
-/** @param {Catalog} catalog The catalog built from the public package. */
-export function runCatalog(catalog) {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
-    options: {
-      'all': { type: 'boolean', short: 'a', default: false },
-      'help': { type: 'boolean', short: 'h', default: false },
-      'install-skills': { type: 'string' },
-      'new-essay': { type: 'string' },
-    },
-  });
+/**
+ * Loads a catalog JSON file from disk.
+ *
+ * @param {string} catalogPath Absolute path to the catalog JSON file.
+ * @returns {Catalog} Parsed catalog object.
+ */
+function readCatalogFile(catalogPath) {
+  return JSON.parse(readFileSync(catalogPath, 'utf8'));
+}
+
+/**
+ * Programmatic CLI runner for `mechane-elements-catalog` and downstream facade wrappers. Never mutates `process.argv`.
+ *
+ * @param {ReadonlyArray<string>} [argv] Optional CLI arguments (defaults to `process.argv.slice(2)`).
+ * @param {CatalogCliOptions} [defaults] Optional default catalog, package projection, and package root.
+ * @returns {CatalogCliResult} Exit status flag and formatted stdout/stderr text.
+ */
+export function runCatalogCli(argv, defaults = {}) {
+  let parsed;
+
+  try {
+    parsed = parseArgs({
+      ...(argv !== undefined && { args: [...argv] }),
+      allowPositionals: true,
+      options: {
+        'all': { type: 'boolean', short: 'a', default: false },
+        'help': { type: 'boolean', short: 'h', default: false },
+        'install-skills': { type: 'string' },
+        'new-essay': { type: 'string' },
+        'package': { type: 'string' },
+        'catalog': { type: 'string' },
+        'package-root': { type: 'string' },
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    return { ok: false, output: `mechane-elements-catalog: ${message}\n` };
+  }
+
+  const { positionals, values } = parsed;
 
   if (values.help) {
-    process.stdout.write(`${usage}\n`);
+    return { ok: true, output: `${usage}\n` };
+  }
 
-    return;
+  const cwd = defaults.cwd ?? process.cwd();
+  const packageName = values.package ?? defaults.packageName;
+  const packageRoot =
+    values['package-root'] !== undefined
+      ? resolve(cwd, values['package-root'])
+      : defaults.packageRoot !== undefined
+        ? resolve(cwd, defaults.packageRoot)
+        : undefined;
+
+  /** @type {Catalog} */
+  let catalog;
+
+  try {
+    if (values.catalog !== undefined) {
+      catalog = readCatalogFile(resolve(cwd, values.catalog));
+    } else if (defaults.catalog !== undefined) {
+      catalog = defaults.catalog;
+    } else if (defaults.catalogPath !== undefined) {
+      catalog = readCatalogFile(resolve(cwd, defaults.catalogPath));
+    } else {
+      catalog = readCatalogFile(resolve(DEFAULT_PACKAGE_ROOT, 'dist/catalog.json'));
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    return { ok: false, output: `mechane-elements-catalog: failed to load catalog: ${message}\n` };
   }
 
   const skills = values['install-skills'];
   const essay = values['new-essay'];
 
-  if (skills !== undefined) {
-    process.stdout.write(`${JSON.stringify(installSkills(catalog, skills), null, 2)}\n`);
-  } else if (essay === undefined) {
-    process.stdout.write(
-      `${JSON.stringify(lookup(catalog, positionals.join(' ').trim().toLowerCase(), { all: values.all }), null, 2)}\n`,
-    );
-  } else {
-    process.stdout.write(`${JSON.stringify(newEssay(catalog, essay), null, 2)}\n`);
+  try {
+    if (skills !== undefined) {
+      const targetCatalog = packageName !== undefined ? projectCatalogForPackage(catalog, packageName) : catalog;
+
+      return { ok: true, output: `${JSON.stringify(installSkills(targetCatalog, skills, packageRoot), null, 2)}\n` };
+    }
+
+    if (essay !== undefined) {
+      const targetCatalog = packageName !== undefined ? projectCatalogForPackage(catalog, packageName) : catalog;
+
+      return { ok: true, output: `${JSON.stringify(newEssay(targetCatalog, essay, packageRoot), null, 2)}\n` };
+    }
+
+    const result = lookupCatalog(catalog, positionals.join(' ').trim().toLowerCase(), {
+      all: values.all || defaults.all === true,
+      ...(packageName !== undefined && { packageName }),
+      ...(packageRoot !== undefined && { packageRoot }),
+    });
+
+    return { ok: true, output: `${JSON.stringify(result, null, 2)}\n` };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    return { ok: false, output: `mechane-elements-catalog: ${message}\n` };
+  }
+}
+
+/**
+ * Legacy CLI entry point invoked by the generated `dist/mechane-elements-catalog.mjs` wrapper.
+ *
+ * @param {Catalog} catalog The catalog built from the public package.
+ * @param {ReadonlyArray<string>} [argv] Optional CLI arguments.
+ * @param {Omit<CatalogCliOptions, 'catalog'>} [defaults] Optional default CLI options.
+ */
+export function runCatalog(catalog, argv, defaults = {}) {
+  const result = runCatalogCli(argv, { ...defaults, catalog });
+
+  (result.ok ? process.stdout : process.stderr).write(result.output);
+
+  if (!result.ok) {
+    process.exitCode = 1;
   }
 }

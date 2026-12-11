@@ -46,6 +46,7 @@ const MODULES = [
       'charts',
     ],
   },
+  { name: 'extend', dependencies: ['foundations', 'core', 'collections', 'charts'] },
   { name: 'verify', dependencies: [] },
 ];
 

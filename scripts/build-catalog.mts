@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Expression, ObjectProperty, Program } from 'oxc-parser';
-import type { Catalog, PublicExport } from '../bin/catalog.d.mts';
+import type { Catalog, PublicExport } from '../bin/mechane-elements-catalog.d.mts';
 import { checkElementsPaths } from '../bin/mechane-elements-check.mjs';
 import manifest from '../package.json' with { type: 'json' };
 import { parseSource, publicEntries } from './catalog-source.mts';
+import { decodeCatalog } from './schemas.mts';
 
 const root = join(import.meta.dirname, '..');
 
@@ -117,6 +118,10 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
   },
 };
 
+function isExtendAuthoringEntry(specifier: string): boolean {
+  return specifier === '@mechane-ai/elements/extend' || specifier.startsWith('@mechane-ai/elements/extend/');
+}
+
 function applyCanonicalRecommendations(
   rawEntries: ReturnType<typeof publicEntries>,
 ): Record<string, Record<string, PublicExport>> {
@@ -124,12 +129,20 @@ function applyCanonicalRecommendations(
 
   for (const [specifier, members] of Object.entries(rawEntries)) {
     const overrides = CANONICAL_EXPORT_RECOMMENDATIONS[specifier];
+    const isExtend = isExtendAuthoringEntry(specifier);
     const nextMembers: Record<string, PublicExport> = {};
 
     for (const [name, member] of Object.entries(members)) {
       const recommendation = overrides?.[name];
+      const authoringDefaults: CanonicalExportRecommendation | undefined = isExtend
+        ? { safetyTier: 'authoring', ownerHost: 'AuthoringSdk', preferredImport: specifier }
+        : undefined;
 
-      nextMembers[name] = recommendation !== undefined ? { ...member, ...recommendation } : member;
+      nextMembers[name] = {
+        ...member,
+        ...(authoringDefaults !== undefined && authoringDefaults),
+        ...(recommendation !== undefined && recommendation),
+      };
     }
 
     enriched[specifier] = nextMembers;
@@ -312,6 +325,10 @@ function recipe(file: string, entries: ReturnType<typeof publicEntries>) {
         '@mechane-ai/elements/unsafe',
         `Recipes must use primary archetypes, never @mechane-ai/elements/unsafe: ${path}`,
       );
+      assert.ok(
+        !isExtendAuthoringEntry(specifier),
+        `Recipes must use primary archetypes, never authoring-only ${specifier}: ${path}`,
+      );
       const members = entries[specifier];
       assert.ok(members !== undefined, `Use a public elements import in ${path}: ${specifier}`);
       for (const entry of statement.entries) {
@@ -351,7 +368,12 @@ function main(): void {
     `Recipes failed mechane-elements-check:\n${recipeCheck.errors.map((err) => `${err.file}:${err.line} ${err.rule}: ${err.message}`).join('\n')}`,
   );
   const recipes = files.map((file) => recipe(file, entries));
-  const catalog = { package: manifest.name, version: manifest.version, recipes, entries } satisfies Catalog;
+  const catalog = decodeCatalog({
+    package: manifest.name,
+    version: manifest.version,
+    recipes,
+    entries,
+  }) satisfies Catalog;
   writeFileSync(join(root, 'dist/catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`);
   writeFileSync(
     join(root, 'dist/mechane-elements-catalog.mjs'),

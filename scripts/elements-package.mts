@@ -14,21 +14,43 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import {
+  decodeElementsReleaseMetadata,
+  decodePackageManifest,
+  type ElementsReleaseAsset,
+  type ElementsReleaseMetadata,
+} from './schemas.mts';
 
-export type ElementsReleaseAsset = {
-  readonly name: string;
-  readonly path: string;
-  readonly sha256: string;
-  readonly bytes: number;
+export { decodeElementsReleaseMetadata };
+export type { ElementsReleaseAsset, ElementsReleaseMetadata };
+
+const TOOLING_EXPORT_TARGETS: Readonly<Record<string, { readonly types: string; readonly default: string }>> = {
+  './check': { types: './bin/mechane-elements-check.d.mts', default: './bin/mechane-elements-check.mjs' },
+  './catalog': { types: './bin/mechane-elements-catalog.d.mts', default: './bin/mechane-elements-catalog.mjs' },
 };
 
-export type ElementsReleaseMetadata = {
-  readonly commit: string;
-  readonly version: string;
-  readonly tag: string;
-  readonly body: string;
-  readonly assets: ReadonlyArray<ElementsReleaseAsset>;
+const STATIC_DIST_EXPORTS: Readonly<Record<string, string>> = {
+  './catalog.json': './dist/catalog.json',
+  './extend/stylex-rules.json': './dist/extend/stylex-rules.json',
+  './extend/base.css': './dist/extend/base.css',
 };
+
+/**
+ * Resolves a release asset tarball path portably beneath `releaseDir` using its relative `name` first so downloaded
+ * CI artifacts do not depend on the build runner's temporary directory path.
+ */
+export function resolveReleaseAssetPath(releaseDir: string, asset: ElementsReleaseAsset): string {
+  assert.ok(
+    asset.name.length > 0 && !/[\\/]/.test(asset.name) && asset.name !== '.' && asset.name !== '..',
+    `Invalid release asset filename: ${asset.name}`,
+  );
+  const root = resolve(releaseDir);
+  const candidate = join(root, asset.name);
+  if (existsSync(candidate)) {
+    return candidate;
+  }
+  return resolve(root, asset.path);
+}
 
 /** Builds `@mechane-ai/elements` from a root checkout and packs its publishable npm tarball. */
 export function buildElementsPackage(
@@ -46,21 +68,14 @@ export function buildElementsPackage(
   }
 
   const commit = options.allowDirty === true ? 'local' : git('rev-parse', 'HEAD');
-  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
-    readonly name: string;
-    readonly version: string;
-    readonly scripts: Record<string, string>;
-    readonly dependencies: Record<string, string>;
-    readonly devDependencies: Record<string, string>;
-    readonly publishConfig: { readonly access: string };
-    readonly exports: Record<string, string>;
-  };
+  const rawManifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Record<string, unknown>;
+  const manifest = decodePackageManifest(rawManifest);
 
   assert.equal(manifest.name, '@mechane-ai/elements');
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
   mkdirSync(output, { recursive: true });
   if (options.skipBuild !== true || !existsSync(join(root, 'dist'))) {
-    execFileSync('pnpm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
+    execFileSync('bun', ['run', 'build'], { cwd: root, stdio: 'inherit' });
   }
 
   const staged = join(output, 'package');
@@ -72,8 +87,10 @@ export function buildElementsPackage(
     if (!name.endsWith('.stylex')) {
       continue;
     }
-    mkdirSync(dirname(join(staged, definition)), { recursive: true });
-    copyFileSync(join(root, definition), join(staged, definition));
+    assert.equal(typeof definition, 'string', `StyleX export ${name} must be a package-relative source path`);
+    const sourcePath = definition as string;
+    mkdirSync(dirname(join(staged, sourcePath)), { recursive: true });
+    copyFileSync(join(root, sourcePath), join(staged, sourcePath));
   }
 
   for (const directory of ['skills', 'bin', 'recipes', 'templates']) {
@@ -87,31 +104,64 @@ export function buildElementsPackage(
   const streamdownLicense = readFileSync(join(root, 'node_modules/streamdown/LICENSE'), 'utf8');
   writeFileSync(join(staged, 'NOTICE'), `${notice}\nBundled Streamdown stylesheet\n\n${streamdownLicense}\n`);
 
-  const { scripts, devDependencies, publishConfig, ...published } = manifest;
-  assert.ok(scripts['build'] && devDependencies['typescript'], 'elements needs its canonical build and compiler');
+  assert.ok(
+    manifest.scripts['build'] && manifest.devDependencies['typescript'],
+    'elements needs its canonical build and compiler',
+  );
 
-  for (const [dependency, range] of Object.entries(published.dependencies)) {
+  for (const [dependency, range] of Object.entries(manifest.dependencies)) {
     assert.equal(typeof range, 'string');
     assert.doesNotMatch(String(range), /^(workspace|file|link):/, `Publish ${dependency} with a registry version`);
   }
 
-  assert.equal(publishConfig.access, 'public');
+  assert.equal(manifest.publishConfig.access, 'public');
 
   const exports = Object.fromEntries(
     Object.entries(manifest.exports).map(([name, target]) => {
       if (name === './styles.css') {
-        const stylesheets = readdirSync(distribution).filter((filename) => filename.endsWith('.css'));
+        // Discover the single top-level compiled stylesheet in `dist/` (ignoring `dist/extend/base.css`).
+        const stylesheets = readdirSync(distribution, { withFileTypes: true }).filter(
+          (entry) => entry.isFile() && entry.name.endsWith('.css'),
+        );
         assert.equal(stylesheets.length, 1, 'Publish one compiled elements stylesheet');
-        return [name, `./dist/${stylesheets[0]}`];
+        const mainStylesheet = stylesheets[0];
+        assert.ok(mainStylesheet, 'Missing compiled elements stylesheet in dist/');
+        return [name, `./dist/${mainStylesheet.name}`];
       }
-      if (name === './catalog.json') {
-        assert.ok(existsSync(join(staged, target)), 'Publish the catalog generated by the elements build');
-        return [name, target];
+
+      const staticDistTarget = STATIC_DIST_EXPORTS[name];
+      if (staticDistTarget !== undefined) {
+        assert.ok(
+          existsSync(join(staged, staticDistTarget)),
+          `Missing build artifact for ${name}: ${staticDistTarget}`,
+        );
+        return [name, staticDistTarget];
       }
+
+      const toolingTarget = TOOLING_EXPORT_TARGETS[name];
+      if (toolingTarget !== undefined) {
+        assert.ok(
+          existsSync(join(staged, toolingTarget.types)),
+          `Missing tooling declaration for ${name}: ${toolingTarget.types}`,
+        );
+        assert.ok(
+          existsSync(join(staged, toolingTarget.default)),
+          `Missing tooling module for ${name}: ${toolingTarget.default}`,
+        );
+        return [name, toolingTarget];
+      }
+
       if (name.endsWith('.stylex')) {
-        return [name, target];
+        assert.equal(typeof target, 'string', `StyleX export ${name} must be a string path`);
+        const stylexPath = target as string;
+        assert.ok(existsSync(join(staged, stylexPath)), `Missing StyleX defining module for ${name}: ${stylexPath}`);
+        return [name, stylexPath];
       }
-      const types = `./dist/${target.slice(2).replace(/\.tsx?$/, '.d.ts')}`;
+
+      assert.equal(typeof target, 'string', `Browser export ${name} must point to a TypeScript source module`);
+      const sourceTarget = target as string;
+      assert.match(sourceTarget, /^\.\/.+\.tsx?$/, `Unexpected source target for ${name}: ${sourceTarget}`);
+      const types = `./dist/${sourceTarget.slice(2).replace(/\.tsx?$/, '.d.ts')}`;
       const entry = `./dist/${name === '.' ? 'index' : name.slice(2)}.js`;
       assert.ok(existsSync(join(staged, types)), `Missing declaration for ${name}`);
       assert.ok(existsSync(join(staged, entry)), `Missing bundle for ${name}`);
@@ -119,22 +169,29 @@ export function buildElementsPackage(
     }),
   );
 
+  // Preserve non-dev manifest fields (such as `repository` and `peerDependenciesMeta`) while omitting dev-only keys.
+  const {
+    scripts: _scripts,
+    devDependencies: _devDependencies,
+    publishConfig: _publishConfig,
+    ...published
+  } = rawManifest;
   writeFileSync(join(staged, 'package.json'), `${JSON.stringify({ ...published, exports }, null, 2)}\n`);
 
   const name = `mechane-elements-${manifest.version}.tgz`;
   const archive = join(output, name);
-  execFileSync('pnpm', ['pack', '--out', archive], { cwd: staged, stdio: 'inherit' });
+  execFileSync('bun', ['pm', 'pack', '--filename', archive, '--ignore-scripts'], { cwd: staged, stdio: 'inherit' });
 
   const bytes = readFileSync(archive);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const tag = `v${manifest.version}`;
-  const release: ElementsReleaseMetadata = {
+  const release = decodeElementsReleaseMetadata({
     commit,
     version: manifest.version,
     tag,
-    body: `mechane elements ${manifest.version}\n\nReact components, tokens, layouts, charts, AST checker, and DOM verifier built from public source ${commit}.`,
+    body: `mechane elements ${manifest.version}\n\nReact components, tokens, layouts, charts, extension SDK, AST checker, and DOM verifier built from public source ${commit}.`,
     assets: [{ name, path: archive, sha256, bytes: bytes.length }],
-  };
+  });
 
   writeFileSync(join(output, 'elements-release.json'), `${JSON.stringify(release, null, 2)}\n`);
   return release;
@@ -154,7 +211,7 @@ export function packLocalElementsPackage(
     const [asset] = release.assets;
     assert.ok(asset, 'Local package build must emit a tarball asset');
     mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(asset.path, target);
+    copyFileSync(resolveReleaseAssetPath(workspace, asset), target);
     return { ...asset, path: target };
   } finally {
     rmSync(workspace, { recursive: true, force: true });

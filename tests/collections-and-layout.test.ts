@@ -297,7 +297,11 @@ await describe('v0.120 host-stamped ergonomics', async () => {
       assert.equal(logged.length, 1);
       assert.match(logged[0] ?? '', /scale "0-1"/);
     } finally {
-      process.env['NODE_ENV'] = previousNodeEnv;
+      if (previousNodeEnv === undefined) {
+        delete process.env['NODE_ENV'];
+      } else {
+        process.env['NODE_ENV'] = previousNodeEnv;
+      }
       console.error = previousConsoleError;
     }
 

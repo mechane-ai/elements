@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { emitStylexExtendArtifacts } from './stylex-extend-artifacts.mts';
 
 const root = join(import.meta.dirname, '..');
 const bin = join(root, 'node_modules/.bin');
@@ -16,3 +17,4 @@ async function runCommand(command: string, args: ReadonlyArray<string>): Promise
 
 rmSync(join(root, 'dist'), { recursive: true, force: true });
 await Promise.all([runCommand('vite', ['build']), runCommand('tsc', ['-p', 'tsconfig.build.json'])]);
+await emitStylexExtendArtifacts(root);

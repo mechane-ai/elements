@@ -18,9 +18,11 @@ beat sheet. You describe states. You never write an animation.
 For a new essay, scaffold the starter and run it:
 
 ```sh
-pnpm exec mechane-elements-catalog --new-essay my-essay
-cd my-essay && pnpm install && pnpm dev
+bunx mechane-elements-catalog --new-essay my-essay
+cd my-essay && bun install && bun run dev
 ```
+
+(Published apps also work with `pnpm exec`, `pnpm install`, and `pnpm dev`.)
 
 It holds `plan.json`, `src/lesson.ts` (the lesson), `src/figures.tsx` (the figures), `src/essay.mdx` (the prose) and
 `src/main.tsx`, which renders the essay with a "Lesson checks" list under it. In an existing application, import
@@ -45,7 +47,7 @@ It holds `plan.json`, `src/lesson.ts` (the lesson), `src/figures.tsx` (the figur
    not decided to keep. Then review with the `review-explainer` skill.
 
 [The worked essay](references/worked-essay.md) is a complete essay built this way, type checked against the package. The
-package ships a second, larger one as a recipe: `pnpm exec mechane-elements-catalog counting cards` prints its path
+package ships a second, larger one as a recipe: `bunx mechane-elements-catalog counting cards` prints its path
 (`recipes/counting-cards.tsx`) and its Storybook story (`Recipes/Counting Cards`). It deals a deck with `SceneStack`
 stagger, reveals with `useRevealed` and morphs cards into bars; its story builds the tutor `answers` with
 `answerSources`.

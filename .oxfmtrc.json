@@ -14,5 +14,5 @@
     "ignoreCase": true
   },
   "sortPackageJson": { "sortScripts": true },
-  "ignorePatterns": ["dist/**", "storybook-static/**", "pnpm-lock.yaml", ".contracts/**"]
+  "ignorePatterns": ["dist/**", "storybook-static/**", "bun.lock", ".contracts/**", ".mise/**"]
 }

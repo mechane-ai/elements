@@ -1,10 +1,7 @@
-import { transformSync } from '@swc/core';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type {
@@ -290,55 +287,6 @@ export type Stage2B3TypeContracts = readonly [
   WorkbenchPageProps,
 ];
 
-// ============================================================================
-// Lightweight SWC + StyleX test loader for genuine React SSR runtime checks
-// ============================================================================
-
-const loaderHook = registerHooks({
-  load(url, context, nextLoad) {
-    if (url.endsWith('.tsx') || url.endsWith('.stylex.ts')) {
-      const filename = fileURLToPath(url);
-      const source = readFileSync(filename, 'utf8');
-      const { code } = transformSync(source, {
-        filename,
-        jsc: {
-          parser: { syntax: 'typescript', tsx: url.endsWith('.tsx') },
-          transform: { react: { runtime: 'automatic' } },
-          target: 'es2024',
-        },
-        module: { type: 'es6' },
-      });
-
-      return { format: 'module', source: code, shortCircuit: true };
-    }
-
-    if (url.includes('@stylexjs/stylex')) {
-      return {
-        format: 'module',
-        shortCircuit: true,
-        source: `
-          export function create(obj) { return obj; }
-          export function defineVars(obj) { return obj; }
-          export function defineConsts(obj) { return obj; }
-          export function createTheme(_vars, obj) { return obj; }
-          export function props() { return {}; }
-          export function keyframes() { return ''; }
-          export function defaultMarker() { return {}; }
-          export const when = {
-            ancestor: (s) => s,
-            descendant: (s) => s,
-            siblingBefore: (s) => s,
-            siblingAfter: (s) => s,
-            anySibling: (s) => s,
-          };
-        `,
-      };
-    }
-
-    return nextLoad(url, context);
-  },
-});
-
 const sampleCurveSeries: ReadonlyArray<CurveSeries> = [
   {
     id: 'run-a',
@@ -608,5 +556,3 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
     assert.match(retainedHtml, /<svg/);
   });
 });
-
-loaderHook.deregister();

@@ -2,6 +2,32 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.133.0
+
+No breaking changes for application code. elements `0.133.0` adds the authoring-only `@mechane-ai/elements/extend` SDK
+and compiled StyleX merge artifacts for wrapper design systems (such as `@softmax-universe/toolbox-ui`), exposes
+programmatic Node/Bun `@mechane-ai/elements/check` and `@mechane-ai/elements/catalog` entries, moves the elements
+repository toolchain to Bun as the default package manager (published packages remain compatible with Bun, pnpm, and
+npm), and hardens release packaging and verification.
+
+### Adopt
+
+- **Authoring-only extension SDK (`@mechane-ai/elements/extend`)** for wrapper design systems:
+  - Exports `defineSurface`, `defineTableColumn`, `defineDetailItem`, and `ExtensionChartFrame` so a domain wrapper
+    package can author closed surfaces, branded table columns, branded detail items, and chart frames that integrate
+    cleanly with `CollectionPage`, `RecordPage`, `WorkspacePage`, `WorkbenchPage`, and `FocusPage`.
+  - Ships `@mechane-ai/elements/extend/stylex-rules.json` and `@mechane-ai/elements/extend/base.css` alongside
+    `/tokens.stylex` and `/constants.stylex` so wrapper design systems can merge their StyleX rules with elements into
+    one compiled stylesheet and keep downstream applications free of any StyleX compiler.
+  - Forbidden in ordinary application source code (`mechane-elements-check` rejects direct `@mechane-ai/elements/extend`
+    imports in app code).
+- **Programmatic tooling exports (`@mechane-ai/elements/check` and `@mechane-ai/elements/catalog`)** for Node and Bun
+  scripts, CI gates, and custom lint harnesses (`checkElementsPaths`, `runCheckCli`, `lookup`, `enrichRecipe`,
+  `enrichExport`, `runCatalog`).
+- **Bun-first CLI & repository workflows.** Documentation and skills default to `bun add`, `bunx mechane-elements-check`,
+  and `bunx mechane-elements-catalog`, while published `@mechane-ai/elements` packages continue to work cleanly with Bun,
+  pnpm, and npm.
+
 ## 0.132.0
 
 elements `0.132.0` unifies all five page archetypes under one closed-descriptor grammar with private `WeakMap` surfaces

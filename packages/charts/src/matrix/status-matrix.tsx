@@ -1,6 +1,10 @@
 import * as stylex from '@stylexjs/stylex';
-import { useId, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { createChange, definePrimitive } from '@ui-sdk/core';
+import type { ChangeDetails } from '@ui-sdk/core';
+import { usePart, usePrimitive } from '@ui-sdk/react/primitive';
+import type { PrimitiveHandle } from '@ui-sdk/react/primitive';
+import { useId, useMemo } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { accessibility } from '../../../foundations/src/accessibility.ts';
 import type { SyncVoid } from '../../../foundations/src/action.ts';
 import { conditions, layers } from '../../../foundations/src/constants.stylex.ts';
@@ -88,6 +92,10 @@ export interface StatusMatrixCell {
   readonly ariaLabel?: string | undefined;
 }
 
+export type StatusMatrixSelectReason = 'item-press' | 'link-press' | 'escape-key' | 'imperative';
+
+export type StatusMatrixSelectDetails = ChangeDetails<StatusMatrixSelectReason>;
+
 export interface StatusMatrixProps {
   readonly title: ReactNode;
   readonly description?: ReactNode;
@@ -100,7 +108,7 @@ export interface StatusMatrixProps {
   readonly outcomes?: Readonly<Record<string, StatusMatrixOutcome>> | undefined;
   readonly emptyLabel?: string | undefined;
   readonly selected?: string | null | undefined;
-  readonly onSelectedChange?: ((cellId: string | null) => void) | undefined;
+  readonly onSelectedChange?: ((cellId: string | null, details: StatusMatrixSelectDetails) => void) | undefined;
 }
 
 export interface StatusMatrixCoordinate {
@@ -973,6 +981,293 @@ function buildReadoutLine(args: {
   return parts.join(' · ');
 }
 
+type StatusMatrixPrimitiveOptions = {
+  readonly selected: string | null;
+  readonly onSelectedChange: ((cellId: string | null, details: StatusMatrixSelectDetails) => void) | undefined;
+  readonly shapes: ReadonlyArray<SectionGridShape>;
+  readonly slotKeysByCoordinate: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>>;
+  readonly readouts: ReadonlyMap<string, string>;
+  readonly items: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+  readonly firstSlot: string | null;
+  readonly selectedSlot: string | null;
+};
+
+type StatusMatrixPrimitiveState = {
+  readonly selected: string | null;
+  readonly focusedSlot: string | null;
+  readonly hoveredSlot: string | null;
+};
+
+const statusMatrixPrimitive = definePrimitive({
+  name: 'status-matrix',
+  options: {
+    selected: 'value',
+    onSelectedChange: 'callback',
+    shapes: 'value',
+    slotKeysByCoordinate: 'value',
+    readouts: 'value',
+    items: 'list',
+    firstSlot: 'value',
+    selectedSlot: 'value',
+  },
+  controlled: ['selected'],
+  state: (options: StatusMatrixPrimitiveOptions): StatusMatrixPrimitiveState => ({
+    selected: options.selected,
+    focusedSlot: null,
+    hoveredSlot: null,
+  }),
+  sync: (options) => ({ selected: options.selected }),
+  api: (context) => {
+    const change = createChange(context);
+    const cellElements = new Map<string, HTMLElement>();
+
+    function activeTabStop(state: StatusMatrixPrimitiveState): string | null {
+      const { readouts, selectedSlot, firstSlot } = context.options();
+
+      if (state.focusedSlot !== null && readouts.has(state.focusedSlot)) {
+        return state.focusedSlot;
+      }
+
+      return selectedSlot ?? firstSlot;
+    }
+
+    function activeReadout(state: StatusMatrixPrimitiveState): string {
+      const { readouts, selectedSlot } = context.options();
+      const slot =
+        state.hoveredSlot !== null && readouts.has(state.hoveredSlot)
+          ? state.hoveredSlot
+          : state.focusedSlot !== null && readouts.has(state.focusedSlot)
+            ? state.focusedSlot
+            : selectedSlot;
+
+      return slot !== null ? (readouts.get(slot) ?? '') : '';
+    }
+
+    function select(
+      cellId: string | null,
+      details?: { readonly reason?: StatusMatrixSelectReason; readonly event?: Event },
+    ): boolean {
+      const reason: StatusMatrixSelectReason = details?.reason ?? 'imperative';
+
+      return change('selected', cellId, details?.event !== undefined ? { reason, event: details.event } : { reason });
+    }
+
+    return {
+      activeTabStop,
+      activeReadout,
+      select,
+      items: () => context.options().items,
+      focusSlot(slotKey: string): void {
+        if (context.store.get().focusedSlot !== slotKey) {
+          context.store.set({ focusedSlot: slotKey });
+        }
+      },
+      hoverSlot(slotKey: string): void {
+        if (context.store.get().hoveredSlot !== slotKey) {
+          context.store.set({ hoveredSlot: slotKey });
+        }
+      },
+      leaveSlot(slotKey: string): void {
+        if (context.store.get().hoveredSlot === slotKey) {
+          context.store.set({ hoveredSlot: null });
+        }
+      },
+      toggleCell(cellId: string, event?: Event): boolean {
+        const nextId = context.store.get().selected === cellId ? null : cellId;
+
+        return select(nextId, { reason: 'item-press', ...(event !== undefined && { event }) });
+      },
+      activateLink(cellId: string, event?: Event): boolean {
+        return select(cellId, { reason: 'link-press', ...(event !== undefined && { event }) });
+      },
+      bindCell(slotKey: string, element: HTMLElement): () => void {
+        cellElements.set(slotKey, element);
+
+        return () => {
+          if (cellElements.get(slotKey) === element) {
+            cellElements.delete(slotKey);
+          }
+        };
+      },
+      keydown(event: KeyboardEvent, coordinate: StatusMatrixCoordinate): void {
+        if (event.key === 'Escape') {
+          if (context.options().onSelectedChange !== undefined && context.store.get().selected !== null) {
+            event.preventDefault();
+            select(null, { reason: 'escape-key', event });
+          }
+
+          return;
+        }
+
+        if (!NAVIGATION_KEYS.has(event.key)) {
+          return;
+        }
+
+        const { shapes, slotKeysByCoordinate } = context.options();
+        const next = resolveStatusMatrixNavigation(shapes, coordinate, event.key, event.ctrlKey || event.metaKey);
+
+        if (next === null) {
+          return;
+        }
+
+        const targetKey = slotKeysByCoordinate[next.sectionIndex]?.[next.rowIndex]?.[next.columnIndex];
+
+        if (targetKey === undefined) {
+          return;
+        }
+
+        event.preventDefault();
+        context.store.set({ focusedSlot: targetKey });
+        cellElements.get(targetKey)?.focus();
+      },
+    };
+  },
+  slots: (slot) => ({
+    root: slot({ attrs: () => ({ 'data-mechane-status-matrix': '' }) }),
+    readout: slot<object, { readonly text: string }>({
+      state: (state, { api }) => ({ text: api.activeReadout(state) }),
+    }),
+    cell: slot<{
+      readonly slotKey: string;
+      readonly sectionIndex: number;
+      readonly rowIndex: number;
+      readonly columnIndex: number;
+      readonly isLink: boolean;
+      readonly isSelectable: boolean;
+      readonly cellId: string;
+    }>({
+      props: {
+        slotKey: 'string',
+        sectionIndex: 'number',
+        rowIndex: 'number',
+        columnIndex: 'number',
+        isLink: 'boolean',
+        isSelectable: 'boolean',
+        cellId: 'string',
+      },
+      attrs: (state, { api, props }) => ({
+        'tabindex': api.activeTabStop(state) === props.slotKey ? '0' : '-1',
+        'aria-pressed':
+          !props.isLink && props.isSelectable
+            ? String(state.selected !== null && props.cellId.length > 0 && state.selected === props.cellId)
+            : undefined,
+      }),
+      on: {
+        focus: (_event, { api, props }) => api.focusSlot(props.slotKey),
+        mouseenter: (_event, { api, props }) => api.hoverSlot(props.slotKey),
+        mouseleave: (_event, { api, props }) => api.leaveSlot(props.slotKey),
+        keydown: (event, { api, props }) =>
+          api.keydown(event, {
+            sectionIndex: props.sectionIndex,
+            rowIndex: props.rowIndex,
+            columnIndex: props.columnIndex,
+          }),
+      },
+      bind: (element, { api, props }) => api.bindCell(props.slotKey, element),
+    }),
+  }),
+  agent: { actions: ['select'], items: (api) => api.items(), closed: true },
+});
+
+type StatusMatrixHandle = PrimitiveHandle<typeof statusMatrixPrimitive>;
+
+function StatusMatrixCellAnchor({
+  matrix,
+  slotKey,
+  coordinate,
+  cell,
+  accessibleLabel,
+  describedBy,
+  isSelectable,
+  tileProps,
+  onActivate,
+  children,
+}: {
+  readonly matrix: StatusMatrixHandle;
+  readonly slotKey: string;
+  readonly coordinate: StatusMatrixCoordinate;
+  readonly cell: StatusMatrixCell & { readonly href: string };
+  readonly accessibleLabel: string;
+  readonly describedBy: string;
+  readonly isSelectable: boolean;
+  readonly tileProps: ReturnType<typeof stylex.props>;
+  readonly onActivate: (event: MouseEvent<HTMLAnchorElement>, cell: StatusMatrixCell) => void;
+  readonly children: ReactNode;
+}): ReactNode {
+  return usePart(
+    matrix,
+    'cell',
+    {
+      slotKey,
+      sectionIndex: coordinate.sectionIndex,
+      rowIndex: coordinate.rowIndex,
+      columnIndex: coordinate.columnIndex,
+      isLink: true,
+      isSelectable,
+      cellId: cell.id,
+    },
+    {
+      'href': cell.href,
+      'aria-label': accessibleLabel,
+      'aria-describedby': describedBy,
+      'onClick': (event) => onActivate(event, cell),
+      ...tileProps,
+      children,
+    },
+    'a',
+  );
+}
+
+function StatusMatrixCellButton({
+  matrix,
+  slotKey,
+  coordinate,
+  cell,
+  accessibleLabel,
+  describedBy,
+  isSelectable,
+  tileProps,
+  children,
+}: {
+  readonly matrix: StatusMatrixHandle;
+  readonly slotKey: string;
+  readonly coordinate: StatusMatrixCoordinate;
+  readonly cell: StatusMatrixCell | undefined;
+  readonly accessibleLabel: string;
+  readonly describedBy: string;
+  readonly isSelectable: boolean;
+  readonly tileProps: ReturnType<typeof stylex.props>;
+  readonly children: ReactNode;
+}): ReactNode {
+  return usePart(
+    matrix,
+    'cell',
+    {
+      slotKey,
+      sectionIndex: coordinate.sectionIndex,
+      rowIndex: coordinate.rowIndex,
+      columnIndex: coordinate.columnIndex,
+      isLink: false,
+      isSelectable,
+      cellId: cell?.id ?? '',
+    },
+    {
+      'type': 'button',
+      'aria-label': accessibleLabel,
+      'aria-describedby': describedBy,
+      'onClick': (event) => {
+        matrix.api.focusSlot(slotKey);
+        if (cell !== undefined && isSelectable) {
+          matrix.api.toggleCell(cell.id, event.nativeEvent);
+        }
+      },
+      ...tileProps,
+      children,
+    },
+    'button',
+  );
+}
+
 /**
  * Aligned coordinate matrix for discrete execution states, categorical outcomes, and numeric scores across rows and
  * real columns (such as opponents by seed and side, or tasks by checkpoint). Supports single-tab-stop keyboard arrow
@@ -994,9 +1289,6 @@ export function StatusMatrix({
 }: StatusMatrixProps): ReactNode {
   const titleHeadingId = useId();
   const readoutId = useId();
-  const cellRefs = useRef(new Map<string, HTMLElement>());
-  const [focusedSlot, setFocusedSlot] = useState<string | null>(null);
-  const [hoveredSlot, setHoveredSlot] = useState<string | null>(null);
 
   const uniqueSections = useMemo(() => sanitizeSections(sections), [sections]);
 
@@ -1025,24 +1317,37 @@ export function StatusMatrix({
     return cellLookup.unscoped.get(cellSlotKey('', rowId, columnId));
   }
 
-  const shapes: readonly SectionGridShape[] = uniqueSections.map((section) => ({
-    rowCount: section.rows.length,
-    columnCount: section.columns.length,
-  }));
+  const shapes: readonly SectionGridShape[] = useMemo(
+    () => uniqueSections.map((section) => ({ rowCount: section.rows.length, columnCount: section.columns.length })),
+    [uniqueSections],
+  );
 
   const hasRenderableGrid = uniqueSections.some((section) => section.rows.length > 0 && section.columns.length > 0);
 
   const slotInfo = useMemo(() => {
     const readouts = new Map<string, string>();
+    const items: Array<{ readonly value: string; readonly label: string }> = [];
+    const slotKeysByCoordinate: string[][][] = [];
     let firstSlot: string | null = null;
     let selectedSlot: string | null = null;
 
     for (const section of uniqueSections) {
+      const sectionRows: string[][] = [];
+
       for (const row of section.rows) {
+        const rowSlots: string[] = [];
+
         for (const column of section.columns) {
           const slotKey = cellSlotKey(section.id, row.id, column.id);
           const cell = lookupCell(section.id, row.id, column.id);
           const presentation = resolveCellPresentation(cell, section, outcomes, locale);
+          const line = buildReadoutLine({
+            rowLabel: row.label,
+            columnLabel: column.label,
+            statusText: presentation.statusText,
+            health: cell?.health,
+            detail: cell?.detail,
+          });
 
           if (firstSlot === null) {
             firstSlot = slotKey;
@@ -1052,73 +1357,40 @@ export function StatusMatrix({
             selectedSlot = slotKey;
           }
 
-          readouts.set(
-            slotKey,
-            buildReadoutLine({
-              rowLabel: row.label,
-              columnLabel: column.label,
-              statusText: presentation.statusText,
-              health: cell?.health,
-              detail: cell?.detail,
-            }),
-          );
+          if (cell !== undefined) {
+            items.push({ value: cell.id, label: line });
+          }
+
+          readouts.set(slotKey, line);
+          rowSlots.push(slotKey);
         }
+
+        sectionRows.push(rowSlots);
       }
+
+      slotKeysByCoordinate.push(sectionRows);
     }
 
-    return { readouts, firstSlot, selectedSlot };
+    return { readouts, items, slotKeysByCoordinate, firstSlot, selectedSlot };
   }, [uniqueSections, cellLookup, outcomes, locale, selected]);
 
-  const activeTabStop =
-    focusedSlot !== null && slotInfo.readouts.has(focusedSlot)
-      ? focusedSlot
-      : (slotInfo.selectedSlot ?? slotInfo.firstSlot);
+  const matrix = usePrimitive(statusMatrixPrimitive, {
+    selected,
+    onSelectedChange,
+    shapes,
+    slotKeysByCoordinate: slotInfo.slotKeysByCoordinate,
+    readouts: slotInfo.readouts,
+    items: slotInfo.items,
+    firstSlot: slotInfo.firstSlot,
+    selectedSlot: slotInfo.selectedSlot,
+  });
 
-  const activeReadoutSlot =
-    hoveredSlot !== null && slotInfo.readouts.has(hoveredSlot)
-      ? hoveredSlot
-      : focusedSlot !== null && slotInfo.readouts.has(focusedSlot)
-        ? focusedSlot
-        : slotInfo.selectedSlot;
-
-  const readoutText = activeReadoutSlot !== null ? (slotInfo.readouts.get(activeReadoutSlot) ?? '') : '';
+  const readoutTextNode = usePart(matrix, 'readout', {}, { children: (state) => state.text || '\u00A0' }, 'span');
 
   const legendEntries = useMemo(
     () => (footerLegend ? buildLegendEntries(uniqueSections, cells, outcomes) : []),
     [footerLegend, uniqueSections, cells, outcomes],
   );
-
-  function handleCellKeyDown(event: KeyboardEvent<HTMLElement>, coordinate: StatusMatrixCoordinate): void {
-    if (event.key === 'Escape' && onSelectedChange !== undefined && selected !== null) {
-      event.preventDefault();
-      onSelectedChange(null);
-      return;
-    }
-
-    if (!NAVIGATION_KEYS.has(event.key)) {
-      return;
-    }
-
-    const next = resolveStatusMatrixNavigation(shapes, coordinate, event.key, event.ctrlKey || event.metaKey);
-
-    if (next === null) {
-      return;
-    }
-
-    const targetSection = uniqueSections[next.sectionIndex];
-    const targetRow = targetSection?.rows[next.rowIndex];
-    const targetColumn = targetSection?.columns[next.columnIndex];
-
-    if (targetSection === undefined || targetRow === undefined || targetColumn === undefined) {
-      return;
-    }
-
-    const targetKey = cellSlotKey(targetSection.id, targetRow.id, targetColumn.id);
-
-    event.preventDefault();
-    setFocusedSlot(targetKey);
-    cellRefs.current.get(targetKey)?.focus();
-  }
 
   function handleAnchorClick(event: MouseEvent<HTMLAnchorElement>, cell: StatusMatrixCell): void {
     if (!isCurrentPageClick(event)) {
@@ -1130,48 +1402,19 @@ export function StatusMatrix({
       cell.onNavigate();
     }
 
-    onSelectedChange?.(cell.id);
-  }
-
-  function registerCellRef(slotKey: string, element: HTMLElement | null): void {
-    if (element === null) {
-      cellRefs.current.delete(slotKey);
-    } else {
-      cellRefs.current.set(slotKey, element);
+    if (onSelectedChange !== undefined) {
+      matrix.api.activateLink(cell.id, event.nativeEvent);
     }
   }
 
-  return (
-    <ChartFrame
-      title={<span id={titleHeadingId}>{title}</span>}
-      description={description}
-      report={report}
-      actions={headerStatus}
-      footer={
-        hasRenderableGrid ? (
-          <div {...stylex.props(styles.footer)}>
-            {footerLegend && (
-              <ul aria-label="Cell legend" data-status-matrix-legend="" {...stylex.props(styles.legend)}>
-                {legendEntries.map((entry) => (
-                  <li key={entry.key} {...stylex.props(styles.legendItem)}>
-                    <span aria-hidden {...stylex.props(styles.legendSwatch, legendStyleForSwatch(entry.swatch))}>
-                      {entry.glyph}
-                    </span>
-                    <span>{entry.label}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <ChartReadout id={readoutId}>{readoutText || '\u00A0'}</ChartReadout>
-          </div>
-        ) : undefined
-      }
-    >
-      {!hasRenderableGrid ? (
-        <FigureEmpty>{emptyLabel}</FigureEmpty>
-      ) : (
-        <div data-mechane-status-matrix="" {...stylex.props(styles.sections)}>
-          {uniqueSections.map((section, sectionIndex) => {
+  const gridRoot = usePart(
+    matrix,
+    'root',
+    {},
+    {
+      ...stylex.props(styles.sections),
+      children: hasRenderableGrid
+        ? uniqueSections.map((section, sectionIndex) => {
             if (section.rows.length === 0 || section.columns.length === 0) {
               return null;
             }
@@ -1273,9 +1516,8 @@ export function StatusMatrix({
                               const cell = lookupCell(section.id, row.id, column.id);
                               const presentation = resolveCellPresentation(cell, section, outcomes, locale);
                               const isSelected = selected !== null && cell?.id === selected;
-                              const isActiveTabStop = activeTabStop === slotKey;
-                              const isInteractive =
-                                cell?.href !== undefined || (cell !== undefined && onSelectedChange !== undefined);
+                              const isSelectable = onSelectedChange !== undefined;
+                              const isInteractive = cell?.href !== undefined || (cell !== undefined && isSelectable);
                               const coordinate: StatusMatrixCoordinate = { sectionIndex, rowIndex, columnIndex };
                               const accessibleLabel =
                                 cell?.ariaLabel ??
@@ -1342,7 +1584,7 @@ export function StatusMatrix({
                                 <td
                                   key={column.id}
                                   role="gridcell"
-                                  aria-selected={onSelectedChange !== undefined ? isSelected : undefined}
+                                  aria-selected={isSelectable ? isSelected : undefined}
                                   data-cell-id={cell?.id}
                                   data-cell-lifecycle={cell?.lifecycle ?? 'unavailable'}
                                   data-cell-kind={presentation.kind}
@@ -1352,47 +1594,32 @@ export function StatusMatrix({
                                   )}
                                 >
                                   {cell?.href !== undefined ? (
-                                    <a
-                                      ref={(node) => registerCellRef(slotKey, node)}
-                                      href={cell.href}
-                                      aria-label={accessibleLabel}
-                                      aria-describedby={describedBy}
-                                      tabIndex={isActiveTabStop ? 0 : -1}
-                                      onFocus={() => setFocusedSlot(slotKey)}
-                                      onMouseEnter={() => setHoveredSlot(slotKey)}
-                                      onMouseLeave={() =>
-                                        setHoveredSlot((current) => (current === slotKey ? null : current))
-                                      }
-                                      onKeyDown={(event) => handleCellKeyDown(event, coordinate)}
-                                      onClick={(event) => handleAnchorClick(event, cell)}
-                                      {...sharedTileStyles}
+                                    <StatusMatrixCellAnchor
+                                      matrix={matrix}
+                                      slotKey={slotKey}
+                                      coordinate={coordinate}
+                                      cell={{ ...cell, href: cell.href }}
+                                      accessibleLabel={accessibleLabel}
+                                      describedBy={describedBy}
+                                      isSelectable={isSelectable}
+                                      tileProps={sharedTileStyles}
+                                      onActivate={handleAnchorClick}
                                     >
                                       {cellContents}
-                                    </a>
+                                    </StatusMatrixCellAnchor>
                                   ) : (
-                                    <button
-                                      ref={(node) => registerCellRef(slotKey, node)}
-                                      type="button"
-                                      aria-label={accessibleLabel}
-                                      aria-describedby={describedBy}
-                                      aria-pressed={onSelectedChange !== undefined ? isSelected : undefined}
-                                      tabIndex={isActiveTabStop ? 0 : -1}
-                                      onFocus={() => setFocusedSlot(slotKey)}
-                                      onMouseEnter={() => setHoveredSlot(slotKey)}
-                                      onMouseLeave={() =>
-                                        setHoveredSlot((current) => (current === slotKey ? null : current))
-                                      }
-                                      onKeyDown={(event) => handleCellKeyDown(event, coordinate)}
-                                      onClick={() => {
-                                        setFocusedSlot(slotKey);
-                                        if (cell !== undefined && onSelectedChange !== undefined) {
-                                          onSelectedChange(selected === cell.id ? null : cell.id);
-                                        }
-                                      }}
-                                      {...sharedTileStyles}
+                                    <StatusMatrixCellButton
+                                      matrix={matrix}
+                                      slotKey={slotKey}
+                                      coordinate={coordinate}
+                                      cell={cell}
+                                      accessibleLabel={accessibleLabel}
+                                      describedBy={describedBy}
+                                      isSelectable={isSelectable}
+                                      tileProps={sharedTileStyles}
                                     >
                                       {cellContents}
-                                    </button>
+                                    </StatusMatrixCellButton>
                                   )}
                                 </td>
                               );
@@ -1413,9 +1640,39 @@ export function StatusMatrix({
                 </div>
               </div>
             );
-          })}
-        </div>
-      )}
+          })
+        : null,
+    },
+    'div',
+  );
+
+  return (
+    <ChartFrame
+      title={<span id={titleHeadingId}>{title}</span>}
+      description={description}
+      report={report}
+      actions={headerStatus}
+      footer={
+        hasRenderableGrid ? (
+          <div {...stylex.props(styles.footer)}>
+            {footerLegend && (
+              <ul aria-label="Cell legend" data-status-matrix-legend="" {...stylex.props(styles.legend)}>
+                {legendEntries.map((entry) => (
+                  <li key={entry.key} {...stylex.props(styles.legendItem)}>
+                    <span aria-hidden {...stylex.props(styles.legendSwatch, legendStyleForSwatch(entry.swatch))}>
+                      {entry.glyph}
+                    </span>
+                    <span>{entry.label}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ChartReadout id={readoutId}>{readoutTextNode}</ChartReadout>
+          </div>
+        ) : undefined
+      }
+    >
+      {!hasRenderableGrid ? <FigureEmpty>{emptyLabel}</FigureEmpty> : gridRoot}
     </ChartFrame>
   );
 }

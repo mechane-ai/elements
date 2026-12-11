@@ -23,13 +23,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '24'
+          node-version: '24.13.1'
           registry-url: 'https://registry.npmjs.org'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.5'
       - name: Check product spelling
         run: node scripts/check-brand.mjs
-      - name: Enable pnpm
-        run: corepack enable && corepack prepare pnpm@12.16.1 --activate
       - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Rebuild reviewed archive and publish via npm Trusted Publishing
         run: node scripts/elements-npm.mts "$RUNNER_TEMP/mechane-elements"

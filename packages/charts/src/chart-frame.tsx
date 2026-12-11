@@ -4,7 +4,11 @@ import { Children, useId } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { accessibility } from '../../foundations/src/accessibility.ts';
 import { headerStyles } from '../../foundations/src/header-styles.ts';
-import { useChartHeaderOwner } from '../../foundations/src/tab-sole-surface-context.tsx';
+import {
+  ChartHeaderOwnerContext,
+  TabSoleSurfaceContext,
+  useChartHeaderOwner,
+} from '../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, pageGeometry, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { ChartHeading } from './chart-heading.tsx';
 import { ChartSeriesMarker } from './chart-series-marker.tsx';
@@ -137,6 +141,8 @@ const styles = stylex.create({
   },
 });
 
+const SELF_HEADER_OWNER = Object.freeze({ kind: 'self' as const });
+
 /**
  * The figure every chart draws in: the title block, the named legend, the plot, the scale legend, then the footer with
  * the readout and notes. Use `FigureFrame`, which builds it, in a chart.
@@ -158,13 +164,16 @@ export function ChartFrame({
   const isCaptioned = useIsCaptioned();
   const isHostOwned = isCaptioned || headerOwner.kind === 'host';
 
+  // Reset header ownership for nested content so an inner chart cannot inherit an enclosing host's title suppression.
   const body = (
-    <>
-      {seriesLegend !== undefined && <div {...stylex.props(styles.legendSlot)}>{seriesLegend}</div>}
-      {children}
-      {scaleLegend !== undefined && <div {...stylex.props(styles.scaleSlot)}>{scaleLegend}</div>}
-      {footer !== undefined && <div {...stylex.props(styles.footer)}>{footer}</div>}
-    </>
+    <ChartHeaderOwnerContext value={SELF_HEADER_OWNER}>
+      <TabSoleSurfaceContext value={false}>
+        {seriesLegend !== undefined && <div {...stylex.props(styles.legendSlot)}>{seriesLegend}</div>}
+        {children}
+        {scaleLegend !== undefined && <div {...stylex.props(styles.scaleSlot)}>{scaleLegend}</div>}
+        {footer !== undefined && <div {...stylex.props(styles.footer)}>{footer}</div>}
+      </TabSoleSurfaceContext>
+    </ChartHeaderOwnerContext>
   );
 
   if (report !== undefined) {

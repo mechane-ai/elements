@@ -1,10 +1,7 @@
-import { transformSync } from '@swc/core';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { createElement, isValidElement } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import type {
@@ -550,51 +547,6 @@ await describe('3. Real local sorting in DataTable and table-query', async () =>
   });
 });
 
-const loaderHook = registerHooks({
-  load(url, context, nextLoad) {
-    if (url.endsWith('.tsx') || url.endsWith('.stylex.ts')) {
-      const filename = fileURLToPath(url);
-      const source = readFileSync(filename, 'utf8');
-      const { code } = transformSync(source, {
-        filename,
-        jsc: {
-          parser: { syntax: 'typescript', tsx: url.endsWith('.tsx') },
-          transform: { react: { runtime: 'automatic' } },
-          target: 'es2024',
-        },
-        module: { type: 'es6' },
-      });
-
-      return { format: 'module', source: code, shortCircuit: true };
-    }
-
-    if (url.includes('@stylexjs/stylex')) {
-      return {
-        format: 'module',
-        shortCircuit: true,
-        source: `
-          export function create(obj) { return obj; }
-          export function defineVars(obj) { return obj; }
-          export function defineConsts(obj) { return obj; }
-          export function createTheme(_vars, obj) { return obj; }
-          export function props() { return {}; }
-          export function keyframes() { return ''; }
-          export function defaultMarker() { return {}; }
-          export const when = {
-            ancestor: (s) => s,
-            descendant: (s) => s,
-            siblingBefore: (s) => s,
-            siblingAfter: (s) => s,
-            anySibling: (s) => s,
-          };
-        `,
-      };
-    }
-
-    return nextLoad(url, context);
-  },
-});
-
 await describe('4. Typed detailItems.* formatters', async () => {
   await test('formats text, percent (with unit-scale dev guard), ratio, duration, currency, copyId, status, timestamp, and link', async () => {
     const { createDetailItems } = await import('../packages/collections/src/detail-items-model.ts');
@@ -835,5 +787,3 @@ await describe('6. ReadState / ReadView resourceKey alignment and Surface Descri
     assert.match(pageSource, /<ReadView[\s\S]*resourceKey/);
   });
 });
-
-loaderHook.deregister();

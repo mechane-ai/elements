@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, extname, join, relative, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseSync } from 'oxc-parser';
 
@@ -39,8 +39,21 @@ const MAX_METRIC_DETAIL_CHARS = 48;
 const MAX_EMPTY_STATE_BODY_CHARS = 160;
 const MIN_COLUMN_ARRAY_MATCHES = 2;
 
-const ELEMENTS_SPECIFIER_RE = /^@mechane-ai\/elements(?:\/|$)/;
-const UNSAFE_SPECIFIER_RE = /^@mechane-ai\/elements\/(?:unsafe(?:\/|$)|charts\/plot(?:\/|$))/;
+const DEFAULT_ELEMENTS_PACKAGE = '@mechane-ai/elements';
+const STYLEX_PACKAGE = '@stylexjs/stylex';
+const STYLEX_COLOR_CALL_NAMES = new Set(['create', 'createTheme', 'defineVars']);
+const HEX_COLOR_RE = /(?:^|[\s,(])#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})(?=$|[\s,);])/i;
+const COLOR_JSX_ATTR_NAMES = new Set([
+  'color',
+  'fill',
+  'stroke',
+  'background',
+  'backgroundColor',
+  'borderColor',
+  'stopColor',
+  'floodColor',
+  'lightingColor',
+]);
 const DESCRIPTOR_ARRAY_KEYS = new Set(['tabs', 'items', 'columns', 'filters', 'actions']);
 const SYNC_LOCAL_ACTION_PROPS = new Set(['onSelect', 'onNavigate']);
 const VISIBLE_LOADING_COPY_RE = /^(?:loading|checking|fetching|initializing)\b/i;
@@ -201,15 +214,32 @@ const DUAL_CONTROLLED_PAIRS = [
 const PROSE_FIELD_NAMES = new Set(['notes', 'description', 'summary', 'message', 'details', 'reason', 'error']);
 const COLUMN_OBJECT_KEYS = new Set(['id', 'label', 'cell', 'value']);
 const RAW_HTML_CONTROL_TAGS = new Set(['button', 'table', 'select', 'input', 'textarea', 'dialog']);
-const RAW_HTML_CONTROL_FIXES = {
-  button: 'Replace <button> with <Button>, <IconButton>, or <MutationButton> from @mechane-ai/elements.',
-  table:
-    'Replace <table> with <CollectionPage>, <CollectionSection>, or <DataTable> from @mechane-ai/elements/collections.',
-  select: 'Replace <select> with <SelectControl> or <Combobox> from @mechane-ai/elements/forms.',
-  input: 'Replace <input> with <Input>, <Checkbox>, or <Switch> from @mechane-ai/elements/forms.',
-  textarea: 'Replace <textarea> with <Textarea> from @mechane-ai/elements/forms.',
-  dialog: 'Replace <dialog> with <Dialog> or <ConfirmDialog> from @mechane-ai/elements/overlays.',
-};
+
+/**
+ * Returns the fix suggestion for a forbidden raw HTML control tag using the configured display package name.
+ *
+ * @param {string} rawTag Raw HTML tag name.
+ * @param {string} displayPackage Package name to recommend in fix messages.
+ * @returns {string} Actionable fix suggestion.
+ */
+function rawHtmlControlFix(rawTag, displayPackage) {
+  switch (rawTag) {
+    case 'button':
+      return `Replace <button> with <Button>, <IconButton>, or <MutationButton> from ${displayPackage}.`;
+    case 'table':
+      return `Replace <table> with <CollectionPage>, <CollectionSection>, or <DataTable> from ${displayPackage}/collections.`;
+    case 'select':
+      return `Replace <select> with <SelectControl> or <Combobox> from ${displayPackage}/forms.`;
+    case 'input':
+      return `Replace <input> with <Input>, <Checkbox>, or <Switch> from ${displayPackage}/forms.`;
+    case 'textarea':
+      return `Replace <textarea> with <Textarea> from ${displayPackage}/forms.`;
+    case 'dialog':
+      return `Replace <dialog> with <Dialog> or <ConfirmDialog> from ${displayPackage}/overlays.`;
+    default:
+      return `Use the corresponding ${displayPackage} control instead.`;
+  }
+}
 const TANSTACK_CACHE_PACKAGES = ['@tanstack/db', '@tanstack/query-core', '@tanstack/react-query'];
 const FETCH_CALLEE_NAMES = new Set(['fetch', 'authFetch']);
 const GLOBAL_FETCH_OBJECTS = new Set(['', 'globalThis', 'window', 'self']);
@@ -226,9 +256,12 @@ const USAGE = [
   'Scans TypeScript/JSX files for mechane elements grammar and architecture violations.',
   '',
   'Options:',
-  '  --allow-unsafe        Allow unlimited @mechane-ai/elements/unsafe imports during migration',
-  '  --max-unsafe=<N>      Allow up to N @mechane-ai/elements/unsafe imports/re-exports (default: 0)',
-  '  -h, --help            Print this usage message',
+  '  --package <name>        Register an elements-compatible facade package and use it in fix suggestions',
+  '  --forbid-package <name> Forbid importing <name> or <name>/* (repeatable)',
+  '  --authoring-root <dir>  Allow StyleX, /extend, *.stylex, and @ui-sdk/* strictly inside <dir> (repeatable)',
+  '  --allow-unsafe          Allow unlimited /unsafe imports during migration (never waives /extend or *.stylex)',
+  '  --max-unsafe=<N>        Allow up to N /unsafe imports/re-exports (default: 0)',
+  '  -h, --help              Print this usage message',
 ].join('\n');
 
 /**
@@ -253,6 +286,14 @@ const USAGE = [
  * @typedef {{ readonly canonical: string; readonly fromElements: boolean; readonly fromUnsafe: boolean }} ResolvedSymbol
  *
  * @typedef {{
+ *   readonly cwd: string;
+ *   readonly displayPackage: string;
+ *   readonly elementsPackages: ReadonlyArray<string>;
+ *   readonly forbiddenPackages: ReadonlyArray<string>;
+ *   readonly authoringRoots: ReadonlyArray<string>;
+ * }} CheckConfig
+ *
+ * @typedef {{
  *   readonly ancestors: ReadonlyArray<string>;
  *   readonly inActionProp: boolean;
  *   readonly inHeaderSlot: boolean;
@@ -264,6 +305,195 @@ const USAGE = [
  *   readonly varInits: ReadonlyMap<string, AstNode>;
  * }} WalkContext
  */
+
+/**
+ * Returns true when `specifier` matches `packageName` exactly or as a subpath (`packageName/...`).
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {string} packageName Package name to test against.
+ * @returns {boolean} Whether `specifier` targets `packageName`.
+ */
+function matchesPackageSpecifier(specifier, packageName) {
+  return specifier === packageName || specifier.startsWith(`${packageName}/`);
+}
+
+/**
+ * Extracts the subpath after `packageName/` (`''` for root package match) or `null` when not matching.
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {string} packageName Package name to test against.
+ * @returns {string | null} Subpath without leading slash, `''` for exact match, or `null`.
+ */
+function packageSubpath(specifier, packageName) {
+  if (specifier === packageName) {
+    return '';
+  }
+
+  const prefix = `${packageName}/`;
+
+  return specifier.startsWith(prefix) ? specifier.slice(prefix.length) : null;
+}
+
+/**
+ * Returns true if `specifier` targets any registered elements-compatible package.
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} elementsPackages Registered elements package names.
+ * @returns {boolean} True when `specifier` belongs to an elements-compatible package.
+ */
+function isElementsSpecifier(specifier, elementsPackages) {
+  const clean = specifier.split('?')[0] ?? specifier;
+
+  return elementsPackages.some((pkg) => matchesPackageSpecifier(clean, pkg));
+}
+
+/**
+ * Returns true if `specifier` targets `/unsafe`, `/unsafe/*`, `/charts/plot`, or `/charts/plot/*` on any registered
+ * elements-compatible package.
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} elementsPackages Registered elements package names.
+ * @returns {boolean} True when `specifier` is an unsafe escape hatch import.
+ */
+function isUnsafeSpecifier(specifier, elementsPackages) {
+  const clean = specifier.split('?')[0] ?? specifier;
+
+  for (const pkg of elementsPackages) {
+    const sub = packageSubpath(clean, pkg);
+
+    if (
+      sub !== null &&
+      (sub === 'unsafe' || sub.startsWith('unsafe/') || sub === 'charts/plot' || sub.startsWith('charts/plot/'))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Returns true if `specifier` is an authoring-only import (`/extend`, `/extend/*`, or `*.stylex`).
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} elementsPackages Registered elements package names.
+ * @returns {boolean} True when `specifier` is restricted to explicit authoring roots.
+ */
+function isAuthoringOnlySpecifier(specifier, elementsPackages) {
+  const clean = specifier.split('?')[0] ?? specifier;
+
+  if (clean.endsWith('.stylex') || /\.stylex\.[cm]?[jt]sx?$/i.test(clean)) {
+    return true;
+  }
+
+  for (const pkg of elementsPackages) {
+    const sub = packageSubpath(clean, pkg);
+
+    if (sub === 'extend' || (sub !== null && sub.startsWith('extend/'))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Returns the first configured forbidden package matched by `specifier`, or `null` if allowed.
+ *
+ * @param {string} specifier Module specifier string.
+ * @param {ReadonlyArray<string>} forbiddenPackages Configured forbidden package names.
+ * @returns {string | null} Matched forbidden package name or null.
+ */
+function matchedForbiddenPackage(specifier, forbiddenPackages) {
+  const clean = specifier.split('?')[0] ?? specifier;
+
+  for (const pkg of forbiddenPackages) {
+    if (matchesPackageSpecifier(clean, pkg)) {
+      return pkg;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns true if `specifier` is an approved package stylesheet entrypoint (`<pkg>/styles.css`).
+ *
+ * @param {string} specifier Stylesheet specifier or href.
+ * @param {ReadonlyArray<string>} elementsPackages Registered elements package names.
+ * @returns {boolean} True when the stylesheet specifier is approved.
+ */
+function isApprovedStylesheetSpecifier(specifier, elementsPackages) {
+  const clean = specifier.split('?')[0] ?? specifier;
+
+  return APPROVED_STYLESHEET_IMPORT_RE.test(clean) || elementsPackages.some((pkg) => clean === `${pkg}/styles.css`);
+}
+
+/**
+ * Resolves a path to its canonical real path when it exists on disk, falling back to `resolve(...)`.
+ *
+ * @param {string} targetPath Path to canonicalize.
+ * @returns {string} Canonical absolute path.
+ */
+function canonicalPath(targetPath) {
+  const abs = resolve(targetPath);
+
+  if (!existsSync(abs)) {
+    return abs;
+  }
+
+  try {
+    return realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
+/**
+ * Returns true if `filePath` resides strictly inside at least one configured authoring root directory.
+ *
+ * @param {string} filePath Absolute file path.
+ * @param {ReadonlyArray<string>} authoringRoots Canonical absolute authoring root directories.
+ * @returns {boolean} True when `filePath` is inside a configured authoring root.
+ */
+function isInAuthoringRoot(filePath, authoringRoots) {
+  if (authoringRoots.length === 0) {
+    return false;
+  }
+
+  const canonicalFile = canonicalPath(filePath);
+
+  return authoringRoots.some((rootDir) => {
+    const rel = relative(rootDir, canonicalFile);
+
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  });
+}
+
+/**
+ * Deduplicates and normalizes an array of non-empty strings.
+ *
+ * @param {ReadonlyArray<string> | undefined} values Raw string list.
+ * @returns {ReadonlyArray<string>} Unique trimmed non-empty strings.
+ */
+function uniqueStrings(values) {
+  if (values === undefined || values.length === 0) {
+    return [];
+  }
+
+  /** @type {Set<string>} */
+  const seen = new Set();
+
+  for (const raw of values) {
+    const trimmed = raw.trim();
+
+    if (trimmed.length > 0) {
+      seen.add(trimmed);
+    }
+  }
+
+  return [...seen];
+}
 
 /**
  * Narrow an unknown value to a plain object record when possible.
@@ -356,7 +586,7 @@ function isInternalElementsPath(filePath) {
   );
 }
 
-function isPureElementsStylesheetEntry(source) {
+function isPureElementsStylesheetEntry(source, elementsPackages) {
   const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '');
   const statements = withoutComments
     .split(';')
@@ -374,11 +604,11 @@ function isPureElementsStylesheetEntry(source) {
 
     const importMatch = /^@import\s+(?:url\(\s*)?['"]([^'"]+)['"]\s*\)?$/i.exec(stmt);
 
-    return importMatch !== null && APPROVED_STYLESHEET_IMPORT_RE.test(importMatch[1] ?? '');
+    return importMatch !== null && isApprovedStylesheetSpecifier(importMatch[1] ?? '', elementsPackages);
   });
 }
 
-function isApprovedLocalStylesheetImport(filePath, specifier) {
+function isApprovedLocalStylesheetImport(filePath, specifier, elementsPackages) {
   if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
     return false;
   }
@@ -395,11 +625,18 @@ function isApprovedLocalStylesheetImport(filePath, specifier) {
     return false;
   }
 
-  return isPureElementsStylesheetEntry(readFileSync(resolvedPath, 'utf8'));
+  return isPureElementsStylesheetEntry(readFileSync(resolvedPath, 'utf8'), elementsPackages);
 }
 
-function checkStylesheetFile(filePath, cwd) {
-  const rel = relative(cwd, filePath);
+/**
+ * Checks a consumer stylesheet file.
+ *
+ * @param {string} filePath Absolute file path.
+ * @param {CheckConfig} config Resolved check configuration.
+ * @returns {{ readonly errors: ReadonlyArray<CheckError>; readonly unsafeRefs: ReadonlyArray<UnsafeRef> }} Findings.
+ */
+function checkStylesheetFile(filePath, config) {
+  const rel = relative(config.cwd, filePath);
 
   if (isInternalElementsPath(filePath)) {
     return { errors: [], unsafeRefs: [] };
@@ -407,7 +644,7 @@ function checkStylesheetFile(filePath, cwd) {
 
   const source = readFileSync(filePath, 'utf8');
 
-  if (extname(filePath).toLowerCase() === '.css' && isPureElementsStylesheetEntry(source)) {
+  if (extname(filePath).toLowerCase() === '.css' && isPureElementsStylesheetEntry(source, config.elementsPackages)) {
     return { errors: [], unsafeRefs: [] };
   }
 
@@ -417,16 +654,22 @@ function checkStylesheetFile(filePath, cwd) {
         file: rel,
         line: 1,
         rule: 'mechane/no-consumer-stylesheet',
-        message:
-          'Application-authored stylesheets are forbidden in @mechane-ai/elements apps. Fix: Delete this stylesheet and compose @mechane-ai/elements surfaces directly (import "@mechane-ai/elements/styles.css" once in your entrypoint).',
+        message: `Application-authored stylesheets are forbidden in ${config.displayPackage} apps. Fix: Delete this stylesheet and compose ${config.displayPackage} surfaces directly (import "${config.displayPackage}/styles.css" once in your entrypoint).`,
       },
     ],
     unsafeRefs: [],
   };
 }
 
-function checkHtmlFile(filePath, cwd) {
-  const rel = relative(cwd, filePath);
+/**
+ * Checks a consumer HTML file.
+ *
+ * @param {string} filePath Absolute file path.
+ * @param {CheckConfig} config Resolved check configuration.
+ * @returns {{ readonly errors: ReadonlyArray<CheckError>; readonly unsafeRefs: ReadonlyArray<UnsafeRef> }} Findings.
+ */
+function checkHtmlFile(filePath, config) {
+  const rel = relative(config.cwd, filePath);
 
   if (isInternalElementsPath(filePath)) {
     return { errors: [], unsafeRefs: [] };
@@ -441,7 +684,10 @@ function checkHtmlFile(filePath, cwd) {
     const hrefMatch = /href\s*=\s*['"]([^'"]+)['"]/i.exec(tag);
     const href = hrefMatch?.[1] ?? '';
 
-    if (href.startsWith('https://fonts.googleapis.com/') || APPROVED_STYLESHEET_IMPORT_RE.test(href)) {
+    if (
+      href.startsWith('https://fonts.googleapis.com/') ||
+      isApprovedStylesheetSpecifier(href, config.elementsPackages)
+    ) {
       continue;
     }
 
@@ -449,7 +695,7 @@ function checkHtmlFile(filePath, cwd) {
       file: rel,
       line: lineOf(source, match.index ?? 0),
       rule: 'mechane/no-consumer-stylesheet',
-      message: `Avoid external/local <link rel="stylesheet" href="${href}"> in consumer HTML. Fix: Import "@mechane-ai/elements/styles.css" in your JS entrypoint instead.`,
+      message: `Avoid external/local <link rel="stylesheet" href="${href}"> in consumer HTML. Fix: Import "${config.displayPackage}/styles.css" in your JS entrypoint instead.`,
     });
   }
 
@@ -458,8 +704,7 @@ function checkHtmlFile(filePath, cwd) {
       file: rel,
       line: lineOf(source, match.index ?? 0),
       rule: 'mechane/no-style-injection',
-      message:
-        'Avoid inline <style> blocks in consumer HTML. Fix: Remove <style> and let @mechane-ai/elements own application styling.',
+      message: `Avoid inline <style> blocks in consumer HTML. Fix: Remove <style> and let ${config.displayPackage} own application styling.`,
     });
   }
 
@@ -1337,26 +1582,28 @@ function findEphemeralEffectFetch(fnNode, fnName) {
  * Scans one TypeScript/JSX file using `oxc-parser` AST traversal for mechane elements anti-patterns.
  *
  * @param {string} filePath Absolute path to the file to scan.
- * @param {string} cwd Working directory for relative diagnostic paths.
+ * @param {CheckConfig} config Resolved check configuration.
  * @returns {{ readonly errors: ReadonlyArray<CheckError>; readonly unsafeRefs: ReadonlyArray<UnsafeRef> }} Errors and
  *   unsafe imports found in the file.
  */
-function checkFile(filePath, cwd) {
+function checkFile(filePath, config) {
   const ext = extname(filePath).toLowerCase();
 
   if (STYLESHEET_EXTENSIONS.has(ext)) {
-    return checkStylesheetFile(filePath, cwd);
+    return checkStylesheetFile(filePath, config);
   }
 
   if (HTML_EXTENSIONS.has(ext)) {
-    return checkHtmlFile(filePath, cwd);
+    return checkHtmlFile(filePath, config);
   }
 
   const source = readFileSync(filePath, 'utf8');
-  const rel = relative(cwd, filePath);
+  const rel = relative(config.cwd, filePath);
+  const displayPackage = config.displayPackage;
   const parsed = parseSync(filePath, source);
   const normalizedPath = filePath.replaceAll('\\', '/');
   const isInternalFile = isInternalElementsPath(filePath);
+  const isAuthoringFile = !isInternalFile && isInAuthoringRoot(filePath, config.authoringRoots);
   const isJsxFile = JSX_EXTENSIONS.has(extname(filePath));
   const isUiFetchRestrictedPath =
     !isInternalFile &&
@@ -1381,6 +1628,10 @@ function checkFile(filePath, cwd) {
    * >}
    */
   const importsByLocal = new Map();
+  /** @type {Map<string, { readonly kind: 'namespace' | 'named'; readonly imported: string }>} */
+  const stylexImportsByLocal = new Map();
+  /** @type {Set<string>} */
+  const reportedSpecifiers = new Set();
   /** @type {Set<number>} */
   const checkedSecondaryOffsets = new Set();
   /** @type {Set<number>} */
@@ -1397,6 +1648,269 @@ function checkFile(filePath, cwd) {
   const reportedBlockLines = new Set();
   /** @type {Set<number>} */
   const reportedFetchLines = new Set();
+  /** @type {Set<number>} */
+  const reportedHexOffsets = new Set();
+
+  /**
+   * Validates any static, re-exported, dynamic `import(...)`, `require(...)`, or TS import-type module specifier.
+   *
+   * @param {string} specifier Module specifier string.
+   * @param {number} offset Source character offset for diagnostics.
+   * @param {'import' | 're-export' | 'dynamic' | 'require' | 'type'} accessKind How the specifier was referenced.
+   */
+  function checkModuleSpecifier(specifier, offset, accessKind) {
+    const line = lineOf(source, offset);
+    const dedupe = (rule) => {
+      const key = `${offset}:${rule}:${specifier}`;
+
+      if (reportedSpecifiers.has(key)) {
+        return false;
+      }
+
+      reportedSpecifiers.add(key);
+
+      return true;
+    };
+
+    if (isUnsafeSpecifier(specifier, config.elementsPackages) && dedupe('__unsafeRef')) {
+      unsafeRefs.push({ file: rel, line });
+    }
+
+    if (isInternalFile) {
+      return;
+    }
+
+    const forbiddenPkg = matchedForbiddenPackage(specifier, config.forbiddenPackages);
+
+    if (forbiddenPkg !== null && dedupe('mechane/forbidden-package')) {
+      const fixText =
+        displayPackage !== forbiddenPkg
+          ? `Import from "${displayPackage}" instead of "${forbiddenPkg}".`
+          : `Remove references to forbidden package "${forbiddenPkg}".`;
+
+      errors.push({
+        file: rel,
+        line,
+        rule: 'mechane/forbidden-package',
+        message: `Forbidden package ${accessKind} "${specifier}" matches forbidden package "${forbiddenPkg}". Fix: ${fixText}`,
+      });
+    }
+
+    const isAuthoringSpec = isAuthoringOnlySpecifier(specifier, config.elementsPackages);
+
+    if (isAuthoringSpec && !isAuthoringFile && dedupe('mechane/no-authoring-import-in-app')) {
+      errors.push({
+        file: rel,
+        line,
+        rule: 'mechane/no-authoring-import-in-app',
+        message: `Authoring-only ${accessKind} "${specifier}" is forbidden in application code (cannot be waived with --allow-unsafe). Fix: Compose public components from "${displayPackage}" instead, or place custom StyleX authoring modules inside an explicit authoring root.`,
+      });
+    }
+
+    if (!isAuthoringFile && specifier.startsWith('@ui-sdk/') && dedupe('mechane/no-ui-sdk-alongside-elements')) {
+      const verb =
+        accessKind === 're-export'
+          ? 're-export'
+          : accessKind === 'dynamic'
+            ? 'dynamically import'
+            : accessKind === 'require'
+              ? 'require'
+              : 'import';
+
+      errors.push({
+        file: rel,
+        line,
+        rule: 'mechane/no-ui-sdk-alongside-elements',
+        message: `Do not ${verb} "${specifier}" primitives in consumer code. Fix: Replace "${specifier}" with the matching ${displayPackage} component (e.g. Button, Dialog, Menu, Input).`,
+      });
+    }
+
+    if (
+      !isAuthoringSpec &&
+      STYLESHEET_SPECIFIER_RE.test(specifier) &&
+      !isApprovedStylesheetSpecifier(specifier, config.elementsPackages) &&
+      !isApprovedLocalStylesheetImport(filePath, specifier, config.elementsPackages) &&
+      dedupe('mechane/no-consumer-stylesheet')
+    ) {
+      errors.push({
+        file: rel,
+        line,
+        rule: 'mechane/no-consumer-stylesheet',
+        message: `Do not import consumer stylesheet "${specifier}". Fix: Remove local CSS/CSS-Module imports and import "${displayPackage}/styles.css" once in your entrypoint.`,
+      });
+    }
+
+    if (
+      CONSUMER_STYLE_AUTHORING_PACKAGES.has(specifier) &&
+      !(isAuthoringFile && specifier === STYLEX_PACKAGE) &&
+      dedupe('mechane/no-consumer-style-authoring')
+    ) {
+      errors.push({
+        file: rel,
+        line,
+        rule: 'mechane/no-consumer-style-authoring',
+        message: `Do not author application styles with "${specifier}". Fix: Compose ${displayPackage} surfaces and primitives without custom styling libraries.`,
+      });
+    }
+  }
+
+  /**
+   * Checks a StyleX call expression (`stylex.create`, `stylex.createTheme`, `stylex.defineVars`) for raw hex color
+   * literals, resolving local `const` references inside the file.
+   *
+   * @param {unknown} rawNode Expression AST node to inspect.
+   * @param {number} fallbackOffset Source offset fallback.
+   * @param {ReadonlyMap<string, AstNode>} [varInits] In-scope variable initializers.
+   * @param {Set<string>} [seenVars] Cycle guard for variable lookups.
+   */
+  function checkRawHexColorNode(rawNode, fallbackOffset, varInits, seenVars) {
+    if (Array.isArray(rawNode)) {
+      for (const entry of rawNode) {
+        checkRawHexColorNode(entry, fallbackOffset, varInits, seenVars);
+      }
+
+      return;
+    }
+
+    const node = unwrapExpression(rawNode);
+
+    if (node === null) {
+      return;
+    }
+
+    const nodeOffset = typeof node.start === 'number' ? node.start : fallbackOffset;
+
+    if (node.type === 'Literal' && typeof node.value === 'string') {
+      const match = HEX_COLOR_RE.exec(node.value);
+
+      if (match !== null && !reportedHexOffsets.has(nodeOffset)) {
+        reportedHexOffsets.add(nodeOffset);
+        errors.push({
+          file: rel,
+          line: lineOf(source, nodeOffset),
+          rule: 'mechane/no-raw-hex-color',
+          message: `Avoid raw hex color "${match[0].trim()}" in style definitions. Fix: Use semantic color tokens from ${displayPackage}/tokens.stylex instead.`,
+        });
+      }
+
+      return;
+    }
+
+    if (node.type === 'TemplateLiteral') {
+      const text = staticQuasisTextOf(node);
+      const match = text === null ? null : HEX_COLOR_RE.exec(text);
+
+      if (match !== null && !reportedHexOffsets.has(nodeOffset)) {
+        reportedHexOffsets.add(nodeOffset);
+        errors.push({
+          file: rel,
+          line: lineOf(source, nodeOffset),
+          rule: 'mechane/no-raw-hex-color',
+          message: `Avoid raw hex color "${match[0].trim()}" in style definitions. Fix: Use semantic color tokens from ${displayPackage}/tokens.stylex instead.`,
+        });
+      }
+
+      for (const expr of toNodeArray(node.expressions)) {
+        checkRawHexColorNode(expr, nodeOffset, varInits, seenVars);
+      }
+
+      return;
+    }
+
+    if (node.type === 'Identifier' && typeof node.name === 'string' && varInits !== undefined) {
+      const visited = seenVars ?? new Set();
+
+      if (visited.has(node.name)) {
+        return;
+      }
+
+      visited.add(node.name);
+      const target = varInits.get(node.name);
+
+      if (target !== undefined) {
+        checkRawHexColorNode(target, fallbackOffset, varInits, visited);
+      }
+
+      return;
+    }
+
+    if (node.type === 'ObjectExpression') {
+      for (const prop of toNodeArray(node.properties)) {
+        if (prop.type === 'Property') {
+          const propOffset = typeof prop.start === 'number' ? prop.start : nodeOffset;
+
+          checkRawHexColorNode(prop.value, propOffset, varInits, seenVars);
+        } else if (prop.type === 'SpreadElement') {
+          checkRawHexColorNode(prop.argument, nodeOffset, varInits, seenVars);
+        }
+      }
+
+      return;
+    }
+
+    if (node.type === 'ArrayExpression') {
+      for (const el of toNodeArray(node.elements)) {
+        checkRawHexColorNode(el, nodeOffset, varInits, seenVars);
+      }
+
+      return;
+    }
+
+    if (node.type === 'ConditionalExpression') {
+      checkRawHexColorNode(node.consequent, nodeOffset, varInits, seenVars);
+      checkRawHexColorNode(node.alternate, nodeOffset, varInits, seenVars);
+      return;
+    }
+
+    if (node.type === 'LogicalExpression') {
+      checkRawHexColorNode(node.left, nodeOffset, varInits, seenVars);
+      checkRawHexColorNode(node.right, nodeOffset, varInits, seenVars);
+    }
+  }
+
+  /**
+   * Returns true if `callee` invokes a StyleX authoring factory (`stylex.create`, `createTheme`, `defineVars`).
+   *
+   * @param {unknown} rawCallee CallExpression.callee AST node.
+   * @param {ReadonlySet<string>} [shadowedLocals] Locally shadowed identifiers.
+   * @returns {boolean} True when callee is a StyleX style/theme/var factory call.
+   */
+  function isStylexColorFactoryCall(rawCallee, shadowedLocals) {
+    const callee = unwrapExpression(rawCallee);
+
+    if (callee === null) {
+      return false;
+    }
+
+    if (callee.type === 'Identifier' && typeof callee.name === 'string') {
+      if (shadowedLocals?.has(callee.name) === true) {
+        return false;
+      }
+
+      const binding = stylexImportsByLocal.get(callee.name);
+
+      return binding !== undefined && binding.kind === 'named' && STYLEX_COLOR_CALL_NAMES.has(binding.imported);
+    }
+
+    if (callee.type === 'MemberExpression' && callee.computed !== true) {
+      const obj = unwrapExpression(callee.object);
+      const prop = toNode(callee.property);
+
+      if (
+        obj?.type === 'Identifier' &&
+        typeof obj.name === 'string' &&
+        shadowedLocals?.has(obj.name) !== true &&
+        prop?.type === 'Identifier' &&
+        typeof prop.name === 'string'
+      ) {
+        const binding = stylexImportsByLocal.get(obj.name);
+
+        return binding !== undefined && binding.kind === 'namespace' && STYLEX_COLOR_CALL_NAMES.has(prop.name);
+      }
+    }
+
+    return false;
+  }
 
   for (const parseError of parsed.errors) {
     const firstLabel = parseError.labels.at(0);
@@ -1415,58 +1929,32 @@ function checkFile(filePath, cwd) {
 
   for (const stmt of parsed.module.staticImports) {
     const specifier = stmt.moduleRequest.value;
-    const fromElements = ELEMENTS_SPECIFIER_RE.test(specifier);
-    const fromUnsafe = UNSAFE_SPECIFIER_RE.test(specifier);
+    const fromElements = isElementsSpecifier(specifier, config.elementsPackages);
+    const fromUnsafe = isUnsafeSpecifier(specifier, config.elementsPackages);
 
-    if (fromElements) {
+    if (fromElements && !isAuthoringOnlySpecifier(specifier, config.elementsPackages)) {
       hasElementsImport = true;
-    }
-
-    if (fromUnsafe) {
-      unsafeRefs.push({ file: rel, line: lineOf(source, stmt.start) });
     }
 
     if (TANSTACK_CACHE_PACKAGES.some((pkg) => specifier === pkg || specifier.startsWith(`${pkg}/`))) {
       hasTanstackCacheImport = true;
     }
 
-    if (!isInternalFile && specifier.startsWith('@ui-sdk/')) {
-      errors.push({
-        file: rel,
-        line: lineOf(source, stmt.start),
-        rule: 'mechane/no-ui-sdk-alongside-elements',
-        message: `Do not import "${specifier}" primitives in consumer code. Fix: Replace "${specifier}" with the matching @mechane-ai/elements component (e.g. Button, Dialog, Menu, Input).`,
-      });
-    }
-
-    if (
-      !isInternalFile &&
-      STYLESHEET_SPECIFIER_RE.test(specifier) &&
-      !APPROVED_STYLESHEET_IMPORT_RE.test(specifier) &&
-      !isApprovedLocalStylesheetImport(filePath, specifier)
-    ) {
-      errors.push({
-        file: rel,
-        line: lineOf(source, stmt.start),
-        rule: 'mechane/no-consumer-stylesheet',
-        message: `Do not import consumer stylesheet "${specifier}". Fix: Remove local CSS/CSS-Module imports and import "@mechane-ai/elements/styles.css" once in your entrypoint.`,
-      });
-    }
-
-    if (!isInternalFile && CONSUMER_STYLE_AUTHORING_PACKAGES.has(specifier)) {
-      errors.push({
-        file: rel,
-        line: lineOf(source, stmt.start),
-        rule: 'mechane/no-consumer-style-authoring',
-        message: `Do not author application styles with "${specifier}". Fix: Compose @mechane-ai/elements surfaces and primitives without custom styling libraries.`,
-      });
-    }
+    checkModuleSpecifier(specifier, stmt.start, 'import');
 
     for (const entry of stmt.entries) {
       const localName = entry.localName.value;
 
       if (localName.length === 0) {
         continue;
+      }
+
+      if (specifier === STYLEX_PACKAGE) {
+        if (entry.importName.kind === 'NamespaceObject' || entry.importName.kind === 'Default') {
+          stylexImportsByLocal.set(localName, { kind: 'namespace', imported: '*' });
+        } else if (entry.importName.name !== null) {
+          stylexImportsByLocal.set(localName, { kind: 'named', imported: entry.importName.name });
+        }
       }
 
       if (entry.importName.kind === 'NamespaceObject') {
@@ -1498,23 +1986,16 @@ function checkFile(filePath, cwd) {
   }
 
   for (const stmt of parsed.module.staticExports) {
-    const reexportsUnsafe = stmt.entries.some(
-      (entry) => entry.moduleRequest !== null && UNSAFE_SPECIFIER_RE.test(entry.moduleRequest.value),
-    );
+    /** @type {Set<string>} */
+    const seenModules = new Set();
 
-    if (reexportsUnsafe) {
-      unsafeRefs.push({ file: rel, line: lineOf(source, stmt.start) });
-    }
+    for (const entry of stmt.entries) {
+      const mod = entry.moduleRequest?.value;
 
-    const uiSdkEntry = stmt.entries.find((entry) => entry.moduleRequest?.value.startsWith('@ui-sdk/') === true);
-
-    if (!isInternalFile && uiSdkEntry !== undefined) {
-      errors.push({
-        file: rel,
-        line: lineOf(source, stmt.start),
-        rule: 'mechane/no-ui-sdk-alongside-elements',
-        message: `Do not re-export "${uiSdkEntry.moduleRequest?.value ?? '@ui-sdk/*'}" in consumer code. Fix: Re-export or compose @mechane-ai/elements components instead.`,
-      });
+      if (mod !== undefined && !seenModules.has(mod)) {
+        seenModules.add(mod);
+        checkModuleSpecifier(mod, stmt.start, 're-export');
+      }
     }
   }
 
@@ -2453,7 +2934,7 @@ function checkFile(filePath, cwd) {
           file: rel,
           line: lineOf(source, propOffset),
           rule: 'mechane/no-reserved-markers',
-          message: `Do not author reserved attribute "${attrName}" in consumer code. Fix: Remove "${attrName}"; @mechane-ai/elements owns all data-mechane-* markers.`,
+          message: `Do not author reserved attribute "${attrName}" in consumer code. Fix: Remove "${attrName}"; ${displayPackage} owns all data-mechane-* markers.`,
         });
       }
 
@@ -2462,7 +2943,7 @@ function checkFile(filePath, cwd) {
           file: rel,
           line: lineOf(source, propOffset),
           rule: 'mechane/no-style-override',
-          message: `Avoid style override prop "${attrName}" on <${rawTag}>. Fix: Remove "${attrName}" and rely on @mechane-ai/elements surface ownership.`,
+          message: `Avoid style override prop "${attrName}" on <${rawTag}>. Fix: Remove "${attrName}" and rely on ${displayPackage} surface ownership.`,
         });
       }
 
@@ -2471,8 +2952,7 @@ function checkFile(filePath, cwd) {
           file: rel,
           line: lineOf(source, propOffset),
           rule: 'mechane/closed-page-body',
-          message:
-            'hideTitle is removed in @mechane-ai/elements 0.131.0. Fix: Remove hideTitle; standalone charts always render their title bar, and sole-surface tabs own their heading automatically.',
+          message: `hideTitle is removed in ${displayPackage} 0.131.0. Fix: Remove hideTitle; standalone charts always render their title bar, and sole-surface tabs own their heading automatically.`,
         });
       }
 
@@ -2519,14 +2999,14 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, propOffset),
             rule: 'mechane/no-adhoc-layout-classname',
-            message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Fix: Remove "${adhocClasses.join(' ')}" and compose @mechane-ai/elements surfaces directly.`,
+            message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Fix: Remove "${adhocClasses.join(' ')}" and compose ${displayPackage} surfaces directly.`,
           });
         } else if (!isInternalFile && classText.trim().length > 0) {
           errors.push({
             file: rel,
             line: lineOf(source, propOffset),
             rule: 'mechane/no-style-override',
-            message: `Avoid consumer className="${classText.trim()}" override in mechane views. Fix: Remove className and use @mechane-ai/elements components.`,
+            message: `Avoid consumer className="${classText.trim()}" override in mechane views. Fix: Remove className and use ${displayPackage} components.`,
           });
         }
       } else if (!isInternalFile) {
@@ -2534,8 +3014,7 @@ function checkFile(filePath, cwd) {
           file: rel,
           line: lineOf(source, propOffset),
           rule: 'mechane/no-style-override',
-          message:
-            'Avoid dynamic className overrides in mechane views. Fix: Remove className and compose @mechane-ai/elements primitives.',
+          message: `Avoid dynamic className overrides in mechane views. Fix: Remove className and compose ${displayPackage} primitives.`,
         });
       }
     }
@@ -2545,8 +3024,7 @@ function checkFile(filePath, cwd) {
         file: rel,
         line: lineOf(source, propOffset),
         rule: 'mechane/no-inline-style',
-        message:
-          'Avoid inline style={...} overrides in mechane views (including CSS custom property overrides). Fix: Remove style={...} and use @mechane-ai/elements surfaces and tokens.',
+        message: `Avoid inline style={...} overrides in mechane views (including CSS custom property overrides). Fix: Remove style={...} and use ${displayPackage} surfaces and tokens.`,
       });
     }
   }
@@ -2780,15 +3258,28 @@ function checkFile(filePath, cwd) {
     if (record.type === 'ImportExpression') {
       const dynamicSpec = staticStringOf(record.source);
 
-      if (dynamicSpec !== null && UNSAFE_SPECIFIER_RE.test(dynamicSpec)) {
-        unsafeRefs.push({ file: rel, line: lineOf(source, startOffset) });
-      } else if (!isInternalFile && dynamicSpec !== null && dynamicSpec.startsWith('@ui-sdk/')) {
-        errors.push({
-          file: rel,
-          line: lineOf(source, startOffset),
-          rule: 'mechane/no-ui-sdk-alongside-elements',
-          message: `Do not dynamically import "${dynamicSpec}" in consumer code. Fix: Replace "${dynamicSpec}" with the matching @mechane-ai/elements component.`,
-        });
+      if (dynamicSpec !== null) {
+        checkModuleSpecifier(dynamicSpec, startOffset, 'dynamic');
+      }
+    }
+
+    if (record.type === 'TSImportType') {
+      const importTypeSpec = staticStringOf(record.source);
+
+      if (importTypeSpec !== null) {
+        checkModuleSpecifier(importTypeSpec, startOffset, 'type');
+      }
+    }
+
+    if (record.type === 'TSImportEqualsDeclaration') {
+      const modRef = toNode(record.moduleReference);
+
+      if (modRef?.type === 'TSExternalModuleReference') {
+        const externalSpec = staticStringOf(modRef.expression);
+
+        if (externalSpec !== null) {
+          checkModuleSpecifier(externalSpec, startOffset, 'require');
+        }
       }
     }
 
@@ -3014,6 +3505,21 @@ function checkFile(filePath, cwd) {
       const { name, objectName } = readCalleeName(record.callee);
       const resolvedCallee = resolveExprSymbol(record.callee, context.shadowedLocals, context.symbolAliases);
 
+      if (name === 'require' && objectName === '' && !context.shadowedLocals.has('require')) {
+        const requireArg = toNodeArray(record.arguments).at(0);
+        const requireSpec = staticStringOf(requireArg);
+
+        if (requireSpec !== null) {
+          checkModuleSpecifier(requireSpec, startOffset, 'require');
+        }
+      }
+
+      if (!isInternalFile && isStylexColorFactoryCall(record.callee, context.shadowedLocals)) {
+        for (const arg of toNodeArray(record.arguments)) {
+          checkRawHexColorNode(arg, startOffset, context.varInits);
+        }
+      }
+
       if (isUiFetchRestrictedPath && FETCH_CALLEE_NAMES.has(name) && GLOBAL_FETCH_OBJECTS.has(objectName)) {
         const fetchLine = lineOf(source, startOffset);
 
@@ -3157,8 +3663,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, typeof record.start === 'number' ? record.start : 0),
             rule: 'mechane/no-style-injection',
-            message:
-              'Avoid dynamically injecting <style> elements via createElement("style"). Fix: Compose @mechane-ai/elements components instead.',
+            message: `Avoid dynamically injecting <style> elements via createElement("style"). Fix: Compose ${displayPackage} components instead.`,
           });
         }
 
@@ -3195,8 +3700,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, typeof record.start === 'number' ? record.start : 0),
               rule: 'mechane/no-style-injection',
-              message:
-                'Avoid mutating element.style.* directly in consumer code. Fix: Remove imperative style mutation and use @mechane-ai/elements surfaces and tokens.',
+              message: `Avoid mutating element.style.* directly in consumer code. Fix: Remove imperative style mutation and use ${displayPackage} surfaces and tokens.`,
             });
           }
         }
@@ -3375,7 +3879,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, startOffset),
               rule: 'mechane/no-segmented-control-overcrowded',
-              message: `SegmentedControl must hold ${SEGMENTED_ITEMS_MIN}-${SEGMENTED_ITEMS_MAX} fixed options (no dynamic .map lists). Fix: Use 2-4 fixed <SegmentedControl.Item> options, or switch to <Combobox> or <SelectControl> from @mechane-ai/elements/forms.`,
+              message: `SegmentedControl must hold ${SEGMENTED_ITEMS_MIN}-${SEGMENTED_ITEMS_MAX} fixed options (no dynamic .map lists). Fix: Use 2-4 fixed <SegmentedControl.Item> options, or switch to <Combobox> or <SelectControl> from ${displayPackage}/forms.`,
             });
           }
         }
@@ -3578,9 +4082,7 @@ function checkFile(filePath, cwd) {
           getJsxAttr(opening, 'hidden') !== undefined;
 
         if (!isHiddenFileInput) {
-          const tagFix =
-            RAW_HTML_CONTROL_FIXES[/** @type {keyof typeof RAW_HTML_CONTROL_FIXES} */ (rawTag)] ??
-            'Use the corresponding @mechane-ai/elements control instead.';
+          const tagFix = rawHtmlControlFix(rawTag, displayPackage);
 
           errors.push({
             file: rel,
@@ -3664,8 +4166,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, startOffset),
             rule: 'mechane/no-style-injection',
-            message:
-              'Avoid inline <style> tags in JSX. Fix: Remove <style> and compose @mechane-ai/elements primitives.',
+            message: `Avoid inline <style> tags in JSX. Fix: Remove <style> and compose ${displayPackage} primitives.`,
           });
         }
 
@@ -3684,11 +4185,27 @@ function checkFile(filePath, cwd) {
 
             const attrNameRecord = toNode(attr.name);
             const attrName = typeof attrNameRecord?.name === 'string' ? attrNameRecord.name : '';
+            const propOffset = typeof attr.start === 'number' ? attr.start : startOffset;
+
+            if (isAuthoringFile && COLOR_JSX_ATTR_NAMES.has(attrName)) {
+              const colorVal = staticStringOf(attr.value);
+              const hexMatch = colorVal === null ? null : HEX_COLOR_RE.exec(colorVal);
+
+              if (hexMatch !== null && !reportedHexOffsets.has(propOffset)) {
+                reportedHexOffsets.add(propOffset);
+                errors.push({
+                  file: rel,
+                  line: lineOf(source, propOffset),
+                  rule: 'mechane/no-raw-hex-color',
+                  message: `Avoid raw hex color "${hexMatch[0].trim()}" on prop "${attrName}". Fix: Use semantic color tokens from ${displayPackage}/tokens.stylex instead.`,
+                });
+              }
+            }
 
             checkConsumerPropEntry({
               attrName,
               valueNode: attr.value,
-              propOffset: typeof attr.start === 'number' ? attr.start : startOffset,
+              propOffset,
               rawTag,
               canonical,
               fromElements,
@@ -3733,7 +4250,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, classStart),
               rule: 'mechane/no-adhoc-layout-classname',
-              message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Fix: Remove "${adhocClasses.join(' ')}" and compose @mechane-ai/elements surfaces directly.`,
+              message: `Avoid ad-hoc layout utility class(es) "${adhocClasses.join(' ')}" in className. Fix: Remove "${adhocClasses.join(' ')}" and compose ${displayPackage} surfaces directly.`,
             });
           } else if (!isInternalFile && classText.trim().length > 0) {
             const classStart = typeof classAttr?.start === 'number' ? classAttr.start : startOffset;
@@ -3742,7 +4259,7 @@ function checkFile(filePath, cwd) {
               file: rel,
               line: lineOf(source, classStart),
               rule: 'mechane/no-style-override',
-              message: `Avoid consumer className="${classText.trim()}" override in mechane views. Fix: Remove className and use @mechane-ai/elements components.`,
+              message: `Avoid consumer className="${classText.trim()}" override in mechane views. Fix: Remove className and use ${displayPackage} components.`,
             });
           }
         } else if (!isInternalFile && classAttr !== undefined) {
@@ -3752,8 +4269,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, classStart),
             rule: 'mechane/no-style-override',
-            message:
-              'Avoid dynamic className overrides in mechane views. Fix: Remove className and compose @mechane-ai/elements primitives.',
+            message: `Avoid dynamic className overrides in mechane views. Fix: Remove className and compose ${displayPackage} primitives.`,
           });
         }
 
@@ -3766,8 +4282,7 @@ function checkFile(filePath, cwd) {
             file: rel,
             line: lineOf(source, styleStart),
             rule: 'mechane/no-inline-style',
-            message:
-              'Avoid inline style={...} overrides in mechane views (including CSS custom property overrides). Fix: Remove style={...} and use @mechane-ai/elements surfaces and tokens.',
+            message: `Avoid inline style={...} overrides in mechane views (including CSS custom property overrides). Fix: Remove style={...} and use ${displayPackage} surfaces and tokens.`,
           });
         }
 
@@ -3836,17 +4351,34 @@ function checkFile(filePath, cwd) {
  * Checks the given source paths and returns a structured report.
  *
  * @param {ReadonlyArray<string>} scanPaths Files or directories to scan.
- * @param {{ readonly cwd?: string; readonly allowUnsafe?: boolean; readonly maxUnsafe?: number }} [options] Scanner
- *   options.
+ * @param {{
+ *   readonly cwd?: string;
+ *   readonly allowUnsafe?: boolean;
+ *   readonly maxUnsafe?: number;
+ *   readonly packageName?: string;
+ *   readonly forbiddenPackages?: ReadonlyArray<string>;
+ *   readonly authoringRoots?: ReadonlyArray<string>;
+ * }} [options] Scanner options.
  * @returns {CheckReport} Aggregated findings and checked file count.
  */
 export function checkElementsPaths(scanPaths, options = {}) {
   const cwd = options.cwd ?? process.cwd();
   const allowUnsafe = options.allowUnsafe === true;
   const maxUnsafe = typeof options.maxUnsafe === 'number' ? options.maxUnsafe : undefined;
+  const trimmedPackage = typeof options.packageName === 'string' ? options.packageName.trim() : '';
+  const displayPackage = trimmedPackage.length > 0 ? trimmedPackage : DEFAULT_ELEMENTS_PACKAGE;
+  const elementsPackages = uniqueStrings([
+    DEFAULT_ELEMENTS_PACKAGE,
+    ...(trimmedPackage.length > 0 ? [trimmedPackage] : []),
+  ]);
+  const forbiddenPackages = uniqueStrings(options.forbiddenPackages);
+  const authoringRoots = uniqueStrings(options.authoringRoots).map((dir) => canonicalPath(resolve(cwd, dir)));
+
+  /** @type {CheckConfig} */
+  const config = { cwd, displayPackage, elementsPackages, forbiddenPackages, authoringRoots };
   const targets = scanPaths.length > 0 ? scanPaths : ['src'];
   const files = targets.flatMap((target) => collectFiles(resolve(cwd, target)));
-  const results = files.map((file) => checkFile(file, cwd));
+  const results = files.map((file) => checkFile(file, config));
   const unsafeRefs = results.flatMap((result) => result.unsafeRefs);
   const exceedsUnsafeBudget =
     !allowUnsafe && (maxUnsafe === undefined ? unsafeRefs.length > 0 : unsafeRefs.length > maxUnsafe);
@@ -3857,8 +4389,8 @@ export function checkElementsPaths(scanPaths, options = {}) {
         rule: 'mechane/no-unsafe-import',
         message:
           maxUnsafe === undefined
-            ? 'Import or re-export from @mechane-ai/elements/unsafe detected. Fix: Replace @mechane-ai/elements/unsafe imports with WorkspacePage, CollectionPage, RecordPage.View, or WorkbenchPage, or pass --max-unsafe=<N> during migration.'
-            : `Unsafe import count (${unsafeRefs.length}) exceeds --max-unsafe=${maxUnsafe}. Fix: Migrate @mechane-ai/elements/unsafe usages to primary archetypes (WorkspacePage, CollectionPage, RecordPage.View, WorkbenchPage).`,
+            ? `Import or re-export from ${displayPackage}/unsafe detected. Fix: Replace ${displayPackage}/unsafe imports with WorkspacePage, CollectionPage, RecordPage.View, or WorkbenchPage, or pass --max-unsafe=<N> during migration.`
+            : `Unsafe import count (${unsafeRefs.length}) exceeds --max-unsafe=${maxUnsafe}. Fix: Migrate ${displayPackage}/unsafe usages to primary archetypes (WorkspacePage, CollectionPage, RecordPage.View, WorkbenchPage).`,
       }))
     : [];
 
@@ -3891,19 +4423,43 @@ function parseMaxUnsafeFlag(raw) {
 }
 
 /**
- * CLI entry point invoked by the generated `dist/mechane-elements-check.mjs` wrapper.
+ * CLI entry point invoked by the generated `dist/mechane-elements-check.mjs` wrapper or downstream facade wrappers.
+ * Never mutates `process.argv`.
  *
+ * @param {ReadonlyArray<string>} [argv] Optional CLI argument vector (defaults to `process.argv.slice(2)`).
+ * @param {{
+ *   readonly cwd?: string;
+ *   readonly allowUnsafe?: boolean;
+ *   readonly maxUnsafe?: number;
+ *   readonly packageName?: string;
+ *   readonly forbiddenPackages?: ReadonlyArray<string>;
+ *   readonly authoringRoots?: ReadonlyArray<string>;
+ * }} [defaults] Optional default checker options (e.g. locked facade package and forbidden packages).
  * @returns {{ readonly ok: boolean; readonly output: string }} Pass status and formatted CLI output.
  */
-export function runCheckCli() {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
-    options: {
-      'allow-unsafe': { type: 'boolean', default: false },
-      'max-unsafe': { type: 'string' },
-      'help': { type: 'boolean', short: 'h', default: false },
-    },
-  });
+export function runCheckCli(argv, defaults = {}) {
+  let parsed;
+
+  try {
+    parsed = parseArgs({
+      ...(argv !== undefined && { args: [...argv] }),
+      allowPositionals: true,
+      options: {
+        'allow-unsafe': { type: 'boolean', default: false },
+        'max-unsafe': { type: 'string' },
+        'package': { type: 'string' },
+        'forbid-package': { type: 'string', multiple: true },
+        'authoring-root': { type: 'string', multiple: true },
+        'help': { type: 'boolean', short: 'h', default: false },
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    return { ok: false, output: `mechane-elements-check: ${message}\n` };
+  }
+
+  const { positionals, values } = parsed;
 
   if (values.help) {
     return { ok: true, output: `${USAGE}\n` };
@@ -3915,10 +4471,17 @@ export function runCheckCli() {
     return { ok: false, output: parsedMax.error };
   }
 
-  const maxUnsafe = parsedMax.value;
+  const maxUnsafe = parsedMax.value ?? defaults.maxUnsafe;
+  const packageName = values.package ?? defaults.packageName;
+  const forbiddenPackages = uniqueStrings([...(defaults.forbiddenPackages ?? []), ...(values['forbid-package'] ?? [])]);
+  const authoringRoots = uniqueStrings([...(defaults.authoringRoots ?? []), ...(values['authoring-root'] ?? [])]);
   const report = checkElementsPaths(positionals, {
-    allowUnsafe: values['allow-unsafe'],
+    ...(defaults.cwd !== undefined && { cwd: defaults.cwd }),
+    allowUnsafe: values['allow-unsafe'] || defaults.allowUnsafe === true,
     ...(maxUnsafe !== undefined && { maxUnsafe }),
+    ...(packageName !== undefined && { packageName }),
+    ...(forbiddenPackages.length > 0 && { forbiddenPackages }),
+    ...(authoringRoots.length > 0 && { authoringRoots }),
   });
   const budgetNote = maxUnsafe === undefined ? '' : ` (unsafe imports: ${report.unsafeRefs.length} / max ${maxUnsafe})`;
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { DataTableColumnLayout } from './data-table-geometry.ts';
+import type { DataTableColumnLayout, DataTableColumnRole } from './data-table-geometry.ts';
 
 export type TableSortValue = number | string | null | undefined;
 
@@ -30,6 +30,35 @@ export type TableColumn<Row> = DataTableColumn<Row>;
 
 export type InternalTableColumnInput<Row> = InternalTableColumn<Row>;
 
+type ExtensionTableColumnBase<Row> = {
+  readonly id: string;
+  readonly label: string;
+  readonly role: DataTableColumnRole;
+  readonly cell: (row: Row) => ReactNode;
+  readonly width?: number | undefined;
+  readonly minimumWidth?: number | undefined;
+  readonly isSecondary?: boolean | undefined;
+  readonly shouldTruncate?: boolean | undefined;
+  readonly placeholder?: ReactNode;
+};
+
+/** Input specification for a custom extension table column registered via `defineTableColumn`. */
+export type ExtensionTableColumnSpec<Row> =
+  | (ExtensionTableColumnBase<Row> & { readonly canSort: true; readonly sortValue: (row: Row) => TableSortValue })
+  | (ExtensionTableColumnBase<Row> & {
+      readonly canSort?: false | undefined;
+      readonly sortValue?: ((row: Row) => TableSortValue) | undefined;
+    });
+
+const VALID_COLUMN_ROLES: ReadonlySet<string> = new Set([
+  'primary',
+  'text',
+  'status',
+  'number',
+  'timestamp',
+  'actions',
+]);
+
 const TABLE_COLUMN_REGISTRY = new WeakMap<object, InternalTableColumn<unknown>>();
 
 const COLUMN_PROVENANCE_ERROR =
@@ -53,6 +82,71 @@ export function createInternalTableColumns<Row>(
   columns: ReadonlyArray<InternalTableColumnInput<Row>>,
 ): ReadonlyArray<DataTableColumn<Row>> {
   return columns.map((column) => createInternalTableColumn(column));
+}
+
+function validatePositiveFiniteNumber(value: number | undefined, field: 'width' | 'minimumWidth'): void {
+  if (value === undefined) {
+    return;
+  }
+
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new RangeError(`defineTableColumn \`${field}\` must be a finite positive number.`);
+  }
+}
+
+/**
+ * Validates, shallow-copies, freezes, and registers a custom extension table column in the private registry so it
+ * integrates directly with `DataTable` and `CollectionPage` without needing `tableColumns.unsafeCell`.
+ */
+export function registerExtensionTableColumn<Row>(definition: ExtensionTableColumnSpec<Row>): DataTableColumn<Row> {
+  if (typeof definition !== 'object' || definition === null) {
+    throw new TypeError('defineTableColumn requires a column definition object.');
+  }
+
+  if (typeof definition.id !== 'string' || definition.id.trim().length === 0) {
+    throw new TypeError('defineTableColumn requires a non-empty `id` string.');
+  }
+
+  if (typeof definition.label !== 'string' || definition.label.trim().length === 0) {
+    throw new TypeError('defineTableColumn requires a non-empty `label` string.');
+  }
+
+  if (typeof definition.role !== 'string' || !VALID_COLUMN_ROLES.has(definition.role)) {
+    throw new TypeError(
+      'defineTableColumn `role` must be one of "primary", "text", "status", "number", "timestamp", or "actions".',
+    );
+  }
+
+  if (typeof definition.cell !== 'function') {
+    throw new TypeError('defineTableColumn requires a `cell` renderer function.');
+  }
+
+  validatePositiveFiniteNumber(definition.width, 'width');
+  validatePositiveFiniteNumber(definition.minimumWidth, 'minimumWidth');
+
+  if (definition.canSort === true && typeof definition.sortValue !== 'function') {
+    throw new TypeError('defineTableColumn requires a `sortValue` function whenever `canSort` is true.');
+  }
+
+  if (definition.sortValue !== undefined && typeof definition.sortValue !== 'function') {
+    throw new TypeError('defineTableColumn `sortValue` must be a function when provided.');
+  }
+
+  const normalized: InternalTableColumn<Row> = Object.freeze({
+    id: definition.id.trim(),
+    label: definition.label.trim(),
+    role: definition.role,
+    cell: definition.cell,
+    ...(definition.width !== undefined && { width: definition.width }),
+    ...(definition.minimumWidth !== undefined && { minimumWidth: definition.minimumWidth }),
+    ...(definition.isSecondary !== undefined && { isSecondary: definition.isSecondary }),
+    ...(definition.shouldTruncate !== undefined && { shouldTruncate: definition.shouldTruncate }),
+    ...(definition.placeholder !== undefined && { placeholder: definition.placeholder }),
+    ...(definition.canSort !== undefined && { canSort: definition.canSort }),
+    ...(definition.sortValue !== undefined && { sortValue: definition.sortValue }),
+  });
+
+  return createInternalTableColumn(normalized);
 }
 
 /** Returns `true` when `value` is a genuine factory-issued `DataTableColumn` registered in the internal `WeakMap`. */

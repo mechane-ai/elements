@@ -94,7 +94,7 @@ export function FigureFrame({
 }: FigureFrameProps): ReactNode {
   const isCaptioned = useIsCaptioned();
   const headerOwner = useChartHeaderOwner();
-  const isTitleHidden = isCaptioned || headerOwner.kind === 'host';
+  const isTitleHidden = isCaptioned || (report === undefined && headerOwner.kind === 'host');
   const isPartial = coverage !== undefined && coverage.shown < coverage.total;
   const partial = isPartial ? coverageText(coverage, locale) : undefined;
   const notes = [isTitleHidden ? partial : undefined, source, ...transforms].filter((note) => note !== undefined);

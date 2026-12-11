@@ -7,7 +7,7 @@ description:
 
 # Build with elements
 
-`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.132.0).
+`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.133.0).
 Explorable-essay and lesson authoring workflows (`plan-lesson`, `write-explainer`, `review-explainer`, and the
 `/lesson`, `/scene`, `/article`, `/mdx` teaching entries) are explicit opt-in workflows—do not reach for them when
 building an ordinary application screen.
@@ -29,8 +29,10 @@ Before scaffolding a new route or screen:
 From the app with `@mechane-ai/elements` installed, look up the user's task:
 
 ```sh
-pnpm exec mechane-elements-catalog "searchable table with filters"
+bunx mechane-elements-catalog "searchable table with filters"
 ```
+
+(Bun is the default package manager; published apps also work with `pnpm exec` or `npx`.)
 
 The answer is JSON for the installed version returning **one canonical safest path** by default (`recommended`, the best
 recipe's TSX, and its public imports; pass `--all` to inspect alternatives or `/unsafe` authoring primitives). Start
@@ -39,7 +41,7 @@ from that TSX. The same example runs in the elements Storybook under **Recipes**
 Look up one component by its export name, without spaces:
 
 ```sh
-pnpm exec mechane-elements-catalog recordpage
+bunx mechane-elements-catalog recordpage
 ```
 
 Each match names its import path and its declaration file inside the package. Read that declaration for the props and
@@ -136,8 +138,10 @@ overloads). Every surface derives its own geometry-matched loading skeleton auto
   it. `Matrix` defaults to `cellValues="auto"`, uses `axisLabel ?? label` in both `values` and `strip` modes, accepts
   `cell.ariaLabel`, and provides `cellAction`/`rowAction`/`columnAction` (mutually exclusive with
   `selected`/`onSelectedChange`).
-- **Escape hatches:** `@mechane-ai/elements/unsafe` and `@mechane-ai/elements/unsafe/plot` require static `reason`
-  (`>= 10` chars) and count toward `--max-unsafe=<N>`.
+- **Escape hatches & extension SDK boundary:** `@mechane-ai/elements/unsafe` and `@mechane-ai/elements/unsafe/plot`
+  require static `reason` (`>= 10` chars) and count toward `--max-unsafe=<N>`. `@mechane-ai/elements/extend` is
+  authoring-only for wrapper design systems (such as `@softmax-universe/toolbox-ui`) and is rejected in application code
+  by `mechane-elements-check`.
 
 ## Pick the block or kit
 
@@ -182,8 +186,8 @@ overloads). Every surface derives its own geometry-matched loading skeleton auto
 1. Run the 34-rule static AST guardrail CLI on your app source:
 
    ```sh
-   pnpm exec mechane-elements-check src
-   pnpm exec mechane-elements-check --max-unsafe=3 src # optional migration ratchet
+   bunx mechane-elements-check src
+   bunx mechane-elements-check --max-unsafe=3 src # optional migration ratchet
    ```
 
    Enforces CSS ownership (`no-consumer-stylesheet`, `no-consumer-style-authoring`, `no-style-override`,

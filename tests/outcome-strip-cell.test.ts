@@ -1,62 +1,14 @@
-import { transformSync } from '@swc/core';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { checkElementsPaths } from '../bin/mechane-elements-check.mjs';
 import type { OutcomeStripCellProps, OutcomeStripItem } from '../packages/charts/src/cells/index.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
-
-const loaderHook = registerHooks({
-  load(url, context, nextLoad) {
-    if (url.endsWith('.tsx') || url.endsWith('.stylex.ts')) {
-      const filename = fileURLToPath(url);
-      const source = readFileSync(filename, 'utf8');
-      const { code } = transformSync(source, {
-        filename,
-        jsc: {
-          parser: { syntax: 'typescript', tsx: url.endsWith('.tsx') },
-          transform: { react: { runtime: 'automatic' } },
-          target: 'es2024',
-        },
-        module: { type: 'es6' },
-      });
-
-      return { format: 'module', source: code, shortCircuit: true };
-    }
-
-    if (url.includes('@stylexjs/stylex')) {
-      return {
-        format: 'module',
-        shortCircuit: true,
-        source: `
-          export function create(obj) { return obj; }
-          export function defineVars(obj) { return obj; }
-          export function defineConsts(obj) { return obj; }
-          export function createTheme(_vars, obj) { return obj; }
-          export function props() { return {}; }
-          export function keyframes() { return ''; }
-          export function defaultMarker() { return {}; }
-          export const when = {
-            ancestor: (s) => s,
-            descendant: (s) => s,
-            siblingBefore: (s) => s,
-            siblingAfter: (s) => s,
-            anySibling: (s) => s,
-          };
-        `,
-      };
-    }
-
-    return nextLoad(url, context);
-  },
-});
 
 const { OutcomeStripCell } = await import('../packages/charts/src/cells/index.ts');
 
@@ -282,5 +234,3 @@ await describe('OutcomeStripCell primitive', async () => {
     assert.doesNotMatch(source, /\/unsafe/);
   });
 });
-
-loaderHook.deregister();

@@ -6,6 +6,15 @@ import manifest from '../package.json' with { type: 'json' };
 
 const root = join(import.meta.dirname, '..');
 
+const NON_BROWSER_EXPORT_KEYS: ReadonlySet<string> = new Set([
+  './check',
+  './catalog',
+  './extend/stylex-rules.json',
+  './extend/base.css',
+  './styles.css',
+  './catalog.json',
+]);
+
 type Declaration = { readonly kind: 'value' | 'type'; readonly declaration: string };
 
 export function readSource(path: string): string {
@@ -19,13 +28,23 @@ export function parseSource(path: string) {
   return { source, parsed };
 }
 
-function isTypescriptSource([, path]: readonly [string, string]): boolean {
-  return /\.tsx?$/.test(path);
+function isBrowserComponentExport(entry: readonly [string, unknown]): entry is readonly [string, string] {
+  const [key, target] = entry;
+
+  if (typeof target !== 'string') {
+    return false;
+  }
+
+  if (NON_BROWSER_EXPORT_KEYS.has(key) || key.endsWith('.stylex') || key.endsWith('.json') || key.endsWith('.css')) {
+    return false;
+  }
+
+  return /\.tsx?$/.test(target);
 }
 
 export function publicEntries() {
   const entries: Record<string, Record<string, Declaration>> = {};
-  const publicModules = Object.entries(manifest.exports).filter(isTypescriptSource);
+  const publicModules = Object.entries(manifest.exports).filter(isBrowserComponentExport);
   for (const [key, source] of publicModules) {
     const specifier = `${manifest.name}${key.slice(1)}`;
     const { parsed } = parseSource(source);

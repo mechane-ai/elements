@@ -193,8 +193,26 @@ of `packages/charts/src/trend/curve-chart.tsx` and its story.
     needs a title and a place in the wall's list. Review it in light and dark themes and at phone width. Inspect a
     record by pointer, touch and keyboard. Compare the frame, axes, ticks, legend, readout, footnote and each state with
     its neighbors.
-11. Add the chart to the family `index.ts`, with its types and its limits. Run `pnpm run format` and `mise run check`
-    (or `pnpm run typecheck && pnpm run lint && pnpm run test`) from the repository root.
+11. Add the chart to the family `index.ts`, with its types and its limits. Run `bun run format` and `mise run check`
+    (or `bun run typecheck && bun run lint && bun run test`) from the repository root.
+
+## Wrapper design-system extension SDK (`@mechane-ai/elements/extend`)
+
+When a downstream domain library (such as `@softmax-universe/toolbox-ui`) needs custom domain surfaces, branded table
+columns, branded detail items, or chart frames that stay compatible with elements' closed page grammar, author them in
+that wrapper package against `@mechane-ai/elements/extend` rather than adding domain-specific primitives directly to
+elements:
+
+- Import `defineSurface`, `defineTableColumn`, `defineDetailItem`, and `ExtensionChartFrame` from
+  `@mechane-ai/elements/extend`.
+- Style wrapper components with StyleX against `@mechane-ai/elements/tokens.stylex` and
+  `@mechane-ai/elements/constants.stylex`, then merge the wrapper's StyleX output with
+  `@mechane-ai/elements/extend/stylex-rules.json` and `@mechane-ai/elements/extend/base.css` into the wrapper's single
+  compiled stylesheet.
+- Downstream application code imports the wrapper package's surfaces and compiled stylesheet with zero StyleX compiler
+  and never imports `@mechane-ai/elements/extend` directly (rejected by `mechane-elements-check`).
+- Programmatic Node/Bun tooling consumers can also import `@mechane-ai/elements/check` (`checkElementsPaths`,
+  `runCheckCli`) and `@mechane-ai/elements/catalog` (`lookup`, `enrichRecipe`, `enrichExport`, `runCatalog`).
 
 ## A kit component
 
