@@ -465,17 +465,20 @@ await describe('RunProgressMap primitive', async () => {
     assert.doesNotMatch(hiddenTitleCompleteHtml, /data-run-progress-summary=""/);
     assert.doesNotMatch(hiddenTitleCompleteHtml, /2 \/ 2 done/);
 
-    // Completed 0-error run WITH completeSummary renders the quiet completion summary cleanly
+    // Completed 0-error flat run WITH completeSummary renders the quiet completion summary cleanly
     const completeSummaryHtml = renderToStaticMarkup(
       createElement(RunProgressMap, {
         title: 'Evaluation overview',
-        plannedTotal: 8,
-        lanes,
-        completeSummary: 'All 8 jobs complete',
+        plannedTotal: 2,
+        items: [
+          { id: 'c1', label: 'Job 1', state: 'complete' },
+          { id: 'c2', label: 'Job 2', state: 'complete' },
+        ],
+        completeSummary: 'All 2 jobs complete',
       }),
     );
-    assert.match(completeSummaryHtml, /data-run-progress-complete-summary=""[^>]*>All 8 jobs complete<\/li>/);
-    assert.doesNotMatch(completeSummaryHtml, /8 \/ 8 done/);
+    assert.match(completeSummaryHtml, /data-run-progress-complete-summary=""[^>]*>All 2 jobs complete<\/li>/);
+    assert.doesNotMatch(completeSummaryHtml, /2 \/ 2 done/);
 
     // Incomplete flat run omits zero-count chips (no 0 active / 0 errors when only done + queued)
     const partialNoErrorsHtml = renderToStaticMarkup(

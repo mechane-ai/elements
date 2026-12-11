@@ -1,6 +1,8 @@
 import * as stylex from '@stylexjs/stylex';
 import { useId, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
+import { FloatingHoverCard, useFloatingHoverCard } from '../../core/src/floating-hover-card.tsx';
+import type { FloatingHoverContent, FloatingHoverController } from '../../core/src/floating-hover-card.tsx';
 import { accessibility } from '../../foundations/src/accessibility.ts';
 import type { SyncVoid } from '../../foundations/src/action.ts';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
@@ -28,6 +30,10 @@ export type RunProgressItemState =
 
 export type RunProgressRegime = 'tiles' | 'packed' | 'cohorts';
 
+export type RunProgressNumericTone = 'above' | 'average' | 'below';
+
+export type RunProgressSubjectOverflow = 'bar' | 'recent';
+
 export interface RunProgressItem {
   readonly id: string;
   readonly label: string;
@@ -37,6 +43,10 @@ export interface RunProgressItem {
   readonly detail?: string | undefined;
   readonly href?: string | undefined;
   readonly onNavigate?: (() => SyncVoid) | undefined;
+  readonly groupGapBefore?: boolean | undefined;
+  readonly numericTone?: RunProgressNumericTone | undefined;
+  readonly tooltipTitle?: string | undefined;
+  readonly tooltipDetail?: string | undefined;
 }
 
 export interface RunProgressCohort {
@@ -75,6 +85,7 @@ export interface RunProgressSubjectRow {
   readonly benchmark?: RunProgressBenchmark | undefined;
   readonly href?: string | undefined;
   readonly onNavigate?: (() => SyncVoid) | undefined;
+  readonly overflow?: RunProgressSubjectOverflow | undefined;
 }
 
 export interface RunProgressLane {
@@ -110,7 +121,14 @@ export interface RunProgressMapProps {
   readonly emptyLabel?: string | undefined;
 }
 
-export const runProgressRegimeThresholds = { tilesMax: 12, packedMax: 96, maxVisibleCohorts: 6 } as const;
+export const runProgressRegimeThresholds = {
+  tilesMax: 12,
+  packedMax: 96,
+  maxVisibleCohorts: 6,
+  maxVisiblePips: 24,
+} as const;
+
+const COMPACT_CONTAINER = '@container (max-width: 519px)';
 
 const DEFAULT_LOCALE = 'en-US';
 const DEFAULT_EMPTY_LABEL = 'No planned work items.';
@@ -129,6 +147,7 @@ const styles = stylex.create({
     width: '100%',
     minWidth: 0,
     boxSizing: 'border-box',
+    containerType: 'inline-size',
     fontFamily: typography.fontFamily,
     fontSize: typography.bodySize,
     lineHeight: typography.bodyLineHeight,
@@ -483,21 +502,6 @@ const styles = stylex.create({
   cohortCountError: { color: colors.danger, fontWeight: typography.strongWeight },
   cohortCountRunning: { color: chartColors.series1, fontWeight: typography.mediumWeight },
   cohortCountQueued: { color: colors.muted },
-  readout: {
-    margin: 0,
-    minWidth: 0,
-    height: typography.captionLineHeight,
-    minHeight: typography.captionLineHeight,
-    color: colors.muted,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.captionSize,
-    lineHeight: typography.captionLineHeight,
-    fontVariantNumeric: 'tabular-nums',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  },
-  readoutActive: { color: colors.ink },
   lanesList: { display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none', minWidth: 0 },
   laneItem: {
     display: 'flex',
@@ -568,17 +572,24 @@ const styles = stylex.create({
   subjectRow: {
     display: 'grid',
     gridTemplateColumns: {
-      default: 'minmax(110px, 180px) minmax(0, 1fr) auto',
-      [conditions.compactText]: 'minmax(0, 1fr)',
+      default: 'minmax(130px, 200px) minmax(0, 1fr) auto',
+      [COMPACT_CONTAINER]: 'minmax(0, 1fr) auto',
     },
     alignItems: 'center',
     columnGap: spacing.md,
-    rowGap: spacing.xs,
-    minHeight: 28,
+    rowGap: spacing.xxs,
+    minHeight: 30,
     paddingBlock: spacing.xxs,
     boxSizing: 'border-box',
   },
-  subjectIdentity: { display: 'flex', alignItems: 'baseline', gap: spacing.xs, minWidth: 0 },
+  subjectIdentity: {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: spacing.xs,
+    minWidth: 0,
+    gridColumn: { default: 'auto', [COMPACT_CONTAINER]: '1 / 2' },
+    gridRow: { default: 'auto', [COMPACT_CONTAINER]: '1' },
+  },
   subjectLabel: {
     color: colors.ink,
     fontSize: typography.captionSize,
@@ -615,33 +626,82 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
-  microPipsList: {
+  subjectPipsSlot: {
     display: 'flex',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.xxs,
+    gap: spacing.xs,
+    minWidth: 0,
+    gridColumn: { default: 'auto', [COMPACT_CONTAINER]: '1 / -1' },
+    gridRow: { default: 'auto', [COMPACT_CONTAINER]: '2' },
+  },
+  microPipsList: {
+    display: 'inline-flex',
+    flexWrap: 'nowrap',
+    alignItems: 'center',
+    gap: 0,
     margin: 0,
     padding: 0,
     listStyle: 'none',
     minWidth: 0,
   },
-  microPipWrap: { display: 'inline-flex', alignItems: 'center' },
-  microPip: {
+  microPipWrap: { display: 'inline-flex', alignItems: 'center', flexShrink: 0 },
+  microPipGroupGap: { marginInlineStart: 6 },
+  microPipHit: {
     'display': 'inline-flex',
     'alignItems': 'center',
     'justifyContent': 'center',
     'boxSizing': 'border-box',
     'width': 12,
-    'height': 14,
+    'height': 24,
+    'paddingBlock': 4,
+    'paddingInline': 2,
+    'textDecoration': 'none',
+    'outlineStyle': 'none',
+    ':focus-visible': {
+      outlineWidth: controls.focusWidth,
+      outlineStyle: 'solid',
+      outlineColor: colors.focus,
+      outlineOffset: 0,
+      borderRadius: radii.sm,
+    },
+  },
+  microPipLink: { cursor: 'pointer' },
+  microPipVisual: {
+    display: 'block',
+    boxSizing: 'border-box',
+    width: 8,
+    height: 16,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: colors.line,
+    borderRadius: 2,
+    backgroundColor: colors.surface,
+    transitionProperty: 'border-color, transform',
+    transitionDuration: { default: motion.duration, [conditions.reducedMotion]: '0ms' },
+    transitionTimingFunction: motion.easing,
+  },
+  microPipNumericAbove: {
+    backgroundColor: `color-mix(in srgb, ${chartColors.positive} 28%, ${colors.surface})`,
+    borderColor: `color-mix(in srgb, ${chartColors.positive} 58%, ${colors.line})`,
+  },
+  microPipNumericAverage: { backgroundColor: colors.canvas, borderColor: colors.line },
+  microPipNumericBelow: {
+    backgroundColor: `color-mix(in srgb, ${chartColors.negative} 24%, ${colors.surface})`,
+    borderColor: `color-mix(in srgb, ${chartColors.negative} 54%, ${colors.line})`,
+  },
+  subjectOverflowBar: {
+    'display': 'flex',
+    'alignItems': 'stretch',
+    'width': '100%',
+    'minWidth': 0,
+    'height': 10,
+    'borderRadius': radii.sm,
+    'backgroundColor': colors.canvas,
     'borderWidth': 1,
     'borderStyle': 'solid',
     'borderColor': colors.line,
-    'borderRadius': 2,
-    'backgroundColor': colors.surface,
-    'textDecoration': 'none',
-    'transitionProperty': 'border-color, transform',
-    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    'transitionTimingFunction': motion.easing,
+    'overflow': 'hidden',
+    'boxSizing': 'border-box',
     'outlineStyle': 'none',
     ':focus-visible': {
       outlineWidth: controls.focusWidth,
@@ -650,13 +710,23 @@ const styles = stylex.create({
       outlineOffset: 1,
     },
   },
-  microPipLink: { 'cursor': 'pointer', ':hover': { borderColor: colors.ink } },
+  subjectOverflowCount: {
+    color: colors.muted,
+    fontFamily: typography.monoFamily,
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
+  },
   subjectTrailing: {
     display: 'inline-flex',
     alignItems: 'center',
-    justifyContent: { default: 'flex-end', [conditions.compactText]: 'flex-start' },
+    justifyContent: 'flex-end',
     gap: spacing.sm,
     minWidth: 0,
+    gridColumn: { default: 'auto', [COMPACT_CONTAINER]: '2 / 3' },
+    gridRow: { default: 'auto', [COMPACT_CONTAINER]: '1' },
     fontFamily: typography.monoFamily,
     fontSize: typography.captionSize,
     lineHeight: typography.captionLineHeight,
@@ -738,6 +808,122 @@ const itemStateStyles: Readonly<Record<RunProgressItemState, stylex.StyleXStyles
   failed: styles.stateFailed,
   canceled: styles.stateCanceled,
 };
+
+const numericToneStyles: Readonly<Record<RunProgressNumericTone, stylex.StyleXStyles>> = {
+  above: styles.microPipNumericAbove,
+  average: styles.microPipNumericAverage,
+  below: styles.microPipNumericBelow,
+};
+
+function itemHoverContent(item: RunProgressItem, subject?: RunProgressSubjectRow): FloatingHoverContent {
+  const primary = item.tooltipTitle ?? (subject !== undefined ? `${subject.label} · ${item.label}` : item.label);
+
+  if (item.tooltipDetail !== undefined) {
+    return { primary, secondary: item.tooltipDetail };
+  }
+
+  const detailParts: string[] = [itemStateLabel[item.state]];
+
+  if (item.secondary !== undefined && item.secondary.length > 0) {
+    detailParts.push(item.secondary);
+  }
+
+  if (item.detail !== undefined && item.detail.length > 0) {
+    detailParts.push(item.detail);
+  }
+
+  return { primary, secondary: detailParts.join(' · ') };
+}
+
+function summarizeSubjectItems(
+  items: readonly RunProgressItem[],
+  locale: string,
+): {
+  readonly positive: number;
+  readonly neutral: number;
+  readonly negative: number;
+  readonly complete: number;
+  readonly errors: number;
+  readonly running: number;
+  readonly queued: number;
+  readonly total: number;
+  readonly summaryText: string;
+} {
+  let positive = 0;
+  let neutral = 0;
+  let negative = 0;
+  let complete = 0;
+  let errors = 0;
+  let running = 0;
+  let queued = 0;
+
+  for (const item of items) {
+    switch (item.state) {
+      case 'positive':
+        positive += 1;
+        break;
+      case 'neutral':
+        neutral += 1;
+        break;
+      case 'negative':
+        negative += 1;
+        break;
+      case 'complete':
+        complete += 1;
+        break;
+      case 'failed':
+        errors += 1;
+        break;
+      case 'running':
+      case 'retrying':
+        running += 1;
+        break;
+      case 'queued':
+      case 'canceled':
+        queued += 1;
+        break;
+    }
+  }
+
+  const parts: string[] = [];
+  const hasOutcomes = positive > 0 || neutral > 0 || negative > 0;
+
+  if (hasOutcomes) {
+    parts.push(`${formatCount(positive, locale)}W`);
+
+    if (neutral > 0) {
+      parts.push(`${formatCount(neutral, locale)}D`);
+    }
+
+    parts.push(`${formatCount(negative, locale)}L`);
+  } else if (complete > 0) {
+    parts.push(`${formatCount(complete, locale)} / ${formatCount(items.length, locale)} complete`);
+  }
+
+  if (running > 0) {
+    parts.push(`${formatCount(running, locale)} active`);
+  }
+
+  if (errors > 0) {
+    parts.push(`${formatCount(errors, locale)} ${errors === 1 ? 'error' : 'errors'}`);
+  }
+
+  if (queued > 0) {
+    parts.push(`${formatCount(queued, locale)} queued`);
+  }
+
+  return {
+    positive,
+    neutral,
+    negative,
+    complete,
+    errors,
+    running,
+    queued,
+    total: Math.max(items.length, 1),
+    summaryText: parts.join(' · '),
+  };
+}
 
 /**
  * Selects the scale regime purely from the run's planned size so layout geometry stays fixed from start to finish.
@@ -1152,12 +1338,14 @@ function RunProgressTilesBody({
   readoutId,
   readoutText,
   setInspectedId,
+  hover,
 }: {
   readonly title: string;
   readonly slots: readonly RunProgressItem[];
   readonly readoutId: string;
   readonly readoutText: string;
   readonly setInspectedId: (updater: string | null | ((current: string | null) => string | null)) => void;
+  readonly hover: FloatingHoverController;
 }): ReactNode {
   return (
     <>
@@ -1171,6 +1359,7 @@ function RunProgressTilesBody({
           const glyph = item.shortLabel ?? defaultItemGlyph[item.state];
           const isActive = item.state === 'running' || item.state === 'retrying';
           const accessibleLabel = itemReadout(item);
+          const hoverContent = itemHoverContent(item);
           const inner = (
             <>
               <span aria-hidden {...stylex.props(styles.tileGlyph, itemStateStyles[item.state])}>
@@ -1194,10 +1383,22 @@ function RunProgressTilesBody({
                 <a
                   href={item.href}
                   aria-label={accessibleLabel}
-                  onFocus={() => setInspectedId(item.id)}
-                  onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
-                  onMouseEnter={() => setInspectedId(item.id)}
-                  onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onFocus={(event) => {
+                    setInspectedId(item.id);
+                    hover.show(event.currentTarget, hoverContent);
+                  }}
+                  onBlur={() => {
+                    setInspectedId((current) => (current === item.id ? null : current));
+                    hover.scheduleHide();
+                  }}
+                  onMouseEnter={(event) => {
+                    setInspectedId(item.id);
+                    hover.show(event.currentTarget, hoverContent);
+                  }}
+                  onMouseLeave={() => {
+                    setInspectedId((current) => (current === item.id ? null : current));
+                    hover.scheduleHide();
+                  }}
                   onClick={(event) => handleLinkClick(event, item.onNavigate)}
                   {...stylex.props(styles.tileCard, styles.tileLink)}
                 >
@@ -1206,10 +1407,22 @@ function RunProgressTilesBody({
               ) : (
                 <div
                   tabIndex={0}
-                  onFocus={() => setInspectedId(item.id)}
-                  onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
-                  onMouseEnter={() => setInspectedId(item.id)}
-                  onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onFocus={(event) => {
+                    setInspectedId(item.id);
+                    hover.show(event.currentTarget, hoverContent);
+                  }}
+                  onBlur={() => {
+                    setInspectedId((current) => (current === item.id ? null : current));
+                    hover.scheduleHide();
+                  }}
+                  onMouseEnter={(event) => {
+                    setInspectedId(item.id);
+                    hover.show(event.currentTarget, hoverContent);
+                  }}
+                  onMouseLeave={() => {
+                    setInspectedId((current) => (current === item.id ? null : current));
+                    hover.scheduleHide();
+                  }}
                   {...stylex.props(styles.tileCard)}
                 >
                   {inner}
@@ -1219,12 +1432,8 @@ function RunProgressTilesBody({
           );
         })}
       </ol>
-      <p
-        id={readoutId}
-        data-run-progress-readout=""
-        {...stylex.props(styles.readout, readoutText.length > 0 && styles.readoutActive)}
-      >
-        {readoutText || '\u00A0'}
+      <p id={readoutId} data-run-progress-readout="" {...stylex.props(accessibility.hidden)}>
+        {readoutText}
       </p>
     </>
   );
@@ -1236,12 +1445,14 @@ function RunProgressPackedBody({
   readoutId,
   readoutText,
   setInspectedId,
+  hover,
 }: {
   readonly title: string;
   readonly slots: readonly RunProgressItem[];
   readonly readoutId: string;
   readonly readoutText: string;
   readonly setInspectedId: (updater: string | null | ((current: string | null) => string | null)) => void;
+  readonly hover: FloatingHoverController;
 }): ReactNode {
   return (
     <>
@@ -1255,6 +1466,7 @@ function RunProgressPackedBody({
           const glyph = item.shortLabel ?? defaultItemGlyph[item.state];
           const isActive = item.state === 'running' || item.state === 'retrying';
           const accessibleLabel = itemReadout(item);
+          const hoverContent = itemHoverContent(item);
           const glyphNode = (
             <span aria-hidden {...stylex.props(isActive && styles.activeGlyph)}>
               {glyph}
@@ -1272,10 +1484,22 @@ function RunProgressPackedBody({
                 <a
                   href={item.href}
                   aria-label={accessibleLabel}
-                  onFocus={() => setInspectedId(item.id)}
-                  onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
-                  onMouseEnter={() => setInspectedId(item.id)}
-                  onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onFocus={(event) => {
+                    setInspectedId(item.id);
+                    hover.show(event.currentTarget, hoverContent);
+                  }}
+                  onBlur={() => {
+                    setInspectedId((current) => (current === item.id ? null : current));
+                    hover.scheduleHide();
+                  }}
+                  onMouseEnter={(event) => {
+                    setInspectedId(item.id);
+                    hover.show(event.currentTarget, hoverContent);
+                  }}
+                  onMouseLeave={() => {
+                    setInspectedId((current) => (current === item.id ? null : current));
+                    hover.scheduleHide();
+                  }}
                   onClick={(event) => handleLinkClick(event, item.onNavigate)}
                   {...stylex.props(styles.packedSquare, itemStateStyles[item.state], styles.packedInteractive)}
                 >
@@ -1286,10 +1510,22 @@ function RunProgressPackedBody({
                   role="img"
                   tabIndex={0}
                   aria-label={accessibleLabel}
-                  onFocus={() => setInspectedId(item.id)}
-                  onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
-                  onMouseEnter={() => setInspectedId(item.id)}
-                  onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onFocus={(event) => {
+                    setInspectedId(item.id);
+                    hover.show(event.currentTarget, hoverContent);
+                  }}
+                  onBlur={() => {
+                    setInspectedId((current) => (current === item.id ? null : current));
+                    hover.scheduleHide();
+                  }}
+                  onMouseEnter={(event) => {
+                    setInspectedId(item.id);
+                    hover.show(event.currentTarget, hoverContent);
+                  }}
+                  onMouseLeave={() => {
+                    setInspectedId((current) => (current === item.id ? null : current));
+                    hover.scheduleHide();
+                  }}
                   {...stylex.props(styles.packedSquare, itemStateStyles[item.state])}
                 >
                   {glyphNode}
@@ -1299,12 +1535,8 @@ function RunProgressPackedBody({
           );
         })}
       </ol>
-      <p
-        id={readoutId}
-        data-run-progress-readout=""
-        {...stylex.props(styles.readout, readoutText.length > 0 && styles.readoutActive)}
-      >
-        {readoutText || '\u00A0'}
+      <p id={readoutId} data-run-progress-readout="" {...stylex.props(accessibility.hidden)}>
+        {readoutText}
       </p>
     </>
   );
@@ -1418,16 +1650,91 @@ function RunProgressCohortsList({
   );
 }
 
+function SubjectOverflowBar({
+  subject,
+  locale,
+  hover,
+  onInspect,
+  onLeaveInspect,
+}: {
+  readonly subject: RunProgressSubjectRow;
+  readonly locale: string;
+  readonly hover: FloatingHoverController;
+  readonly onInspect: () => void;
+  readonly onLeaveInspect: () => void;
+}): ReactNode {
+  const counts = summarizeSubjectItems(subject.items, locale);
+  const hoverContent: FloatingHoverContent = {
+    primary: subject.label,
+    secondary: counts.summaryText || `${formatCount(subject.items.length, locale)} items`,
+  };
+  const accessibleLabel =
+    counts.summaryText.length > 0 ? `${subject.label} · ${counts.summaryText}` : `${subject.label} items`;
+
+  return (
+    <div
+      role="img"
+      tabIndex={0}
+      aria-label={accessibleLabel}
+      data-subject-overflow-bar=""
+      onFocus={(event) => {
+        onInspect();
+        hover.show(event.currentTarget, hoverContent);
+      }}
+      onBlur={() => {
+        onLeaveInspect();
+        hover.scheduleHide();
+      }}
+      onMouseEnter={(event) => {
+        onInspect();
+        hover.show(event.currentTarget, hoverContent);
+      }}
+      onMouseLeave={() => {
+        onLeaveInspect();
+        hover.scheduleHide();
+      }}
+      {...stylex.props(styles.subjectOverflowBar)}
+    >
+      {counts.positive > 0 && (
+        <span {...stylex.props(styles.stripSegment, styles.stripPositive, styles.stripWeight(counts.positive))} />
+      )}
+      {counts.neutral > 0 && (
+        <span {...stylex.props(styles.stripSegment, styles.stripNeutral, styles.stripWeight(counts.neutral))} />
+      )}
+      {counts.negative > 0 && (
+        <span {...stylex.props(styles.stripSegment, styles.stripNegative, styles.stripWeight(counts.negative))} />
+      )}
+      {counts.complete > 0 && (
+        <span {...stylex.props(styles.stripSegment, styles.stripComplete, styles.stripWeight(counts.complete))} />
+      )}
+      {counts.errors > 0 && (
+        <span
+          data-subject-overflow-error-segment=""
+          {...stylex.props(styles.stripError, styles.stripWeight(counts.errors))}
+        />
+      )}
+      {counts.running > 0 && (
+        <span {...stylex.props(styles.stripSegment, styles.stripRunning, styles.stripWeight(counts.running))} />
+      )}
+      {counts.queued > 0 && (
+        <span {...stylex.props(styles.stripSegment, styles.stripQueuedSpacer, styles.stripWeight(counts.queued))} />
+      )}
+    </div>
+  );
+}
+
 function RunProgressLaneView({
   lane,
   index,
   locale,
   emptyLabel,
+  hover,
 }: {
   readonly lane: RunProgressLane;
   readonly index: number;
   readonly locale: string;
   readonly emptyLabel: string;
+  readonly hover: FloatingHoverController;
 }): ReactNode {
   const laneReadoutId = useId();
   const [inspectedKey, setInspectedKey] = useState<string | null>(null);
@@ -1443,6 +1750,13 @@ function RunProgressLaneView({
     const readoutLookup = new Map<string, string>();
 
     for (const subject of lane.subjects) {
+      const overflowSummary = summarizeSubjectItems(subject.items, locale).summaryText;
+
+      readoutLookup.set(
+        `${subject.id}\0__overflow__`,
+        overflowSummary.length > 0 ? `${subject.label} · ${overflowSummary}` : subject.label,
+      );
+
       for (const item of subject.items) {
         readoutLookup.set(`${subject.id}\0${item.id}`, subjectItemReadout(subject, item));
       }
@@ -1461,6 +1775,18 @@ function RunProgressLaneView({
           {lane.subjects.map((subject, subjectIndex) => {
             const hasTrailing =
               subject.benchmark !== undefined || (subject.summary !== undefined && subject.summary.length > 0);
+            const exceedsMaxPips = subject.items.length > runProgressRegimeThresholds.maxVisiblePips;
+            const overflowMode: RunProgressSubjectOverflow = subject.overflow ?? 'bar';
+            const useOverflowBar = exceedsMaxPips && overflowMode === 'bar';
+            const visibleItems =
+              exceedsMaxPips && overflowMode === 'recent'
+                ? subject.items.slice(-runProgressRegimeThresholds.maxVisiblePips)
+                : subject.items;
+            const hiddenCount =
+              exceedsMaxPips && overflowMode === 'recent'
+                ? subject.items.length - runProgressRegimeThresholds.maxVisiblePips
+                : 0;
+            const overflowKey = `${subject.id}\0__overflow__`;
 
             return (
               <li
@@ -1468,7 +1794,7 @@ function RunProgressLaneView({
                 data-subject-id={subject.id}
                 {...stylex.props(styles.subjectItem, subjectIndex > 0 && styles.subjectItemDivider)}
               >
-                <div {...stylex.props(styles.subjectRow)}>
+                <div data-subject-row="" {...stylex.props(styles.subjectRow)}>
                   <div {...stylex.props(styles.subjectIdentity)}>
                     {subject.href !== undefined ? (
                       <a
@@ -1490,59 +1816,119 @@ function RunProgressLaneView({
                       </span>
                     )}
                   </div>
-                  <ol
-                    aria-label={`${subject.label} items`}
-                    data-subject-pips=""
-                    {...stylex.props(styles.microPipsList)}
-                  >
-                    {subject.items.map((item) => {
-                      const key = `${subject.id}\0${item.id}`;
-                      const isActive = item.state === 'running' || item.state === 'retrying';
-                      const accessibleLabel = subjectItemReadout(subject, item);
-
-                      return (
-                        <li
-                          key={item.id}
-                          data-item-id={item.id}
-                          data-item-state={item.state}
-                          {...stylex.props(styles.microPipWrap)}
+                  <div {...stylex.props(styles.subjectPipsSlot)}>
+                    {useOverflowBar ? (
+                      <SubjectOverflowBar
+                        subject={subject}
+                        locale={locale}
+                        hover={hover}
+                        onInspect={() => setInspectedKey(overflowKey)}
+                        onLeaveInspect={() => setInspectedKey((current) => (current === overflowKey ? null : current))}
+                      />
+                    ) : (
+                      <>
+                        <ol
+                          aria-label={`${subject.label} items`}
+                          data-subject-pips=""
+                          {...stylex.props(styles.microPipsList)}
                         >
-                          {item.href !== undefined ? (
-                            <a
-                              href={item.href}
-                              aria-label={accessibleLabel}
-                              onFocus={() => setInspectedKey(key)}
-                              onBlur={() => setInspectedKey((current) => (current === key ? null : current))}
-                              onMouseEnter={() => setInspectedKey(key)}
-                              onMouseLeave={() => setInspectedKey((current) => (current === key ? null : current))}
-                              onClick={(event) => handleLinkClick(event, item.onNavigate)}
-                              {...stylex.props(
-                                styles.microPip,
-                                itemStateStyles[item.state],
-                                styles.microPipLink,
-                                isActive && styles.activeGlyph,
-                              )}
-                            />
-                          ) : (
-                            <span
-                              role="img"
-                              tabIndex={0}
-                              aria-label={accessibleLabel}
-                              onFocus={() => setInspectedKey(key)}
-                              onBlur={() => setInspectedKey((current) => (current === key ? null : current))}
-                              onMouseEnter={() => setInspectedKey(key)}
-                              onMouseLeave={() => setInspectedKey((current) => (current === key ? null : current))}
-                              {...stylex.props(
-                                styles.microPip,
-                                itemStateStyles[item.state],
-                                isActive && styles.activeGlyph,
-                              )}
-                            />
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
+                          {visibleItems.map((item) => {
+                            const key = `${subject.id}\0${item.id}`;
+                            const isActive = item.state === 'running' || item.state === 'retrying';
+                            const accessibleLabel = subjectItemReadout(subject, item);
+                            const hoverContent = itemHoverContent(item, subject);
+                            const numericToneStyle =
+                              item.numericTone !== undefined && (item.state === 'complete' || item.state === 'neutral')
+                                ? numericToneStyles[item.numericTone]
+                                : undefined;
+                            const visualTick = (
+                              <span
+                                aria-hidden
+                                data-micro-pip-visual=""
+                                {...stylex.props(
+                                  styles.microPipVisual,
+                                  itemStateStyles[item.state],
+                                  numericToneStyle,
+                                  isActive && styles.activeGlyph,
+                                )}
+                              />
+                            );
+
+                            return (
+                              <li
+                                key={item.id}
+                                data-item-id={item.id}
+                                data-item-state={item.state}
+                                data-group-gap={item.groupGapBefore === true ? '' : undefined}
+                                data-numeric-tone={item.numericTone}
+                                {...stylex.props(
+                                  styles.microPipWrap,
+                                  item.groupGapBefore === true && styles.microPipGroupGap,
+                                )}
+                              >
+                                {item.href !== undefined ? (
+                                  <a
+                                    href={item.href}
+                                    aria-label={accessibleLabel}
+                                    onFocus={(event) => {
+                                      setInspectedKey(key);
+                                      hover.show(event.currentTarget, hoverContent);
+                                    }}
+                                    onBlur={() => {
+                                      setInspectedKey((current) => (current === key ? null : current));
+                                      hover.scheduleHide();
+                                    }}
+                                    onMouseEnter={(event) => {
+                                      setInspectedKey(key);
+                                      hover.show(event.currentTarget, hoverContent);
+                                    }}
+                                    onMouseLeave={() => {
+                                      setInspectedKey((current) => (current === key ? null : current));
+                                      hover.scheduleHide();
+                                    }}
+                                    onClick={(event) => handleLinkClick(event, item.onNavigate)}
+                                    {...stylex.props(styles.microPipHit, styles.microPipLink)}
+                                  >
+                                    {visualTick}
+                                  </a>
+                                ) : (
+                                  <span
+                                    role="img"
+                                    tabIndex={0}
+                                    aria-label={accessibleLabel}
+                                    onFocus={(event) => {
+                                      setInspectedKey(key);
+                                      hover.show(event.currentTarget, hoverContent);
+                                    }}
+                                    onBlur={() => {
+                                      setInspectedKey((current) => (current === key ? null : current));
+                                      hover.scheduleHide();
+                                    }}
+                                    onMouseEnter={(event) => {
+                                      setInspectedKey(key);
+                                      hover.show(event.currentTarget, hoverContent);
+                                    }}
+                                    onMouseLeave={() => {
+                                      setInspectedKey((current) => (current === key ? null : current));
+                                      hover.scheduleHide();
+                                    }}
+                                    {...stylex.props(styles.microPipHit)}
+                                  >
+                                    {visualTick}
+                                  </span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                        {hiddenCount > 0 && (
+                          <span data-subject-overflow-count="" {...stylex.props(styles.subjectOverflowCount)}>
+                            +{formatCount(hiddenCount, locale)}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
                   {hasTrailing && (
                     <div {...stylex.props(styles.subjectTrailing)}>
                       {subject.benchmark !== undefined && (
@@ -1560,13 +1946,8 @@ function RunProgressLaneView({
             );
           })}
         </ol>
-        <p
-          id={laneReadoutId}
-          data-lane-readout=""
-          data-run-progress-readout=""
-          {...stylex.props(styles.readout, readoutText.length > 0 && styles.readoutActive)}
-        >
-          {readoutText || '\u00A0'}
+        <p id={laneReadoutId} data-lane-readout="" data-run-progress-readout="" {...stylex.props(accessibility.hidden)}>
+          {readoutText}
         </p>
       </>
     );
@@ -1593,6 +1974,7 @@ function RunProgressLaneView({
           readoutId={laneReadoutId}
           readoutText={readoutText}
           setInspectedId={setInspectedKey}
+          hover={hover}
         />
       ) : (
         <RunProgressPackedBody
@@ -1601,6 +1983,7 @@ function RunProgressLaneView({
           readoutId={laneReadoutId}
           readoutText={readoutText}
           setInspectedId={setInspectedKey}
+          hover={hover}
         />
       );
   } else {
@@ -1663,6 +2046,7 @@ export function RunProgressMap({
   const titleId = useId();
   const readoutId = useId();
   const [inspectedId, setInspectedId] = useState<string | null>(null);
+  const hover = useFloatingHoverCard();
 
   if (!hasValidInputs(plannedTotal, summary, cohorts, lanes)) {
     return (
@@ -1751,54 +2135,68 @@ export function RunProgressMap({
       data-mechane-run-progress-map=""
       data-regime={hasLanes ? 'lanes' : regime}
       data-planned-total={effectiveTotal}
+      onMouseLeave={hover.containerProps.onMouseLeave}
       {...stylex.props(styles.root)}
     >
-      <div
-        data-run-progress-header=""
-        data-run-progress-header-reserved={hideTitle && !showSummaryList ? '' : undefined}
-        {...stylex.props(styles.header, hideTitle && styles.headerHidden)}
-      >
-        <p
-          id={titleId}
-          data-mechane-sr-only={hideTitle ? '' : undefined}
-          {...stylex.props(styles.title, hideTitle && accessibility.hidden)}
-        >
+      {hasLanes ? (
+        <p id={titleId} data-mechane-sr-only="" {...stylex.props(accessibility.hidden)}>
           {title}
         </p>
-        {showSummaryList && (
-          <ul aria-label="Run progress summary" data-run-progress-summary="" {...stylex.props(styles.summaryList)}>
-            {isAllComplete ? (
-              <li data-run-progress-complete-summary="" {...stylex.props(styles.summarySlot, styles.summaryDone)}>
-                {completeSummary}
-              </li>
-            ) : (
-              <>
-                <li {...stylex.props(styles.summarySlot, styles.summaryDone)}>
-                  {formatCount(totals.completed, locale)} / {formatCount(effectiveTotal, locale)} done
+      ) : (
+        <div
+          data-run-progress-header=""
+          data-run-progress-header-reserved={hideTitle && !showSummaryList ? '' : undefined}
+          {...stylex.props(styles.header, hideTitle && styles.headerHidden)}
+        >
+          <p
+            id={titleId}
+            data-mechane-sr-only={hideTitle ? '' : undefined}
+            {...stylex.props(styles.title, hideTitle && accessibility.hidden)}
+          >
+            {title}
+          </p>
+          {showSummaryList && (
+            <ul aria-label="Run progress summary" data-run-progress-summary="" {...stylex.props(styles.summaryList)}>
+              {isAllComplete ? (
+                <li data-run-progress-complete-summary="" {...stylex.props(styles.summarySlot, styles.summaryDone)}>
+                  {completeSummary}
                 </li>
-                {totals.running > 0 && (
-                  <li {...stylex.props(styles.summarySlot, styles.summaryRunning)}>
-                    {formatCount(totals.running, locale)} active
+              ) : (
+                <>
+                  <li {...stylex.props(styles.summarySlot, styles.summaryDone)}>
+                    {formatCount(totals.completed, locale)} / {formatCount(effectiveTotal, locale)} done
                   </li>
-                )}
-                {totals.errors > 0 && (
-                  <li data-run-progress-errors="" {...stylex.props(styles.summarySlot, styles.summaryError)}>
-                    {formatCount(totals.errors, locale)} {totals.errors === 1 ? 'error' : 'errors'}
-                  </li>
-                )}
-                {totals.queued > 0 && (
-                  <li {...stylex.props(styles.summarySlot)}>{formatCount(totals.queued, locale)} queued</li>
-                )}
-              </>
-            )}
-          </ul>
-        )}
-      </div>
+                  {totals.running > 0 && (
+                    <li {...stylex.props(styles.summarySlot, styles.summaryRunning)}>
+                      {formatCount(totals.running, locale)} active
+                    </li>
+                  )}
+                  {totals.errors > 0 && (
+                    <li data-run-progress-errors="" {...stylex.props(styles.summarySlot, styles.summaryError)}>
+                      {formatCount(totals.errors, locale)} {totals.errors === 1 ? 'error' : 'errors'}
+                    </li>
+                  )}
+                  {totals.queued > 0 && (
+                    <li {...stylex.props(styles.summarySlot)}>{formatCount(totals.queued, locale)} queued</li>
+                  )}
+                </>
+              )}
+            </ul>
+          )}
+        </div>
+      )}
 
       {hasLanes ? (
         <ol aria-label={title} data-run-progress-lanes="" {...stylex.props(styles.lanesList)}>
           {lanes.map((lane, index) => (
-            <RunProgressLaneView key={lane.id} lane={lane} index={index} locale={locale} emptyLabel={emptyLabel} />
+            <RunProgressLaneView
+              key={lane.id}
+              lane={lane}
+              index={index}
+              locale={locale}
+              emptyLabel={emptyLabel}
+              hover={hover}
+            />
           ))}
         </ol>
       ) : isEmpty ? (
@@ -1810,6 +2208,7 @@ export function RunProgressMap({
           readoutId={readoutId}
           readoutText={readoutText}
           setInspectedId={setInspectedId}
+          hover={hover}
         />
       ) : regime === 'packed' ? (
         <RunProgressPackedBody
@@ -1818,12 +2217,14 @@ export function RunProgressMap({
           readoutId={readoutId}
           readoutText={readoutText}
           setInspectedId={setInspectedId}
+          hover={hover}
         />
       ) : visibleCohorts.length === 0 ? (
         <p {...stylex.props(styles.empty)}>{emptyLabel}</p>
       ) : (
         <RunProgressCohortsList title={title} cohorts={visibleCohorts} locale={locale} />
       )}
+      <FloatingHoverCard {...hover.cardProps} />
     </section>
   );
 }

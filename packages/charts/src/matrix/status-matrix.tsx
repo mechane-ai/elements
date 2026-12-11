@@ -5,6 +5,8 @@ import { usePart, usePrimitive } from '@ui-sdk/react/primitive';
 import type { PrimitiveHandle } from '@ui-sdk/react/primitive';
 import { useId, useMemo } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
+import { FloatingHoverCard, useFloatingHoverCard } from '../../../core/src/floating-hover-card.tsx';
+import type { FloatingHoverContent } from '../../../core/src/floating-hover-card.tsx';
 import { accessibility } from '../../../foundations/src/accessibility.ts';
 import type { SyncVoid } from '../../../foundations/src/action.ts';
 import { conditions, layers } from '../../../foundations/src/constants.stylex.ts';
@@ -18,7 +20,7 @@ import {
   spacing,
   typography,
 } from '../../../foundations/src/tokens.stylex.ts';
-import { ChartFrame, ChartReadout } from '../chart-frame.tsx';
+import { ChartFrame } from '../chart-frame.tsx';
 import type { ChartReport } from '../chart-frame.tsx';
 import { formatValue } from '../figure/figure-format.ts';
 import { FigureEmpty } from '../figure/figure-frame.tsx';
@@ -1504,6 +1506,8 @@ function StatusMatrixCellAnchor({
   isSelectable,
   tileProps,
   onActivate,
+  onInspect,
+  onLeaveInspect,
   children,
 }: {
   readonly matrix: StatusMatrixHandle;
@@ -1515,6 +1519,8 @@ function StatusMatrixCellAnchor({
   readonly isSelectable: boolean;
   readonly tileProps: ReturnType<typeof stylex.props>;
   readonly onActivate: (event: MouseEvent<HTMLAnchorElement>, cell: StatusMatrixCell) => void;
+  readonly onInspect: (anchor: HTMLElement) => void;
+  readonly onLeaveInspect: () => void;
   readonly children: ReactNode;
 }): ReactNode {
   return usePart(
@@ -1534,6 +1540,10 @@ function StatusMatrixCellAnchor({
       'aria-label': accessibleLabel,
       'aria-describedby': describedBy,
       'onClick': (event) => onActivate(event, cell),
+      'onMouseEnter': (event) => onInspect(event.currentTarget),
+      'onMouseLeave': () => onLeaveInspect(),
+      'onFocus': (event) => onInspect(event.currentTarget),
+      'onBlur': () => onLeaveInspect(),
       ...tileProps,
       children,
     },
@@ -1550,6 +1560,8 @@ function StatusMatrixCellButton({
   describedBy,
   isSelectable,
   tileProps,
+  onInspect,
+  onLeaveInspect,
   children,
 }: {
   readonly matrix: StatusMatrixHandle;
@@ -1560,6 +1572,8 @@ function StatusMatrixCellButton({
   readonly describedBy: string;
   readonly isSelectable: boolean;
   readonly tileProps: ReturnType<typeof stylex.props>;
+  readonly onInspect: (anchor: HTMLElement) => void;
+  readonly onLeaveInspect: () => void;
   readonly children: ReactNode;
 }): ReactNode {
   return usePart(
@@ -1584,6 +1598,10 @@ function StatusMatrixCellButton({
           matrix.api.toggleCell(cell.id, event.nativeEvent);
         }
       },
+      'onMouseEnter': (event) => onInspect(event.currentTarget),
+      'onMouseLeave': () => onLeaveInspect(),
+      'onFocus': (event) => onInspect(event.currentTarget),
+      'onBlur': () => onLeaveInspect(),
       ...tileProps,
       children,
     },
@@ -1613,6 +1631,7 @@ export function StatusMatrix({
 }: StatusMatrixProps): ReactNode {
   const titleHeadingId = useId();
   const readoutId = useId();
+  const hover = useFloatingHoverCard();
   const isCompact = density === 'compact';
 
   const uniqueSections = useMemo(() => sanitizeSections(sections), [sections]);
@@ -1656,6 +1675,7 @@ export function StatusMatrix({
 
   const slotInfo = useMemo(() => {
     const readouts = new Map<string, string>();
+    const hoverCards = new Map<string, FloatingHoverContent>();
     const items: Array<{ readonly value: string; readonly label: string }> = [];
     const slotKeysByCoordinate: string[][][] = [];
     let firstSlot: string | null = null;
@@ -1707,6 +1727,22 @@ export function StatusMatrix({
           }
 
           readouts.set(slotKey, line);
+          const secondaryParts = [presentation.statusText];
+
+          if (cell?.health === 'warning') {
+            secondaryParts.push('Warning');
+          } else if (cell?.health === 'stale') {
+            secondaryParts.push('Stale');
+          }
+
+          if (cell?.detail !== undefined && cell.detail.length > 0) {
+            secondaryParts.push(cell.detail);
+          }
+
+          hoverCards.set(slotKey, {
+            primary: `${accessibleRowLabel} · ${column.label}`,
+            secondary: secondaryParts.join(' · '),
+          });
           rowSlots.push(slotKey);
         }
 
@@ -1716,7 +1752,7 @@ export function StatusMatrix({
       slotKeysByCoordinate.push(sectionRows);
     }
 
-    return { readouts, items, slotKeysByCoordinate, firstSlot, selectedSlot };
+    return { readouts, hoverCards, items, slotKeysByCoordinate, firstSlot, selectedSlot };
   }, [uniqueSections, rowGroupsBySection, cellLookup, outcomes, locale, selected]);
 
   const matrix = usePrimitive(statusMatrixPrimitive, {
@@ -1758,6 +1794,7 @@ export function StatusMatrix({
     { density },
     {
       ...stylex.props(styles.sections),
+      onMouseLeave: hover.containerProps.onMouseLeave,
       children: hasRenderableGrid
         ? uniqueSections.map((section, sectionIndex) => {
             if (section.rows.length === 0 || section.columns.length === 0) {
@@ -1966,6 +2003,14 @@ export function StatusMatrix({
                             isSelectable={isSelectable}
                             tileProps={sharedTileStyles}
                             onActivate={handleAnchorClick}
+                            onInspect={(anchor) => {
+                              const content = slotInfo.hoverCards.get(slotKey);
+
+                              if (content !== undefined) {
+                                hover.show(anchor, content);
+                              }
+                            }}
+                            onLeaveInspect={hover.scheduleHide}
                           >
                             {cellContents}
                           </StatusMatrixCellAnchor>
@@ -1979,6 +2024,14 @@ export function StatusMatrix({
                             describedBy={describedBy}
                             isSelectable={isSelectable}
                             tileProps={sharedTileStyles}
+                            onInspect={(anchor) => {
+                              const content = slotInfo.hoverCards.get(slotKey);
+
+                              if (content !== undefined) {
+                                hover.show(anchor, content);
+                              }
+                            }}
+                            onLeaveInspect={hover.scheduleHide}
                           >
                             {cellContents}
                           </StatusMatrixCellButton>
@@ -2172,26 +2225,29 @@ export function StatusMatrix({
       report={report}
       actions={headerStatus}
       footer={
-        hasRenderableGrid ? (
+        hasRenderableGrid && footerLegend && legendEntries.length > 0 ? (
           <div {...stylex.props(styles.footer)}>
-            {footerLegend && legendEntries.length > 0 && (
-              <ul aria-label="Cell legend" data-status-matrix-legend="" {...stylex.props(styles.legend)}>
-                {legendEntries.map((entry) => (
-                  <li key={entry.key} {...stylex.props(styles.legendItem)}>
-                    <span aria-hidden {...stylex.props(styles.legendSwatch, legendStyleForSwatch(entry.swatch))}>
-                      {entry.glyph}
-                    </span>
-                    <span>{entry.label}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <ChartReadout id={readoutId}>{readoutTextNode}</ChartReadout>
+            <ul aria-label="Cell legend" data-status-matrix-legend="" {...stylex.props(styles.legend)}>
+              {legendEntries.map((entry) => (
+                <li key={entry.key} {...stylex.props(styles.legendItem)}>
+                  <span aria-hidden {...stylex.props(styles.legendSwatch, legendStyleForSwatch(entry.swatch))}>
+                    {entry.glyph}
+                  </span>
+                  <span>{entry.label}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : undefined
       }
     >
       {!hasRenderableGrid ? <FigureEmpty>{emptyLabel}</FigureEmpty> : gridRoot}
+      {hasRenderableGrid && (
+        <span id={readoutId} data-status-matrix-readout="" {...stylex.props(accessibility.hidden)}>
+          {readoutTextNode}
+        </span>
+      )}
+      <FloatingHoverCard {...hover.cardProps} />
     </ChartFrame>
   );
 }

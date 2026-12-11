@@ -7,7 +7,7 @@ description:
 
 # Build with elements
 
-`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.136.0).
+`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.137.0).
 Explorable-essay and lesson authoring workflows (`plan-lesson`, `write-explainer`, `review-explainer`, and the
 `/lesson`, `/scene`, `/article`, `/mdx` teaching entries) are explicit opt-in workflows—do not reach for them when
 building an ordinary application screen.

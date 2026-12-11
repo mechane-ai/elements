@@ -2,6 +2,20 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.137.0
+
+No breaking changes for application code. elements `0.137.0` replaces flashing bottom readout bars in `RunProgressMap` and `StatusMatrix` with a shared continuous floating hover tooltip and upgrades `RunProgressMap` swim-lane subjects to dense 1-row container-query tracks with gap-bridging micro-pips, group dividers, diverging numeric tinting, and smart overflow above 24 items.
+
+### Adopt
+
+- **Continuous floating hover tooltip (`RunProgressMap` & `StatusMatrix`):** Hovering or focusing tiles, packed cells, subject micro-pips, or matrix cells anchors a portaled floating card (`90ms` leave grace timer across neighbors, `80ms ease-out` glide once open, viewport edge clamping and top-edge auto-flip, `Escape` / scroll dismissal, structured 2-line primary/secondary layout) while keeping an `sr-only` `aria-describedby` readout for screen readers.
+- **Dense 1-row `RunProgressMap` subjects & container queries (`@mechane-ai/elements/feedback`):**
+  - Uses `containerType: 'inline-size'` (`>= 520px`: single aligned horizontal row `minmax(130px, 200px) minmax(0, 1fr) auto`; `<= 519px`: 2-line compact layout with identity + trailing summary on row 1 and pips spanning row 2).
+  - Gap-bridging `12×24px` hit targets around `8×16px` visual micro-pips eliminate dead hover zones between adjacent pips.
+  - New optional `RunProgressItem` props: `groupGapBefore` (subtle `6px` divider before a pip group), `numericTone` (`'above' | 'average' | 'below'` diverging tint on `'complete'`/`'neutral'` pips), `tooltipTitle`, and `tooltipDetail`.
+  - New optional `RunProgressSubjectRow.overflow` (`'bar' | 'recent'`, default `'bar'` when `items.length > 24`): renders either a `10px` proportional stacked outcome bar with a guaranteed `4px` error notch or the most recent `24` pips plus a `+K` count badge.
+  - Swim-lane runs (`lanes`) keep the wrapper title `sr-only` and omit the redundant top wrapper header and top-right summary counts so each lane owns its own heading cleanly.
+
 ## 0.136.1
 
 No breaking changes for application code. elements `0.136.1` keeps the `viewportSurface` stage at a single stable React tree position when toggling `rail` between a `ViewportRailSpec` and `null`, preventing iframe or canvas remounts when hiding or showing the side rail.

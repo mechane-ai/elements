@@ -48,7 +48,9 @@ export type {
   RunProgressItemState,
   RunProgressLane,
   RunProgressMapProps,
+  RunProgressNumericTone,
   RunProgressRegime,
+  RunProgressSubjectOverflow,
   RunProgressSubjectRow,
   RunProgressSummary,
 } from './run-progress-map.tsx';
