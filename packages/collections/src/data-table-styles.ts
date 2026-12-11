@@ -3,6 +3,7 @@ import { conditions, layers, tableGeometry } from '../../foundations/src/constan
 import { colors, controls, pageGeometry, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 
 export const selectionColumnWidth = 76;
+export const COMPACT_ROW_HEIGHT = 38;
 
 /** Draws a focus ring inside its element, where a scrolling viewport cannot clip it. */
 const FOCUS_INSET = -2;
@@ -119,6 +120,7 @@ export const tableStyles = stylex.create({
     'borderBottomColor': colors.line,
     ':last-child': { borderBottomWidth: 0 },
   },
+  rowCompact: { height: COMPACT_ROW_HEIGHT },
   selected: { backgroundColor: colors.accentSoft },
   actionable: {
     'cursor': 'pointer',
@@ -157,6 +159,7 @@ export const tableStyles = stylex.create({
     },
     ':disabled': { cursor: 'default', color: colors.muted },
   },
+  triggerCompact: { minHeight: { default: controls.compactHeight, [conditions.coarsePointer]: controls.coarseTarget } },
   cell: {
     boxSizing: 'border-box',
     paddingBlock: 0,
@@ -214,7 +217,9 @@ export const tableStyles = stylex.create({
     width: '100%',
     height: `calc(${tableGeometry.rowHeight}px - 1px)`,
   },
+  cellViewportCompact: { height: COMPACT_ROW_HEIGHT - 1 },
   fixedContent: { maxHeight: `calc(${tableGeometry.rowHeight}px - 1px)` },
+  fixedContentCompact: { maxHeight: COMPACT_ROW_HEIGHT - 1 },
   readable: { whiteSpace: 'nowrap' },
   contentCell: { paddingBlock: spacing.sm },
   contentViewport: { height: 'auto' },

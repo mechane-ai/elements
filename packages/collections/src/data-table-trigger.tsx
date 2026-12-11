@@ -72,11 +72,20 @@ type RowTriggerProps<Row> = {
   readonly row: Row;
   readonly action: DataTableRowAction<Row>;
   readonly isActive: boolean;
+  readonly isCompact?: boolean;
   readonly children: ReactNode;
 };
 
 /** A row's primary link or button. Renders plain children when the row's action is unavailable (`href === null`). */
-export function RowTrigger<Row>({ index, recordId, row, action, isActive, children }: RowTriggerProps<Row>): ReactNode {
+export function RowTrigger<Row>({
+  index,
+  recordId,
+  row,
+  action,
+  isActive,
+  isCompact = false,
+  children,
+}: RowTriggerProps<Row>): ReactNode {
   if (!isRowActionAvailable(action, row)) {
     return children;
   }
@@ -105,7 +114,7 @@ export function RowTrigger<Row>({ index, recordId, row, action, isActive, childr
             action.onNavigate(row, href);
           }
         }}
-        {...stylex.props(styles.trigger)}
+        {...stylex.props(styles.trigger, isCompact && styles.triggerCompact)}
       >
         {children}
       </TableRowLink>
@@ -125,7 +134,7 @@ export function RowTrigger<Row>({ index, recordId, row, action, isActive, childr
             action.onAction(row);
           }
         }}
-        {...stylex.props(styles.trigger)}
+        {...stylex.props(styles.trigger, isCompact && styles.triggerCompact)}
       >
         {children}
       </TableRowButton>
@@ -151,7 +160,7 @@ export function RowTrigger<Row>({ index, recordId, row, action, isActive, childr
             action.onActivate(row);
           }
         }}
-        {...stylex.props(styles.trigger)}
+        {...stylex.props(styles.trigger, isCompact && styles.triggerCompact)}
       >
         {children}
       </TableRowLink>
@@ -171,7 +180,7 @@ export function RowTrigger<Row>({ index, recordId, row, action, isActive, childr
             action.onActivate(row);
           }
         }}
-        {...stylex.props(styles.trigger)}
+        {...stylex.props(styles.trigger, isCompact && styles.triggerCompact)}
       >
         {children}
       </TableRowButton>

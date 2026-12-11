@@ -27,6 +27,7 @@ import { Timestamp } from './timestamp.tsx';
 const styles = stylex.create({
   copyRow: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, maxWidth: '100%', minWidth: 0 },
   copyText: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  endAlignedCell: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: '100%', minWidth: 0 },
 });
 
 type StatusTone = 'neutral' | 'positive' | 'warning' | 'negative';
@@ -507,18 +508,20 @@ export const tableColumns = {
         const ariaLabel = spec.ariaLabel?.(row);
 
         return (
-          <BenchmarkCell
-            value={value}
-            min={resolveValue(spec.min, row)}
-            max={resolveValue(spec.max, row)}
-            baseline={resolveValue(spec.baseline, row)}
-            locale={locale}
-            {...(poolSize !== undefined && { poolSize })}
-            {...(deltaLabel !== undefined && { deltaLabel })}
-            {...(rankLabel !== undefined && { rankLabel })}
-            {...(spec.format !== undefined && { format: spec.format })}
-            {...(ariaLabel !== undefined && { ariaLabel })}
-          />
+          <span data-benchmark-cell-align="end" {...stylex.props(styles.endAlignedCell)}>
+            <BenchmarkCell
+              value={value}
+              min={resolveValue(spec.min, row)}
+              max={resolveValue(spec.max, row)}
+              baseline={resolveValue(spec.baseline, row)}
+              locale={locale}
+              {...(poolSize !== undefined && { poolSize })}
+              {...(deltaLabel !== undefined && { deltaLabel })}
+              {...(rankLabel !== undefined && { rankLabel })}
+              {...(spec.format !== undefined && { format: spec.format })}
+              {...(ariaLabel !== undefined && { ariaLabel })}
+            />
+          </span>
         );
       },
     }) as BrandedColumn<Row, CanSort>;
@@ -532,6 +535,7 @@ export const tableColumns = {
       label: spec.label,
       role: 'status',
       minimumWidth: spec.minWidth ?? 168,
+      isFlexibleTrack: true,
       ...baseColumnProps(spec),
       ...(spec.sortValue !== undefined && { sortValue: spec.sortValue }),
       cell: (row): ReactNode => <OutcomeStripCell {...spec.strip(row)} />,

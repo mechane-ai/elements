@@ -15,6 +15,8 @@ export type {
   OutcomeStripCounts,
   OutcomeStripDistributionProps,
   OutcomeStripItem,
+  OutcomeStripNumericTone,
+  OutcomeStripOverflow,
   OutcomeStripState,
 } from './outcome-strip-cell.tsx';
 export { OutcomeStripCell, outcomeStripLimits } from './outcome-strip-cell.tsx';

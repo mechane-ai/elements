@@ -7,7 +7,7 @@ description:
 
 # Build with elements
 
-`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.137.0).
+`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.138.0).
 Explorable-essay and lesson authoring workflows (`plan-lesson`, `write-explainer`, `review-explainer`, and the
 `/lesson`, `/scene`, `/article`, `/mdx` teaching entries) are explicit opt-in workflows—do not reach for them when
 building an ordinary application screen.
@@ -20,7 +20,7 @@ Before scaffolding a new route or screen:
    checkpoint policy).
 2. **Ground it in a real reference screen** from Linear, Vercel, Stripe, GitHub Actions, or Tinker—never invent custom
    card stacks, status walls, or bespoke progress widgets.
-3. **Map directly to one of the 5 page archetypes and 12 closed surface factories** below. If no existing surface fits,
+3. **Map directly to one of the 5 page archetypes and 13 closed surface factories** below. If no existing surface fits,
    do not author consumer CSS, inline styles, or custom layout wrappers—propose a primitive through the
    `extend-elements` Reference-First Admission Gate instead.
 
@@ -94,20 +94,21 @@ and by `mechane/closed-page-body`.
 Page `body` accepts only opaque `Surface<Kind, Data>` descriptors backed by a private `WeakMap` (no `*(node: ReactNode)`
 overloads). Every surface derives its own geometry-matched loading skeleton automatically:
 
-| Surface factory       | Entry                              | Purpose                                                                                       |
-| --------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------- |
-| `collectionSurface`   | `@mechane-ai/elements/collections` | Full-bleed table/list with header-fused search, filters, and `actions`                        |
-| `detailsSurface`      | `@mechane-ai/elements/collections` | Branded `detailItems.*` list + collapsed `rawPayload` JSON                                    |
-| `metricsSurface`      | `@mechane-ai/elements/collections` | Flat inset `MetricGrid` summary strip (`1–4` metrics)                                         |
-| `runProgressSurface`  | `@mechane-ai/elements/feedback`    | Inset `RunProgressMap` swim lanes, tiles, packed grids, or cohorts                            |
-| `chartSurface`        | `@mechane-ai/elements/charts`      | Named chart (`curve`, `bar`, `line`, `area`, `scatter`, etc.)                                 |
-| `matrixSurface`       | `@mechane-ai/elements/charts`      | Interactive `Matrix` (`cellValues="auto"`, cell/axis actions)                                 |
-| `statusMatrixSurface` | `@mechane-ai/elements/charts`      | Interactive `StatusMatrix` (also exported from `/charts/matrix`)                              |
-| `formSurface`         | `@mechane-ai/elements/forms`       | Host-owned edit transaction (`recordKey`, lock, focus return)                                 |
-| `readingSurface`      | `@mechane-ai/elements/layout`      | Bounded-measure prose, markdown, or structured reading                                        |
-| `viewportSurface`     | `@mechane-ai/elements/content`     | Replay/media/canvas stage (`fill`, fixed ratio, or `intrinsic` theater with `rail` & `below`) |
-| `conversationSurface` | `@mechane-ai/elements/ai`          | Transcript, prompt input, tool activity, approvals                                            |
-| `workbenchSurface`    | `@mechane-ai/elements/layout`      | Primary viewport/chart/table + closed-by-default rail                                         |
+| Surface factory        | Entry                              | Purpose                                                                                            |
+| ---------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `collectionSurface`    | `@mechane-ai/elements/collections` | Full-bleed table/list with header-fused search, filters, `density`, and `actions`                  |
+| `tableSectionsSurface` | `@mechane-ai/elements/collections` | Stacked full-bleed titled compact `DataTable` sections with aligned columns (`defineTableSection`) |
+| `detailsSurface`       | `@mechane-ai/elements/collections` | Branded `detailItems.*` list + collapsed `rawPayload` JSON                                         |
+| `metricsSurface`       | `@mechane-ai/elements/collections` | Flat inset `MetricGrid` summary strip (`1–4` metrics)                                              |
+| `runProgressSurface`   | `@mechane-ai/elements/feedback`    | Inset `RunProgressMap` tiles, packed grids, or cohort summary strips                               |
+| `chartSurface`         | `@mechane-ai/elements/charts`      | Named chart (`curve`, `bar`, `line`, `area`, `scatter`, etc.)                                      |
+| `matrixSurface`        | `@mechane-ai/elements/charts`      | Interactive `Matrix` (`cellValues="auto"`, cell/axis actions)                                      |
+| `statusMatrixSurface`  | `@mechane-ai/elements/charts`      | Interactive `StatusMatrix` (also exported from `/charts/matrix`)                                   |
+| `formSurface`          | `@mechane-ai/elements/forms`       | Host-owned edit transaction (`recordKey`, lock, focus return)                                      |
+| `readingSurface`       | `@mechane-ai/elements/layout`      | Bounded-measure prose, markdown, or structured reading                                             |
+| `viewportSurface`      | `@mechane-ai/elements/content`     | Replay/media/canvas stage (`fill`, fixed ratio, or `intrinsic` theater with `rail` & `below`)      |
+| `conversationSurface`  | `@mechane-ai/elements/ai`          | Transcript, prompt input, tool activity, approvals                                                 |
+| `workbenchSurface`     | `@mechane-ai/elements/layout`      | Primary viewport/chart/table + closed-by-default rail                                              |
 
 **Body structure:**
 
@@ -129,7 +130,9 @@ overloads). Every surface derives its own geometry-matched loading skeleton auto
   `{ kind: 'navigation', href: (row) => string | null }` so pending rows render as plain non-interactive rows (zero
   hover/link) and become clickable in place when ready. Use `tableColumns.bar` for inline magnitude bars,
   `tableColumns.progress` for progress cells, `tableColumns.benchmark` for Tufte benchmark range tracks, and
-  `tableColumns.outcomeStrip` for categorical pips or multi-seed distribution strips. Cap primary columns at `<= 7`,
+  `tableColumns.outcomeStrip` for up to 24 interactive categorical ticks (with floating hover tooltips and automatic
+  proportional-bar or recent overflow) or multi-seed distribution strips. Set `density="compact"` (`38px` rows) on dense
+  tables or stack heterogeneous sections with `tableSectionsSurface` + `defineTableSection`. Cap primary columns at `<= 7`,
   keep `secondary` subtext concise (never prose), and use `query={{ mode: 'atomic', value, onQueryChange }}` +
   `createQueryCodec` for URL-backed/paged lists.
 - **Honest multi-read composition & zero Refresh buttons.** Combine required reads with `useReadAll({ resourceKey,

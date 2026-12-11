@@ -36,6 +36,8 @@ export type DataTableColumnLayout = {
   readonly width?: number;
   readonly minimumWidth?: number | undefined;
   readonly isSecondary?: boolean;
+  /** Allows a non-virtualized intrinsic column (such as an outcome strip track) to expand flexibly without clipping. */
+  readonly isFlexibleTrack?: boolean | undefined;
   /** Match rich cell geometry on the first read, such as a label with a second line. */
   readonly placeholder?: ReactNode;
 };

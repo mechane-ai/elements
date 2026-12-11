@@ -2,6 +2,27 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.138.0
+
+elements `0.138.0` unifies multi-section run breakdown views around real `DataTable` primitives—upgrading `OutcomeStripCell` into the single canonical 24-tick pip/outcome strip with continuous floating hover tooltips, adding compact `38px` density and `tableSectionsSurface` to `@mechane-ai/elements/collections`, right-aligning `tableColumns.benchmark`, and removing the duplicated swim-lane/subject/benchmark machinery from `RunProgressMap`.
+
+### Change
+
+- **`RunProgressMap` swim lanes & subject rows removed (`@mechane-ai/elements/feedback`):** Removed `lanes`, `RunProgressLane`, `RunProgressSubjectRow`, `RunProgressBenchmark`, `RunProgressNumericTone`, `RunProgressSubjectOverflow`, and item-level `groupGapBefore` / `numericTone` from `RunProgressMap` and `runProgressSurface`. Replace multi-section subject/benchmark run breakdowns with `tableSectionsSurface` + `defineTableSection` using `tableColumns.primary`, `tableColumns.outcomeStrip`, and `tableColumns.benchmark` from `@mechane-ai/elements/collections`. `RunProgressMap` retains its lean deterministic `tiles` / `packed` / `cohorts` progress regimes with `FloatingHoverCard`.
+- **`OutcomeStripCell` summary mode (`@mechane-ai/elements/charts/cells`):** `outcomeStripLimits.maxInlinePips` increased from `8` to `24`. Categorical strips above `24` items (or `counts`-only) now render a `10px` proportional stacked outcome bar (`data-mechane-outcome-strip="bar"`, `data-outcome-strip-bar=""`, guaranteed `4px` `data-outcome-strip-error-segment=""`) by default instead of inline `24W · 18L` text chips, or the last `24` ticks + `+K` count badge when `overflow="recent"`.
+
+### Adopt
+
+- **Canonical `OutcomeStripCell` (`@mechane-ai/elements/charts/cells`, `tableColumns.outcomeStrip`):**
+  - Renders up to `24` continuous uniform `8×16px` ticks inside `12×24px` gap-bridging hitboxes with built-in continuous `FloatingHoverCard` (`90ms` leave grace, `80ms` smooth glide, viewport edge clamping/auto-flip, `Escape`/scroll dismissal, `sr-only` readout).
+  - Supports `state: 'complete'`, diverging `numericTone` (`'above' | 'average' | 'below'`) on `'complete'`/`'neutral'` ticks, structured `tooltipTitle` / `tooltipDetail`, and `overflow: 'bar' | 'recent'`.
+  - Works seamlessly inside whole-row-clickable `DataTable` rows: link ticks (`href` / `onNavigate`) navigate directly to the item replay without triggering the row link, while non-link ticks and proportional bars stay hoverable above the row trigger and forward clicks to the enclosing `[data-row-action]` row link.
+- **`DataTable` compact density & right-aligned `tableColumns.benchmark` (`@mechane-ai/elements/collections`):**
+  - Pass `density="compact"` on `DataTable`, `CollectionPage`, `collectionSurface`, or `TableSectionSpec` for crisp `38px` dense list rows (default `'regular'` remains `48px`).
+  - `tableColumns.benchmark` aligns flush-right inside its cell so benchmark tracks line up cleanly with trailing numeric summaries.
+- **`tableSectionsSurface` & `defineTableSection` (`@mechane-ai/elements/collections`):**
+  - Closed full-bleed `Surface<'collection', ParentData>` that stacks divider-separated titled `<DataTable />` sections (optional `meta` caption and right-aligned quiet `action` link, default `hideHeaders: true` and `density: 'compact'`, aligned `200px` primary column across sections, and geometry-matched `<DataTablePlaceholder />`).
+
 ## 0.137.0
 
 No breaking changes for application code. elements `0.137.0` replaces flashing bottom readout bars in `RunProgressMap` and `StatusMatrix` with a shared continuous floating hover tooltip and upgrades `RunProgressMap` swim-lane subjects to dense 1-row container-query tracks with gap-bridging micro-pips, group dividers, diverging numeric tinting, and smart overflow above 24 items.

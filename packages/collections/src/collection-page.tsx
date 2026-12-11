@@ -123,6 +123,7 @@ type CollectionBaseProps<
     | 'onRowHighlightChange'
     | 'hideHeaders'
     | 'rowSizing'
+    | 'density'
     | 'window'
     | 'footer'
     | 'endContent'

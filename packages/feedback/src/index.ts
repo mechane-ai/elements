@@ -42,16 +42,11 @@ export {
   useReadAll,
 } from './read-view.tsx';
 export type {
-  RunProgressBenchmark,
   RunProgressCohort,
   RunProgressItem,
   RunProgressItemState,
-  RunProgressLane,
   RunProgressMapProps,
-  RunProgressNumericTone,
   RunProgressRegime,
-  RunProgressSubjectOverflow,
-  RunProgressSubjectRow,
   RunProgressSummary,
 } from './run-progress-map.tsx';
 export { RunProgressMap, resolveRunProgressRegime, runProgressRegimeThresholds } from './run-progress-map.tsx';

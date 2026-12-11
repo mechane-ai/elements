@@ -19,6 +19,7 @@ import {
   resolveTableColumn,
   tryResolveTableColumn,
   withColumnSortable,
+  withColumnWidth,
 } from './table-column-registry.ts';
 import type {
   DataTableColumn,
@@ -39,6 +40,7 @@ export {
   tableWidths,
   tryResolveTableColumn,
   withColumnSortable,
+  withColumnWidth,
 };
 export type {
   DataTableColumn,
@@ -54,6 +56,7 @@ const recordTextTypes: ReadonlySet<string> = new Set(['string', 'number']);
 
 export type TableSizing = 'content' | 'fill';
 export type RowSizing = 'fixed' | 'content';
+export type DataTableDensity = 'regular' | 'compact';
 
 export const cellSizingStyles = { fixed: styles.content, content: styles.contentCell } satisfies Record<
   RowSizing,
@@ -110,7 +113,9 @@ export function ColumnGroup({
             column.width !== undefined && styles.width(column.width),
             !isVirtualized &&
               column.width === undefined &&
-              (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleColumn),
+              (column.isFlexibleTrack === true || !isCompactIntrinsicRole(column.role)
+                ? styles.flexibleColumn
+                : styles.compactColumn),
             column.isSecondary === true && styles.secondary,
           )}
         />
@@ -122,11 +127,13 @@ export function ColumnGroup({
 export function TableCellContent({
   role,
   isFixed,
+  isCompact = false,
   shouldTruncate,
   children,
 }: {
   readonly role: DataTableColumnRole;
   readonly isFixed: boolean;
+  readonly isCompact?: boolean;
   readonly shouldTruncate: boolean | undefined;
   readonly children: ReactNode;
 }): ReactNode {
@@ -138,13 +145,19 @@ export function TableCellContent({
 
   return (
     <TableCellAlignContext value={align}>
-      <span {...stylex.props(styles.cellViewport, !isFixed && styles.contentViewport)}>
+      <span
+        {...stylex.props(
+          styles.cellViewport,
+          isCompact && styles.cellViewportCompact,
+          !isFixed && styles.contentViewport,
+        )}
+      >
         <span
           data-record-text={recordTextTypes.has(typeof children) || undefined}
           title={typeof children === 'string' ? children : undefined}
           {...stylex.props(
             styles.cellContent,
-            isFixed && styles.fixedContent,
+            isFixed && (isCompact ? styles.fixedContentCompact : styles.fixedContent),
             isFixed && !geometry.shouldTruncate && styles.readable,
             isTruncated && styles.truncated,
           )}

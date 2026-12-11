@@ -5,5 +5,7 @@ export type {
   OutcomeStripCounts,
   OutcomeStripDistributionProps,
   OutcomeStripItem,
+  OutcomeStripNumericTone,
+  OutcomeStripOverflow,
   OutcomeStripState,
 } from '../../../core/src/outcome-strip-cell.tsx';

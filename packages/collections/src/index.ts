@@ -10,7 +10,13 @@ export type {
 export { CollectionPage, CollectionSection } from './collection-page.tsx';
 export type { BenchmarkColumnSpec, OutcomeStripColumnSpec } from './columns.tsx';
 export { tableColumns } from './columns.tsx';
-export type { DataTableColumn, DataTableColumnLayout, DataTableColumnRole, TableColumn } from './data-table-layout.tsx';
+export type {
+  DataTableColumn,
+  DataTableColumnLayout,
+  DataTableColumnRole,
+  DataTableDensity,
+  TableColumn,
+} from './data-table-layout.tsx';
 export type { DataTableWindow, RowInteraction, StaticRowAction } from './data-table-rows.tsx';
 export type { DataTableTextProps } from './data-table-text.tsx';
 export { DataTableText } from './data-table-text.tsx';
@@ -79,11 +85,22 @@ export type {
   CollectionSurfaceSource,
   CollectionSurfaceSpec,
   DetailsSurfaceSpec,
+  ErasedTableSection,
   MetricsSurfaceSpec,
   SummaryMetricItem,
   SurfaceDescriptorOptions,
+  TableSectionAction,
+  TableSectionEntry,
+  TableSectionSpec,
+  TableSectionsSurfaceSpec,
 } from './surfaces.tsx';
-export { collectionSurface, detailsSurface, metricsSurface } from './surfaces.tsx';
+export {
+  collectionSurface,
+  defineTableSection,
+  detailsSurface,
+  metricsSurface,
+  tableSectionsSurface,
+} from './surfaces.tsx';
 export type {
   DataTableSelectionDetails,
   DataTableSort,

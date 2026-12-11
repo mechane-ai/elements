@@ -5,13 +5,10 @@ import { describe, test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type {
-  RunProgressBenchmark,
   RunProgressCohort,
   RunProgressItem,
-  RunProgressLane,
   RunProgressMapProps,
   RunProgressRegime,
-  RunProgressSubjectRow,
 } from '../packages/feedback/src/index.ts';
 import { verifyMechaneDocument } from '../packages/verify/src/index.ts';
 
@@ -55,9 +52,6 @@ export type RunProgressMapTypeContracts = readonly [
   typeof invalidStateItem,
   typeof invalidAsyncNavigateItem,
   typeof invalidAsyncNavigateCohort,
-  RunProgressBenchmark,
-  RunProgressSubjectRow,
-  RunProgressLane,
   RunProgressMapProps,
 ];
 
@@ -359,96 +353,7 @@ await describe('RunProgressMap primitive', async () => {
     assert.match(negativeSummaryHtml, /data-run-progress-invalid=""/);
   });
 
-  await test('renders horizontal swim lanes (subjects micro-pips + benchmark + cohorts + tiles) and quiet completion summary', () => {
-    const lanes: readonly RunProgressLane[] = [
-      {
-        id: 'h2h',
-        title: 'Head-to-head',
-        summary: '5–1 overall',
-        plannedTotal: 6,
-        href: '/runs/1/matrix',
-        hrefLabel: 'Open matrix →',
-        subjects: [
-          {
-            id: 'alpha',
-            label: 'Alpha',
-            secondary: '1640 Elo',
-            summary: '4–0',
-            href: '/opponents/alpha',
-            items: [
-              { id: 's1', label: 'Seed 1', state: 'positive', href: '/matches/a1' },
-              { id: 's2', label: 'Seed 2', state: 'positive', href: '/matches/a2' },
-              { id: 's3', label: 'Seed 3', state: 'positive' },
-              { id: 's4', label: 'Seed 4', state: 'positive' },
-            ],
-            benchmark: {
-              value: 0.85,
-              min: 0.4,
-              max: 0.9,
-              baseline: 0.65,
-              deltaLabel: '+20.0 pp',
-              rankLabel: '#1/4',
-              ariaLabel: '85% win rate, +20.0 pp vs average',
-            },
-          },
-          {
-            id: 'beta',
-            label: 'Beta',
-            summary: '1–1',
-            items: [
-              { id: 's1', label: 'Seed 1', state: 'positive', href: '/matches/b1' },
-              { id: 's2', label: 'Seed 2', state: 'negative', href: '/matches/b2' },
-            ],
-            benchmark: { value: 0.72, min: 0.4, max: 0.9, baseline: 0.65 },
-          },
-          {
-            id: 'gamma',
-            label: 'Gamma',
-            items: [],
-            benchmark: { value: Number.NaN, min: 0.4, max: 0.9, baseline: 0.65 },
-          },
-        ],
-      },
-      {
-        id: 'solo',
-        title: 'Solo tasks',
-        summary: '2 / 2',
-        plannedTotal: 2,
-        items: [
-          { id: 'solo-1', label: 'Maze', state: 'complete', href: '/jobs/solo-1' },
-          { id: 'solo-2', label: 'Forage', state: 'complete', href: '/jobs/solo-2' },
-        ],
-      },
-    ];
-
-    // Completed 0-error lane run without completeSummary omits summary list completely (no N / N done or 0-count chips)
-    const quietCompleteHtml = renderToStaticMarkup(
-      createElement(RunProgressMap, { title: 'Evaluation overview', plannedTotal: 8, lanes }),
-    );
-
-    assert.match(quietCompleteHtml, /data-regime="lanes"/);
-    assert.match(quietCompleteHtml, /data-run-progress-lanes=""/);
-    assert.match(quietCompleteHtml, /data-lane-id="h2h"/);
-    assert.match(quietCompleteHtml, /data-lane-id="solo"/);
-    assert.match(quietCompleteHtml, /data-lane-subjects=""/);
-    assert.match(quietCompleteHtml, /data-subject-pips=""/);
-    assert.match(quietCompleteHtml, /data-lane-readout=""/);
-    assert.match(quietCompleteHtml, /<a[^>]*href="\/runs\/1\/matrix"[^>]*>Open matrix →<\/a>/);
-    assert.match(quietCompleteHtml, /<a[^>]*href="\/opponents\/alpha"[^>]*>Alpha<\/a>/);
-    assert.match(quietCompleteHtml, /<a[^>]*href="\/matches\/a1"/);
-    assert.match(quietCompleteHtml, /data-subject-benchmark=""/);
-    assert.ok(quietCompleteHtml.includes('+20.0 pp'));
-    assert.ok(quietCompleteHtml.includes('#1/4'));
-    // Benchmark without explicit ariaLabel generates an accessible description from value, baseline, and range
-    assert.match(
-      quietCompleteHtml,
-      /data-subject-benchmark-sr=""[^>]*>Benchmark 0\.72, baseline 0\.65, range 0\.4 to 0\.9<\/span>/,
-    );
-    assert.doesNotMatch(quietCompleteHtml, /data-run-progress-summary=""/);
-    assert.doesNotMatch(quietCompleteHtml, /8 \/ 8 done/);
-    assert.doesNotMatch(quietCompleteHtml, /0 active|0 queued|0 errors/);
-    assert.doesNotMatch(quietCompleteHtml, /NaN|Infinity/);
-
+  await test('omits zero-count chips and suppresses redundant N / N done summary on completed 0-error runs', () => {
     // Completed 0-error run with hideTitle={true} and no completeSummary reserves header height (zero-CLS)
     const hiddenTitleCompleteHtml = renderToStaticMarkup(
       createElement(RunProgressMap, {
@@ -464,6 +369,7 @@ await describe('RunProgressMap primitive', async () => {
     assert.match(hiddenTitleCompleteHtml, /data-run-progress-header-reserved=""/);
     assert.doesNotMatch(hiddenTitleCompleteHtml, /data-run-progress-summary=""/);
     assert.doesNotMatch(hiddenTitleCompleteHtml, /2 \/ 2 done/);
+    assert.doesNotMatch(hiddenTitleCompleteHtml, /0 active|0 queued|0 errors/);
 
     // Completed 0-error flat run WITH completeSummary renders the quiet completion summary cleanly
     const completeSummaryHtml = renderToStaticMarkup(
@@ -494,15 +400,5 @@ await describe('RunProgressMap primitive', async () => {
     assert.ok(partialNoErrorsHtml.includes('1 / 4 done'));
     assert.ok(partialNoErrorsHtml.includes('3 queued'));
     assert.doesNotMatch(partialNoErrorsHtml, /0 active|0 errors/);
-
-    // Invalid lane count fails closed
-    const invalidLaneHtml = renderToStaticMarkup(
-      createElement(RunProgressMap, {
-        title: 'Bad lane',
-        plannedTotal: 4,
-        lanes: [{ id: 'bad', title: 'Broken', plannedTotal: -3 }],
-      }),
-    );
-    assert.match(invalidLaneHtml, /data-run-progress-invalid=""/);
   });
 });

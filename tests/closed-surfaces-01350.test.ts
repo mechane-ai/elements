@@ -194,17 +194,9 @@ await describe('0.135.0 closed surfaces, branded columns, and collectionSurface 
     const surface = runProgressSurface<RunBundle>({
       title: 'Run progress',
       plannedTotal: (run) => run.total,
-      lanes: (run) => [
-        {
-          id: 'arena',
-          title: 'Arena matches',
-          summary: `${run.completed} / ${run.total}`,
-          plannedTotal: run.total,
-          items: [
-            { id: 'j1', label: 'alpha vs gamma', state: 'positive', shortLabel: 'W' },
-            { id: 'j2', label: 'beta vs gamma', state: 'running' },
-          ],
-        },
+      items: [
+        { id: 'j1', label: 'alpha vs gamma', state: 'positive', shortLabel: 'W' },
+        { id: 'j2', label: 'beta vs gamma', state: 'running' },
       ],
     });
 
@@ -276,7 +268,7 @@ await describe('0.135.0 closed surfaces, branded columns, and collectionSurface 
     assert.match(overviewHtml, /data-mechane-surface-kind="progress"/);
     assert.match(overviewHtml, /data-mechane-bleed="inset"/);
     assert.match(overviewHtml, /data-mechane-run-progress-map=""/);
-    assert.ok(overviewHtml.includes('Arena matches'));
+    assert.ok(overviewHtml.includes('alpha vs gamma'));
     assert.ok(overviewHtml.includes('Active jobs'));
   });
 
@@ -365,7 +357,7 @@ await describe('0.135.0 closed surfaces, branded columns, and collectionSurface 
     );
 
     assert.match(tableHtml, /data-mechane-benchmark-cell="compared"/);
-    assert.match(tableHtml, /data-mechane-outcome-strip="summary"/);
+    assert.match(tableHtml, /data-mechane-outcome-strip="bar"/);
     assert.ok(tableHtml.includes('78.4%'));
     assert.ok(tableHtml.includes('+2.6 pp'));
     assert.ok(tableHtml.includes('#2/7'));

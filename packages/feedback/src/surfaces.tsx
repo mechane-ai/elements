@@ -6,7 +6,7 @@ import { createSurface } from '../../foundations/src/surface-descriptor.ts';
 import type { Surface } from '../../foundations/src/surface-descriptor.ts';
 import { colors, radii, spacing } from '../../foundations/src/tokens.stylex.ts';
 import { RunProgressMap } from './run-progress-map.tsx';
-import type { RunProgressCohort, RunProgressItem, RunProgressLane, RunProgressSummary } from './run-progress-map.tsx';
+import type { RunProgressCohort, RunProgressItem, RunProgressSummary } from './run-progress-map.tsx';
 import { Skeleton, SkeletonText } from './skeleton.tsx';
 
 const PLACEHOLDER_ROWS = [0, 1, 2, 3] as const;
@@ -48,7 +48,6 @@ export type RunProgressSurfaceSpec<ParentData = unknown> = {
   readonly plannedTotal: Value<ParentData, number>;
   readonly items?: Value<ParentData, readonly RunProgressItem[] | undefined> | undefined;
   readonly cohorts?: Value<ParentData, readonly RunProgressCohort[] | undefined> | undefined;
-  readonly lanes?: Value<ParentData, readonly RunProgressLane[] | undefined> | undefined;
   readonly summary?: Value<ParentData, RunProgressSummary | undefined> | undefined;
   readonly completeSummary?: Value<ParentData, string | undefined> | undefined;
   readonly emptyLabel?: Value<ParentData, string | undefined> | undefined;
@@ -91,7 +90,6 @@ export function runProgressSurface<ParentData = unknown>(
       const plannedTotal = resolveValue(spec.plannedTotal, parentData);
       const items = spec.items !== undefined ? resolveValue(spec.items, parentData) : undefined;
       const cohorts = spec.cohorts !== undefined ? resolveValue(spec.cohorts, parentData) : undefined;
-      const lanes = spec.lanes !== undefined ? resolveValue(spec.lanes, parentData) : undefined;
       const summary = spec.summary !== undefined ? resolveValue(spec.summary, parentData) : undefined;
       const completeSummary =
         spec.completeSummary !== undefined ? resolveValue(spec.completeSummary, parentData) : undefined;
@@ -105,7 +103,6 @@ export function runProgressSurface<ParentData = unknown>(
           {...(spec.locale !== undefined && { locale: spec.locale })}
           {...(items !== undefined && { items })}
           {...(cohorts !== undefined && { cohorts })}
-          {...(lanes !== undefined && { lanes })}
           {...(summary !== undefined && { summary })}
           {...(completeSummary !== undefined && { completeSummary })}
           {...(emptyLabel !== undefined && { emptyLabel })}

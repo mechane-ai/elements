@@ -22,7 +22,7 @@ const invalidItem: OutcomeStripItem = {
 export type OutcomeStripTypeContracts = readonly [typeof invalidItem, OutcomeStripCellProps];
 
 await describe('OutcomeStripCell primitive', async () => {
-  await test('renders inline aligned pips when categorical items length is <= 8', () => {
+  await test('renders continuous aligned ticks up to 24 items with floating hover card and sr-only summary', () => {
     const html = renderToStaticMarkup(
       createElement(OutcomeStripCell, {
         kind: 'categorical',
@@ -38,13 +38,12 @@ await describe('OutcomeStripCell primitive', async () => {
 
     assert.match(html, /data-mechane-outcome-strip="pips"/);
     assert.equal([...html.matchAll(/data-pip-state="/g)].length, 5);
-    assert.ok(html.includes('>W</li>'));
-    assert.ok(html.includes('>L</li>'));
-    assert.ok(html.includes('>D</li>'));
+    assert.equal([...html.matchAll(/data-outcome-pip-visual=""/g)].length, 5);
+    assert.match(html, /data-mechane-hover-card=""/);
     assert.ok(html.includes('Seed 1 Win, Seed 2 Loss, Seed 3 Draw, Seed 4 Running, Seed 5 Queued'));
   });
 
-  await test('switches to crisp tabular W·D·L summary above 8 items or when counts are supplied', () => {
+  await test('switches to proportional stacked outcome bar above 24 items or when counts are supplied, and supports overflow="recent"', () => {
     const countsHtml = renderToStaticMarkup(
       createElement(OutcomeStripCell, {
         kind: 'categorical',
@@ -52,39 +51,46 @@ await describe('OutcomeStripCell primitive', async () => {
       }),
     );
 
-    assert.match(countsHtml, /data-mechane-outcome-strip="summary"/);
-    assert.ok(countsHtml.includes('24W'));
-    assert.ok(countsHtml.includes('4D'));
-    assert.ok(countsHtml.includes('12L'));
-    assert.match(countsHtml, /data-outcome-strip-errors=""[^>]*>1×<\/span>/);
+    assert.match(countsHtml, /data-mechane-outcome-strip="bar"/);
+    assert.match(countsHtml, /data-outcome-strip-bar=""/);
+    assert.match(countsHtml, /data-outcome-strip-error-segment=""/);
+    assert.match(countsHtml, /data-mechane-hover-card=""/);
+    assert.ok(countsHtml.includes('24 wins, 4 draws, 12 losses, 1 error'));
 
-    const manyItems: readonly OutcomeStripItem[] = Array.from({ length: 10 }, (_, idx) => ({
+    const manyItems: readonly OutcomeStripItem[] = Array.from({ length: 30 }, (_, idx) => ({
       id: `i-${idx}`,
-      state: idx < 6 ? 'positive' : idx < 9 ? 'negative' : 'failed',
+      state: idx < 18 ? 'positive' : idx < 29 ? 'negative' : 'failed',
     }));
 
-    const autoSummaryHtml = renderToStaticMarkup(
+    const autoBarHtml = renderToStaticMarkup(
       createElement(OutcomeStripCell, { kind: 'categorical', items: manyItems }),
     );
 
-    assert.match(autoSummaryHtml, /data-mechane-outcome-strip="summary"/);
-    assert.ok(autoSummaryHtml.includes('6W'));
-    assert.ok(autoSummaryHtml.includes('3L'));
-    assert.match(autoSummaryHtml, /data-outcome-strip-errors=""[^>]*>1×<\/span>/);
+    assert.match(autoBarHtml, /data-mechane-outcome-strip="bar"/);
+    assert.match(autoBarHtml, /data-outcome-strip-bar=""/);
+    assert.match(autoBarHtml, /data-outcome-strip-error-segment=""/);
+    assert.ok(autoBarHtml.includes('18 wins, 11 losses, 1 error'));
 
-    // Queued-only and canceled counts render N○ / N— without misleading 0W · 0L
+    const recentHtml = renderToStaticMarkup(
+      createElement(OutcomeStripCell, { kind: 'categorical', items: manyItems, overflow: 'recent' }),
+    );
+
+    assert.match(recentHtml, /data-mechane-outcome-strip="pips"/);
+    assert.equal([...recentHtml.matchAll(/data-outcome-pip-visual=""/g)].length, 24);
+    assert.match(recentHtml, /data-outcome-strip-overflow-count=""[^>]*>\+6<\/span>/);
+
+    // Queued-only and canceled counts keep accessible descriptions without misleading 0 wins / 0 losses
     const queuedOnlyHtml = renderToStaticMarkup(
       createElement(OutcomeStripCell, {
         kind: 'categorical',
-        items: Array.from({ length: 9 }, (_, idx) => ({ id: `q-${idx}`, state: 'queued' as const })),
+        items: Array.from({ length: 26 }, (_, idx) => ({ id: `q-${idx}`, state: 'queued' as const })),
       }),
     );
 
-    assert.match(queuedOnlyHtml, /data-mechane-outcome-strip="summary"/);
-    assert.ok(queuedOnlyHtml.includes('9○'));
-    assert.ok(queuedOnlyHtml.includes('9 queued'));
-    assert.ok(!queuedOnlyHtml.includes('0W'));
-    assert.ok(!queuedOnlyHtml.includes('0L'));
+    assert.match(queuedOnlyHtml, /data-mechane-outcome-strip="bar"/);
+    assert.ok(queuedOnlyHtml.includes('26 queued'));
+    assert.ok(!queuedOnlyHtml.includes('0 wins'));
+    assert.ok(!queuedOnlyHtml.includes('0 losses'));
 
     const canceledHtml = renderToStaticMarkup(
       createElement(OutcomeStripCell, {
@@ -93,11 +99,10 @@ await describe('OutcomeStripCell primitive', async () => {
       }),
     );
 
-    assert.ok(canceledHtml.includes('3○'));
-    assert.ok(canceledHtml.includes('4—'));
+    assert.match(canceledHtml, /data-mechane-outcome-strip="bar"/);
     assert.ok(canceledHtml.includes('3 queued, 4 canceled'));
 
-    // Retrying pip uses distinct ↻ glyph; nonfinite / negative counts show Invalid value
+    // Running and retrying ticks preserve explicit state attributes; nonfinite / negative counts show Invalid value
     const retryingPipHtml = renderToStaticMarkup(
       createElement(OutcomeStripCell, {
         kind: 'categorical',
@@ -108,8 +113,8 @@ await describe('OutcomeStripCell primitive', async () => {
       }),
     );
 
-    assert.ok(retryingPipHtml.includes('>●</li>'));
-    assert.ok(retryingPipHtml.includes('>↻</li>'));
+    assert.match(retryingPipHtml, /data-pip-state="running"/);
+    assert.match(retryingPipHtml, /data-pip-state="retrying"/);
 
     const nonfiniteCountsHtml = renderToStaticMarkup(
       createElement(OutcomeStripCell, {

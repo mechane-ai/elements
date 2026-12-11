@@ -68,11 +68,25 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
       canonicalRecipe: 'searchable-collection',
     },
     collectionSurface: {
-      task: 'Create a full-bleed opaque collection Surface with owned DataTable chrome, branded tableColumns.*, and automatic column-matched placeholders.',
+      task: 'Create a full-bleed opaque collection Surface with owned DataTable chrome, branded tableColumns.*, optional compact density, and automatic column-matched placeholders.',
       ownerHost: 'CollectionPage',
       preferredImport: '@mechane-ai/elements/collections',
       safetyTier: 'safe',
       canonicalRecipe: 'searchable-collection',
+    },
+    tableSectionsSurface: {
+      task: 'Create a full-bleed opaque Surface stacking multiple titled, divider-separated DataTable sections (compact 38px rows, aligned primary columns, branded tableColumns.*, and whole-row actions) inside RecordPage, WorkspacePage, or CollectionPage.',
+      ownerHost: 'RecordPage',
+      preferredImport: '@mechane-ai/elements/collections',
+      safetyTier: 'safe',
+      canonicalRecipe: 'live-run-detail',
+    },
+    defineTableSection: {
+      task: 'Type-check a single heterogeneous DataTable section entry for tableSectionsSurface with full per-section Row inference.',
+      ownerHost: 'RecordPage',
+      preferredImport: '@mechane-ai/elements/collections',
+      safetyTier: 'safe',
+      canonicalRecipe: 'live-run-detail',
     },
     detailsSurface: {
       task: 'Create an inset opaque detail Surface backed by detailItems.* with an optional collapsed-by-default rawPayload JsonViewer.',
@@ -116,7 +130,7 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
   },
   '@mechane-ai/elements/feedback': {
     runProgressSurface: {
-      task: 'Create an inset opaque RunProgressMap Surface with swim lanes, tiles, packed grids, or cohorts and automatic sole-tab title coordination.',
+      task: 'Create an inset opaque RunProgressMap Surface with tiles, packed grids, or cohorts and automatic sole-tab title coordination.',
       ownerHost: 'RecordPage',
       preferredImport: '@mechane-ai/elements/feedback',
       safetyTier: 'safe',

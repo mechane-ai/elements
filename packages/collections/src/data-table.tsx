@@ -33,7 +33,7 @@ export type DataTablePlaceholderColumn<Row = unknown> =
 
 export type DataTablePlaceholderProps<Row = unknown> = Pick<
   DataTableProps<object>,
-  'caption' | 'hideCaption' | 'hideHeaders' | 'rowSizing' | 'window' | 'footer' | 'pagination'
+  'caption' | 'hideCaption' | 'hideHeaders' | 'rowSizing' | 'density' | 'window' | 'footer' | 'pagination'
 > & {
   readonly columns: ReadonlyArray<DataTablePlaceholderColumn<Row>>;
   readonly rows?: number;
@@ -124,6 +124,7 @@ export type DataTableProps<Row> = OptionalSelection<Row> &
     | 'hideCaption'
     | 'hideHeaders'
     | 'rowSizing'
+    | 'density'
     | 'window'
     | 'endContent'
     | 'onEndReached'

@@ -184,3 +184,14 @@ export function withColumnSortable<Row>(column: DataTableColumn<Row>, canSort: b
 
   return createInternalTableColumn({ ...internal, canSort });
 }
+
+/** Internal helper to derive a new registered `DataTableColumn` with a default width when none was set. */
+export function withColumnWidth<Row>(column: DataTableColumn<Row>, width: number): DataTableColumn<Row> {
+  const internal = resolveTableColumn(column);
+
+  if (internal.width !== undefined) {
+    return column;
+  }
+
+  return createInternalTableColumn({ ...internal, width });
+}

@@ -26,8 +26,8 @@ import {
   tableWidths,
   viewportStyles,
 } from './data-table-layout.tsx';
-import type { DataTableColumn, RowSizing } from './data-table-layout.tsx';
-import { selectionColumnWidth, tableStyles as styles } from './data-table-styles.ts';
+import type { DataTableColumn, DataTableDensity, RowSizing } from './data-table-layout.tsx';
+import { COMPACT_ROW_HEIGHT, selectionColumnWidth, tableStyles as styles } from './data-table-styles.ts';
 import { isRowActionAvailable, RowTrigger } from './data-table-trigger.tsx';
 import type { DataTableRowAction } from './data-table-trigger.tsx';
 import type { SelectionScope } from './selection.ts';
@@ -119,6 +119,7 @@ export type TableRowsProps<Row> = SortProperties<Row> &
     readonly hideCaption?: boolean;
     readonly hideHeaders?: boolean;
     readonly rowSizing?: RowSizing;
+    readonly density?: DataTableDensity | undefined;
     readonly window?: DataTableWindow;
     readonly endContent?: ReactNode;
     readonly onEndReached?: () => void;
@@ -182,6 +183,7 @@ export function TableRows<Row extends object>({
   hideCaption = true,
   hideHeaders = false,
   rowSizing = 'fixed',
+  density = 'regular',
   window,
   endContent,
   onEndReached,
@@ -262,12 +264,14 @@ export function TableRows<Row extends object>({
     return () => observer.disconnect();
   }, [window, hideCaption, hideHeaders]);
 
+  const isCompactDensity = density === 'compact';
+  const defaultRowHeight = isCompactDensity ? COMPACT_ROW_HEIGHT : tableGeometry.rowHeight;
   const rowWindow = useRowWindow({
     isEnabled: window !== undefined,
     viewport,
     count: rows.length,
     keyOf: (index) => rowIds[index] ?? String(index),
-    estimate: rowSizing === 'fixed' ? tableGeometry.rowHeight : (window?.estimatedRowHeight ?? tableGeometry.rowHeight),
+    estimate: rowSizing === 'fixed' ? defaultRowHeight : (window?.estimatedRowHeight ?? defaultRowHeight),
     margin: headerHeight,
     // The Tab stop's row, and the focused row with its neighbors, stay rendered so Tab continues from them.
     keep: () => [rovingTabStopIndex, focusedIndex - 1, focusedIndex, focusedIndex + 1],
@@ -506,6 +510,7 @@ export function TableRows<Row extends object>({
                   }}
                   {...stylex.props(
                     styles.row,
+                    isCompactDensity && styles.rowCompact,
                     rowIsActionable && styles.actionable,
                     (selectedIds?.has(row.id) === true || activeRowId === row.id) && styles.selected,
                   )}
@@ -529,6 +534,7 @@ export function TableRows<Row extends object>({
                       <TableCellContent
                         role={column.role}
                         isFixed={rowSizing === 'fixed'}
+                        isCompact={isCompactDensity}
                         shouldTruncate={column.shouldTruncate}
                       >
                         {column.cell(row.original)}
@@ -548,7 +554,11 @@ export function TableRows<Row extends object>({
                           column.width !== undefined && styles.width(column.width),
                           !isVirtualized &&
                             column.width === undefined &&
-                            (isCompactIntrinsicRole(column.role) ? styles.compactColumn : styles.flexibleCell),
+                            (column.isFlexibleTrack === true
+                              ? styles.flexibleColumn
+                              : isCompactIntrinsicRole(column.role)
+                                ? styles.compactColumn
+                                : styles.flexibleCell),
                           column.isSecondary === true && styles.secondary,
                         )}
                       >
@@ -559,6 +569,7 @@ export function TableRows<Row extends object>({
                             row={row.original}
                             action={activeRowAction}
                             isActive={activeRowId === row.id}
+                            isCompact={isCompactDensity}
                           >
                             {cell}
                           </RowTrigger>
@@ -594,6 +605,7 @@ export function TableRows<Row extends object>({
     'aria-busy': resultStatus === 'pending' || undefined,
     'aria-rowcount': window === undefined ? undefined : Math.max(1, rows.length) + 1,
     'data-mechane-table': '',
+    'data-density': density,
     ...stylex.props(
       styles.table,
       isVirtualized ? styles.fixed : styles.auto,
