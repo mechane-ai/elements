@@ -1,6 +1,6 @@
 {
   "name": "@mechane-ai/elements",
-  "version": "0.142.0",
+  "version": "0.142.1",
   "description": "mechane elements — React components for applications, AI interfaces, and analytical graphics",
   "license": "Apache-2.0",
   "repository": {

@@ -5,6 +5,7 @@ import { describe, test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { WorkbenchPage, readingSurface, workbenchSurface } from '../packages/layout/src/index.ts';
+import { buildCompactOverflowItems, isPinnedTabTool } from '../packages/layout/src/page-host.tsx';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -135,5 +136,30 @@ await describe('0.141.0 double-bar editorial workbench primitives', async () => 
     assert.match(navSource, /containerName:\s*'tab-bar'/);
     const hostSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/page-host.tsx'), 'utf8');
     assert.match(hostSource, /@container tab-bar \(max-width: 560px\)/);
+  });
+
+  await test('compact tab tools keep mutate and copy tools pinned and propagate disabled state from collapsed menus', () => {
+    assert.equal(isPinnedTabTool({ kind: 'mutate', label: 'Publish', emphasis: 'quiet', onRun: async () => {} }), true);
+    assert.equal(isPinnedTabTool({ kind: 'copy', label: 'Copy link', value: 'https://example.com' }), true);
+    assert.equal(isPinnedTabTool({ kind: 'local', label: 'Edit', emphasis: 'quiet', onAction: () => {} }), false);
+
+    const overflow = buildCompactOverflowItems([
+      {
+        kind: 'menu',
+        label: 'Revisions',
+        isDisabled: true,
+        items: [
+          { id: 'r1', label: 'Rev 1', onSelect: () => {} },
+          { id: 'r2', label: 'Rev 2', isDisabled: false, onSelect: () => {} },
+        ],
+      },
+      { kind: 'local', label: 'Edit', onAction: () => {} },
+    ]);
+
+    assert.equal(overflow.length, 3);
+    assert.equal(overflow[0]?.isDisabled, true);
+    assert.equal(overflow[1]?.isDisabled, true);
+    assert.equal(overflow[2]?.label, 'Edit');
+    assert.equal(overflow[2]?.isDisabled, undefined);
   });
 });

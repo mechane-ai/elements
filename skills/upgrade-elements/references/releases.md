@@ -2,6 +2,10 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.142.1
+
+No breaking changes for application code. elements `0.142.1` preserves canonical action behavior when tabbed `SingleBody.tools` collapse at narrow widths: `mutate` and `copy` tools stay pinned so they never bypass `MutationButton` confirmation/pending/error handling or `CopyValue` feedback, and collapsed `menu` tools propagate parent `isDisabled` to their flattened items.
+
 ## 0.142.0
 
 elements `0.142.0` retires `WorkHeartbeat` from `@mechane-ai/elements/kits/research` and neutralizes public agent-evaluation recipes (`live-run-detail`, `matchup-matrix`, and `replay-workbench`).

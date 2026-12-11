@@ -495,12 +495,12 @@ function renderViewTool(tool: ViewTool): ReactNode {
   return renderSingleAction(tool);
 }
 
-function isPinnedTabTool(tool: ViewTool): boolean {
+export function isPinnedTabTool(tool: ViewTool): boolean {
+  if (tool.kind === 'mutate' || tool.kind === 'copy') {
+    return true;
+  }
   if (tool.kind === 'local') {
     return tool.presentation === 'icon' || tool.emphasis === 'primary' || tool.isPrimary === true;
-  }
-  if (tool.kind === 'mutate') {
-    return tool.emphasis === 'primary' || tool.isPrimary === true;
   }
   if (tool.kind === 'menu') {
     return tool.presentation === 'icon';
@@ -508,7 +508,7 @@ function isPinnedTabTool(tool: ViewTool): boolean {
   return false;
 }
 
-function buildCompactOverflowItems(tools: ReadonlyArray<ViewTool>): ReadonlyArray<PageActionMenuItem> {
+export function buildCompactOverflowItems(tools: ReadonlyArray<ViewTool>): ReadonlyArray<PageActionMenuItem> {
   const items: PageActionMenuItem[] = [];
   let needsSeparator = false;
 
@@ -530,9 +530,11 @@ function buildCompactOverflowItems(tools: ReadonlyArray<ViewTool>): ReadonlyArra
 
     if (tool.kind === 'menu') {
       tool.items.forEach((menuItem, itemIndex) => {
+        const isDisabled = tool.isDisabled === true || menuItem.isDisabled === true;
         items.push({
           ...menuItem,
           id: `compact-menu-${index}-${menuItem.id}`,
+          ...(isDisabled && { isDisabled: true }),
           separatorBefore: itemIndex === 0 ? needsSeparator || menuItem.separatorBefore : menuItem.separatorBefore,
         });
       });
@@ -547,20 +549,6 @@ function buildCompactOverflowItems(tools: ReadonlyArray<ViewTool>): ReadonlyArra
         isDisabled: tool.isDisabled,
         separatorBefore: needsSeparator,
         onSelect: () => tool.onAction(),
-      });
-      needsSeparator = false;
-      continue;
-    }
-
-    if (tool.kind === 'mutate') {
-      items.push({
-        id: `compact-mutate-${index}`,
-        label: tool.label,
-        isDisabled: tool.isDisabled,
-        separatorBefore: needsSeparator,
-        onSelect: () => {
-          void tool.onRun();
-        },
       });
       needsSeparator = false;
       continue;
