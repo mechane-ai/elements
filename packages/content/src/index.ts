@@ -21,5 +21,11 @@ export type { TraceStatus, TraceRootProps, TraceGroupProps, TraceItemProps } fro
 export { Trace } from './trace.tsx';
 export type { ViewportAspectRatio, ViewportFrameProps, ViewportFrameState } from './viewport-frame.tsx';
 export { ViewportFrame } from './viewport-frame.tsx';
-export type { PlaybackBinding, ViewportSize, ViewportSurfaceSpec } from './surfaces.tsx';
+export type {
+  PlaybackBinding,
+  ViewportRailSpec,
+  ViewportRailWidth,
+  ViewportSize,
+  ViewportSurfaceSpec,
+} from './surfaces.tsx';
 export { viewportSurface } from './surfaces.tsx';

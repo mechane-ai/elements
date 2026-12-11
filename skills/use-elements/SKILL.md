@@ -7,7 +7,7 @@ description:
 
 # Build with elements
 
-`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.135.0).
+`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.136.0).
 Explorable-essay and lesson authoring workflows (`plan-lesson`, `write-explainer`, `review-explainer`, and the
 `/lesson`, `/scene`, `/article`, `/mdx` teaching entries) are explicit opt-in workflows—do not reach for them when
 building an ordinary application screen.
@@ -94,20 +94,20 @@ and by `mechane/closed-page-body`.
 Page `body` accepts only opaque `Surface<Kind, Data>` descriptors backed by a private `WeakMap` (no `*(node: ReactNode)`
 overloads). Every surface derives its own geometry-matched loading skeleton automatically:
 
-| Surface factory       | Entry                              | Purpose                                                                |
-| --------------------- | ---------------------------------- | ---------------------------------------------------------------------- |
-| `collectionSurface`   | `@mechane-ai/elements/collections` | Full-bleed table/list with header-fused search, filters, and `actions` |
-| `detailsSurface`      | `@mechane-ai/elements/collections` | Branded `detailItems.*` list + collapsed `rawPayload` JSON             |
-| `metricsSurface`      | `@mechane-ai/elements/collections` | Flat inset `MetricGrid` summary strip (`1–4` metrics)                  |
-| `runProgressSurface`  | `@mechane-ai/elements/feedback`    | Inset `RunProgressMap` swim lanes, tiles, packed grids, or cohorts     |
-| `chartSurface`        | `@mechane-ai/elements/charts`      | Named chart (`curve`, `bar`, `line`, `area`, `scatter`, etc.)          |
-| `matrixSurface`       | `@mechane-ai/elements/charts`      | Interactive `Matrix` (`cellValues="auto"`, cell/axis actions)          |
-| `statusMatrixSurface` | `@mechane-ai/elements/charts`      | Interactive `StatusMatrix` (also exported from `/charts/matrix`)       |
-| `formSurface`         | `@mechane-ai/elements/forms`       | Host-owned edit transaction (`recordKey`, lock, focus return)          |
-| `readingSurface`      | `@mechane-ai/elements/layout`      | Bounded-measure prose, markdown, or structured reading                 |
-| `viewportSurface`     | `@mechane-ai/elements/content`     | Full-bleed replay/media/canvas stage with playback controls            |
-| `conversationSurface` | `@mechane-ai/elements/ai`          | Transcript, prompt input, tool activity, approvals                     |
-| `workbenchSurface`    | `@mechane-ai/elements/layout`      | Primary viewport/chart/table + closed-by-default rail                  |
+| Surface factory       | Entry                              | Purpose                                                                                       |
+| --------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------- |
+| `collectionSurface`   | `@mechane-ai/elements/collections` | Full-bleed table/list with header-fused search, filters, and `actions`                        |
+| `detailsSurface`      | `@mechane-ai/elements/collections` | Branded `detailItems.*` list + collapsed `rawPayload` JSON                                    |
+| `metricsSurface`      | `@mechane-ai/elements/collections` | Flat inset `MetricGrid` summary strip (`1–4` metrics)                                         |
+| `runProgressSurface`  | `@mechane-ai/elements/feedback`    | Inset `RunProgressMap` swim lanes, tiles, packed grids, or cohorts                            |
+| `chartSurface`        | `@mechane-ai/elements/charts`      | Named chart (`curve`, `bar`, `line`, `area`, `scatter`, etc.)                                 |
+| `matrixSurface`       | `@mechane-ai/elements/charts`      | Interactive `Matrix` (`cellValues="auto"`, cell/axis actions)                                 |
+| `statusMatrixSurface` | `@mechane-ai/elements/charts`      | Interactive `StatusMatrix` (also exported from `/charts/matrix`)                              |
+| `formSurface`         | `@mechane-ai/elements/forms`       | Host-owned edit transaction (`recordKey`, lock, focus return)                                 |
+| `readingSurface`      | `@mechane-ai/elements/layout`      | Bounded-measure prose, markdown, or structured reading                                        |
+| `viewportSurface`     | `@mechane-ai/elements/content`     | Replay/media/canvas stage (`fill`, fixed ratio, or `intrinsic` theater with `rail` & `below`) |
+| `conversationSurface` | `@mechane-ai/elements/ai`          | Transcript, prompt input, tool activity, approvals                                            |
+| `workbenchSurface`    | `@mechane-ai/elements/layout`      | Primary viewport/chart/table + closed-by-default rail                                         |
 
 **Body structure:**
 

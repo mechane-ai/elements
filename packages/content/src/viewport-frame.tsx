@@ -6,11 +6,11 @@ import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts
 import { hasRenderableNode } from './has-renderable-node.ts';
 import { viewerStyles } from './viewer-styles.ts';
 
-export type ViewportAspectRatio = '16/9' | '16/10' | '4/3' | 'fill';
+export type ViewportAspectRatio = '16/9' | '16/10' | '4/3' | '1/1' | '16:9' | '4:3' | '1:1' | 'fill' | 'intrinsic';
 export type ViewportFrameState = 'pending' | 'ready' | 'failed';
 
 export type ViewportFrameProps = {
-  /** Frame aspect ratio, or `'fill'` to occupy the parent container's height. Defaults to `'16/9'`. */
+  /** Frame aspect ratio, `'fill'` to occupy the parent height, or `'intrinsic'` for unclipped natural flow. Defaults to `'16/9'`. */
   readonly aspectRatio?: ViewportAspectRatio;
   /** Leading header content, such as a title or status indicator. */
   readonly headerStart?: ReactNode;
@@ -32,9 +32,10 @@ export type ViewportFrameProps = {
 };
 
 const styles = stylex.create({
-  root: { display: 'flex', flexDirection: 'column', boxSizing: 'border-box', width: '100%', overflow: 'hidden' },
-  rootIntrinsic: {},
-  rootFill: { height: '100%', minHeight: 0 },
+  root: { display: 'flex', flexDirection: 'column', boxSizing: 'border-box', width: '100%' },
+  rootIntrinsic: { overflow: 'hidden' },
+  rootFlow: { overflow: 'visible' },
+  rootFill: { height: '100%', minHeight: 0, overflow: 'hidden' },
   headerStart: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -74,9 +75,18 @@ const styles = stylex.create({
     overflow: 'hidden',
     backgroundColor: colors.canvas,
   },
+  stageIntrinsic: {
+    position: 'relative',
+    width: '100%',
+    minWidth: 0,
+    overflow: 'visible',
+    backgroundColor: colors.canvas,
+  },
+  stageIntrinsicPending: { minHeight: 240 },
   ratio16x9: { aspectRatio: '16 / 9' },
   ratio16x10: { aspectRatio: '16 / 10' },
   ratio4x3: { aspectRatio: '4 / 3' },
+  ratio1x1: { aspectRatio: '1 / 1' },
   ratioFill: { flex: 1, minHeight: 0 },
   content: {
     position: 'absolute',
@@ -87,6 +97,7 @@ const styles = stylex.create({
     minHeight: 0,
     overflow: 'hidden',
   },
+  contentIntrinsic: { position: 'relative', width: '100%', minWidth: 0 },
   overlay: {
     position: 'absolute',
     inset: 0,
@@ -102,16 +113,26 @@ const styles = stylex.create({
 
 const rootAspectStyles = {
   '16/9': styles.rootIntrinsic,
+  '16:9': styles.rootIntrinsic,
   '16/10': styles.rootIntrinsic,
   '4/3': styles.rootIntrinsic,
+  '4:3': styles.rootIntrinsic,
+  '1/1': styles.rootIntrinsic,
+  '1:1': styles.rootIntrinsic,
   'fill': styles.rootFill,
+  'intrinsic': styles.rootFlow,
 } satisfies Record<ViewportAspectRatio, stylex.StyleXStyles>;
 
 const stageAspectStyles = {
   '16/9': styles.ratio16x9,
+  '16:9': styles.ratio16x9,
   '16/10': styles.ratio16x10,
   '4/3': styles.ratio4x3,
+  '4:3': styles.ratio4x3,
+  '1/1': styles.ratio1x1,
+  '1:1': styles.ratio1x1,
   'fill': styles.ratioFill,
+  'intrinsic': styles.stageIntrinsic,
 } satisfies Record<ViewportAspectRatio, stylex.StyleXStyles>;
 
 function ViewportHeader({
@@ -161,6 +182,7 @@ export function ViewportFrame({
 
   const overlayLabel = hasAccessibleLabel ? trimmedLabel : state === 'failed' ? 'Viewport error' : 'Viewport status';
   const resolvedOverlay = hasPlaceholder ? placeholder : state === 'failed' ? 'Viewport unavailable' : null;
+  const isIntrinsic = aspectRatio === 'intrinsic';
 
   return (
     <div {...stylex.props(viewerStyles.root, styles.root, rootAspectStyles[aspectRatio], xstyle)}>
@@ -171,14 +193,19 @@ export function ViewportFrame({
         aria-label={!isOverlayVisible && hasAccessibleLabel ? trimmedLabel : undefined}
         aria-busy={state === 'pending' || undefined}
         data-state={state}
-        {...stylex.props(styles.stage, stageAspectStyles[aspectRatio])}
+        data-aspect-ratio={aspectRatio}
+        {...stylex.props(
+          isIntrinsic ? styles.stageIntrinsic : styles.stage,
+          !isIntrinsic && stageAspectStyles[aspectRatio],
+          isIntrinsic && isOverlayVisible && styles.stageIntrinsicPending,
+        )}
       >
         <div
           ref={stageRef}
           data-mechane-viewport-stage=""
           aria-hidden={isOverlayVisible || undefined}
           inert={isOverlayVisible}
-          {...stylex.props(styles.content)}
+          {...stylex.props(isIntrinsic ? styles.contentIntrinsic : styles.content)}
         >
           {children}
         </div>

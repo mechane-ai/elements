@@ -2,6 +2,17 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.136.0
+
+No breaking changes for application code. elements `0.136.0` adds first-class theater layout composition to `viewportSurface` (`aspectRatio: 'intrinsic'`, height-matched scrollable `rail`, and full-width `below` slots) so replay and media pages can pair a stage, an activity/chat feed rail, and a scoreboard underneath cleanly under `--max-unsafe=0` with zero consumer CSS.
+
+### Adopt
+
+- **`viewportSurface` theater layout (`@mechane-ai/elements/content`):**
+  - `aspectRatio: 'intrinsic'` (alongside existing `'16/9' | '16/10' | '4/3' | 'fill'` and `'16:9' | '4:3' | '1:1' | '1/1'`): renders the stage in natural unclipped flow height without `position: absolute; inset: 0; overflow: hidden`. Defaults to `'intrinsic'` automatically when `rail` or `below` is supplied unless an explicit aspect ratio is passed; existing callers without `rail`/`below` keep `'fill'`.
+  - `rail?: Value<Data, ViewportRailSpec | null | undefined>` (`{ label, header?, body, footer?, width?: 'sm' | 'md' | 'lg' }`): renders a responsive 2-column CSS Grid theater (`minmax(0, 1fr)` + `300px` / `360px` / `420px`, collapsing to `1fr` below `1024px`) with an `<aside aria-label={rail.label}>` that matches the stage's exact height on desktop (and switches to a bounded `440px` scrollable panel on mobile) with fixed header/footer hairlines and an `overflow-y: auto` body. Returning `null` or `undefined` omits `<aside>` so the stage spans full width.
+  - `below?: Value<Data, ReactNode>`: renders a full-width unclipped section beneath the stage (and optional rail) for scoreboards, legends, or turn summaries.
+
 ## 0.135.0
 
 No breaking changes for application code. elements `0.135.0` completes closed-descriptor composition for multi-scale evaluation pages under `--max-unsafe=0`: adding `statusMatrixSurface`, `runProgressSurface`, `SingleBody.summary` (`metricsSurface`), branded `tableColumns.benchmark` and `tableColumns.outcomeStrip`, and `CollectionSurfaceSpec.actions` with automatic tab-bar hoisting.

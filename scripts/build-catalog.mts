@@ -107,7 +107,7 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
   },
   '@mechane-ai/elements/content': {
     viewportSurface: {
-      task: 'Create a bounded full-bleed viewport Surface for canvas, WebGL, media, or isolated iframes with ResizeObserver measurement and integrated playback controls.',
+      task: 'Create a bounded full-bleed viewport Surface for canvas, WebGL, media, or replay stages with ResizeObserver measurement, intrinsic flow, height-matched theater rail, below slot, and integrated playback controls.',
       ownerHost: 'WorkbenchPage',
       preferredImport: '@mechane-ai/elements/content',
       safetyTier: 'safe',
