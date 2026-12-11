@@ -7,13 +7,13 @@ import { WorkbenchPage, workbenchSurface } from '@mechane-ai/elements/layout';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-export type ReplayScore = { readonly blue: number; readonly red: number };
+export type ReplayScore = { readonly agentA: number; readonly agentB: number };
 
-export type ReplayMatch = {
+export type ReplayMatchup = {
   readonly id: string;
   readonly title: string;
-  readonly blueEntrant: string;
-  readonly redEntrant: string;
+  readonly agentA: string;
+  readonly agentB: string;
   readonly outcomeLabel: string;
   readonly outcomeTone: 'neutral' | 'positive' | 'warning' | 'negative';
   readonly stageState: ViewportFrameState;
@@ -24,16 +24,16 @@ export type ReplayMatch = {
 };
 
 export type ReplayWorkbenchProps = {
-  readonly read: PageRead<ReplayMatch>;
+  readonly read: PageRead<ReplayMatchup>;
   readonly runHref: string;
   readonly onBack?: () => void;
-  readonly renderStage: (match: ReplayMatch, tick: number, viewport: ViewportSize) => ReactNode;
+  readonly renderStage: (matchup: ReplayMatchup, tick: number, viewport: ViewportSize) => ReactNode;
 };
 
 const PLAYBACK_SPEEDS = [0.5, 1, 2, 4] as const;
 
 /**
- * Full-height match replay workbench built with `WorkbenchPage` + `workbenchSurface` pairing a measured
+ * Full-height matchup replay workbench built with `WorkbenchPage` + `workbenchSurface` pairing a measured
  * `viewportSurface` (with integrated timeline scrubber, playback controls, and live score facts) alongside a
  * default-closed `conversationSurface` transcript inspector rail.
  */
@@ -45,26 +45,26 @@ export function ReplayWorkbench({ read, runHref, onBack, renderStage }: ReplayWo
   return (
     <WorkbenchPage
       back={{ label: 'Run', href: runHref, ...(onBack !== undefined && { onBack }) }}
-      title={(match) => match.title}
+      title={(matchup) => matchup.title}
       read={read}
       errorTitle="Could not load replay"
-      status={(match) => ({ label: match.outcomeLabel, tone: match.outcomeTone })}
-      actions={(match) => [{ kind: 'copy', label: 'Copy match ID', value: match.id }]}
+      status={(matchup) => ({ label: matchup.outcomeLabel, tone: matchup.outcomeTone })}
+      actions={(matchup) => [{ kind: 'copy', label: 'Copy matchup ID', value: matchup.id }]}
       body={{
         kind: 'single',
-        surface: workbenchSurface<ReplayMatch>({
-          surface: viewportSurface<ReplayMatch>({
-            label: 'Match replay',
+        surface: workbenchSurface<ReplayMatchup>({
+          surface: viewportSurface<ReplayMatchup>({
+            label: 'Matchup replay',
             aspectRatio: 'fill',
-            state: (match) => match.stageState,
-            render: (match, viewport) => renderStage(match, tick, viewport),
-            playback: (match) => ({
-              position: Math.min(tick, match.maxTick),
-              range: [0, match.maxTick],
+            state: (matchup) => matchup.stageState,
+            render: (matchup, viewport) => renderStage(matchup, tick, viewport),
+            playback: (matchup) => ({
+              position: Math.min(tick, matchup.maxTick),
+              range: [0, matchup.maxTick],
               step: 1,
               isPlaying,
-              readout: `Tick ${Math.min(tick, match.maxTick)} / ${match.maxTick}`,
-              ...(match.markers !== undefined && { markers: match.markers }),
+              readout: `Tick ${Math.min(tick, matchup.maxTick)} / ${matchup.maxTick}`,
+              ...(matchup.markers !== undefined && { markers: matchup.markers }),
               onSeek: (next) => {
                 setTick(next);
               },
@@ -80,10 +80,10 @@ export function ReplayWorkbench({ read, runHref, onBack, renderStage }: ReplayWo
               },
             }),
             facts: [
-              { label: 'Blue', value: (match) => match.blueEntrant },
-              { label: 'Red', value: (match) => match.redEntrant },
-              { label: 'Blue score', value: (match) => match.scoreAt(Math.min(tick, match.maxTick)).blue },
-              { label: 'Red score', value: (match) => match.scoreAt(Math.min(tick, match.maxTick)).red },
+              { label: 'Agent A', value: (matchup) => matchup.agentA },
+              { label: 'Agent B', value: (matchup) => matchup.agentB },
+              { label: 'Agent A score', value: (matchup) => matchup.scoreAt(Math.min(tick, matchup.maxTick)).agentA },
+              { label: 'Agent B score', value: (matchup) => matchup.scoreAt(Math.min(tick, matchup.maxTick)).agentB },
             ],
           }),
           inspector: {
@@ -91,11 +91,11 @@ export function ReplayWorkbench({ read, runHref, onBack, renderStage }: ReplayWo
             backLabel: 'Close',
             body: {
               kind: 'single',
-              surface: conversationSurface<ReplayMatch>({
-                label: 'Match transcript',
-                data: (match) => match.messagesUpTo(Math.min(tick, match.maxTick)),
+              surface: conversationSurface<ReplayMatchup>({
+                label: 'Matchup transcript',
+                data: (matchup) => matchup.messagesUpTo(Math.min(tick, matchup.maxTick)),
                 emptyTitle: 'No messages yet',
-                emptyMessage: 'Messages appear as agents act during the match.',
+                emptyMessage: 'Messages appear as agents act during the matchup.',
               }),
             },
           },

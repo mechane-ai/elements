@@ -4,17 +4,17 @@ import type { FreshnessState, PageRead } from '@mechane-ai/elements/feedback';
 import { WorkspacePage } from '@mechane-ai/elements/layout';
 
 export type MatchupMatrixSnapshot = {
-  readonly arenaName: string;
-  readonly entrantCount: number;
+  readonly suiteName: string;
+  readonly agentCount: number;
   readonly scoredPairs: number;
-  readonly totalMatches: number;
+  readonly totalMatchups: number;
   readonly matrix: MatrixData;
 };
 
 export type MatchupMatrixProps = {
   readonly read: PageRead<MatchupMatrixSnapshot>;
-  readonly pairHref: (rowEntrantId: string, columnEntrantId: string) => string;
-  readonly entrantHref?: (entrantId: string) => string;
+  readonly pairHref: (rowAgentId: string, columnAgentId: string) => string;
+  readonly agentHref?: (agentId: string) => string;
   readonly onNavigate?: (href: string) => void;
   readonly freshness?: FreshnessState | undefined;
 };
@@ -22,23 +22,23 @@ export type MatchupMatrixProps = {
 const winRateFormat = { style: 'percent', maximumFractionDigits: 0 } as const;
 
 /**
- * Display head-to-head entrant win rates in `WorkspacePage` + `matrixSurface` with automatic cell value legibility
+ * Display head-to-head agent win rates in `WorkspacePage` + `matrixSurface` with automatic cell value legibility
  * (`cellValues="auto"`), direct cell navigation to the pair breakdown route (with masked/missing cells staying
- * non-interactive), and optional axis navigation to individual entrants.
+ * non-interactive), and optional axis navigation to individual agents.
  */
-export function MatchupMatrix({ read, pairHref, entrantHref, onNavigate, freshness }: MatchupMatrixProps) {
+export function MatchupMatrix({ read, pairHref, agentHref, onNavigate, freshness }: MatchupMatrixProps) {
   return (
     <WorkspacePage
-      title={(snapshot) => `${snapshot.arenaName} matchups`}
+      title={(snapshot) => `${snapshot.suiteName} matchups`}
       read={read}
       {...(freshness !== undefined && { freshness })}
       errorTitle="Could not load matchup matrix"
       body={{
         kind: 'single',
         facts: [
-          { label: 'Entrants', value: (snapshot) => snapshot.entrantCount },
+          { label: 'Agents', value: (snapshot) => snapshot.agentCount },
           { label: 'Scored pairs', value: (snapshot) => snapshot.scoredPairs },
-          { label: 'Matches', value: (snapshot) => snapshot.totalMatches.toLocaleString('en-US') },
+          { label: 'Matchups', value: (snapshot) => snapshot.totalMatchups.toLocaleString('en-US') },
         ],
         surface: matrixSurface<MatchupMatrixSnapshot>({
           title: 'Head-to-head win rate',
@@ -58,23 +58,23 @@ export function MatchupMatrix({ read, pairHref, entrantHref, onNavigate, freshne
               },
             }),
           },
-          ...(entrantHref !== undefined && {
+          ...(agentHref !== undefined && {
             rowAction: {
               kind: 'navigation',
-              href: (entrant) => entrantHref(entrant.id),
-              label: (entrant) => `Open ${entrant.label}`,
+              href: (agent) => agentHref(agent.id),
+              label: (agent) => `Open ${agent.label}`,
               ...(onNavigate !== undefined && {
-                onNavigate: (_entrant, href) => {
+                onNavigate: (_agent, href) => {
                   onNavigate(href);
                 },
               }),
             },
             columnAction: {
               kind: 'navigation',
-              href: (entrant) => entrantHref(entrant.id),
-              label: (entrant) => `Open ${entrant.label}`,
+              href: (agent) => agentHref(agent.id),
+              label: (agent) => `Open ${agent.label}`,
               ...(onNavigate !== undefined && {
-                onNavigate: (_entrant, href) => {
+                onNavigate: (_agent, href) => {
                   onNavigate(href);
                 },
               }),

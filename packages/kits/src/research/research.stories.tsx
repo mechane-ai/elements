@@ -15,18 +15,16 @@ import { MilestonePath } from './milestone-path.tsx';
 import type { ResearchMilestone } from './milestone-path.tsx';
 import { SpecimenDiff } from './specimen-diff.tsx';
 import type { SpecimenDiffRow, SpecimenFilter } from './specimen-diff.tsx';
-import { WorkHeartbeat } from './work-heartbeat.tsx';
-import type { WorkReportItem } from './work-heartbeat.tsx';
 
 const meta = {
   title: 'Kits/Research',
   component: MilestonePath,
-  subcomponents: { FindingCard, SpecimenDiff, WorkHeartbeat },
+  subcomponents: { FindingCard, SpecimenDiff },
   parameters: {
     docs: {
       description: {
         component:
-          'Components for tracking scientific research progression: MilestonePath renders branching breakthroughs and falsified counterexamples; SpecimenDiff pairs before/after examples beside an outcome flip bar; WorkHeartbeat shows active checkpoint freshness; FindingCard frames claims, limitations, metrics, and hover-previewable citations. All data here is synthetic.',
+          'Components for tracking scientific research progression: MilestonePath renders branching breakthroughs and falsified counterexamples; SpecimenDiff pairs before/after examples beside an outcome flip bar; FindingCard frames claims, limitations, metrics, and hover-previewable citations. All data here is synthetic.',
       },
     },
   },
@@ -142,27 +140,6 @@ const syntheticSpecimens: ReadonlyArray<SpecimenDiffRow> = [
   },
 ];
 
-const syntheticWork: ReadonlyArray<WorkReportItem> = [
-  {
-    id: 'job-modal-harvest',
-    title: 'Modal H100 activation harvest (Wave 3)',
-    state: 'running',
-    observedAt: '2026-11-24T04:18:00Z',
-    observedLabel: '32s ago',
-    executionRef: 'modal:scott-73859/w3-j-lens',
-    nextCheckpoint: 'After dev_unseen (86 Qs) finishes',
-    progress: { completed: 2, total: 3, unit: 'banks' },
-  },
-  {
-    id: 'job-ndif-parity',
-    title: 'NDIF local parity check (practice)',
-    state: 'completed',
-    observedAt: '2026-11-24T04:10:00Z',
-    observedLabel: '8m ago',
-    executionRef: 'ndif:practice-10q',
-  },
-];
-
 function ResearchWorkspaceStory(): ReactNode {
   const [selectedMilestone, setSelectedMilestone] = useState<string | null>('w2-bandpass');
   const [filter, setFilter] = useState<SpecimenFilter>('all');
@@ -199,26 +176,23 @@ function ResearchWorkspaceStory(): ReactNode {
         />
       </MetricGrid>
 
-      <ChartGrid layout="hero-aside">
-        <ScatterPlot
-          title="Generalization: dev_fast vs unseen OOS"
-          description="Arms above or on the dashed diagonal transfer cleanly to unseen questions."
-          locale={LOCALE}
-          points={[
-            { id: 'starter', label: 'Starter', x: 0.466, y: 0.372, tone: 'series5' },
-            { id: 'pmi', label: 'Batch PMI', x: 0.551, y: 0.477, tone: 'negative' },
-            { id: 'w1', label: 'W1 Partial-Coda', x: 0.542, y: 0.512, tone: 'series1' },
-            { id: 'w2', label: 'W2 Bandpass', x: 0.644, y: 0.581, tone: 'positive' },
-          ]}
-          x={{ label: 'dev_fast', domain: [0.3, 0.75], format: { style: 'percent', maximumFractionDigits: 0 } }}
-          y={{ label: 'dev_unseen OOS', domain: [0.3, 0.75], format: { style: 'percent', maximumFractionDigits: 0 } }}
-          referenceDiagonal={{ label: 'y = x', aboveLabel: 'Stronger OOS', belowLabel: 'Overfits dev_fast' }}
-          referenceLines={[{ id: 'oracle', label: 'Oracle ceiling', value: 0.674, tone: 'series3' }]}
-          frontier={['starter', 'w1', 'w2']}
-          labeledIds={['starter', 'pmi', 'w1', 'w2']}
-        />
-        <WorkHeartbeat reports={syntheticWork} locale={LOCALE} />
-      </ChartGrid>
+      <ScatterPlot
+        title="Generalization: dev_fast vs unseen OOS"
+        description="Arms above or on the dashed diagonal transfer cleanly to unseen questions."
+        locale={LOCALE}
+        points={[
+          { id: 'starter', label: 'Starter', x: 0.466, y: 0.372, tone: 'series5' },
+          { id: 'pmi', label: 'Batch PMI', x: 0.551, y: 0.477, tone: 'negative' },
+          { id: 'w1', label: 'W1 Partial-Coda', x: 0.542, y: 0.512, tone: 'series1' },
+          { id: 'w2', label: 'W2 Bandpass', x: 0.644, y: 0.581, tone: 'positive' },
+        ]}
+        x={{ label: 'dev_fast', domain: [0.3, 0.75], format: { style: 'percent', maximumFractionDigits: 0 } }}
+        y={{ label: 'dev_unseen OOS', domain: [0.3, 0.75], format: { style: 'percent', maximumFractionDigits: 0 } }}
+        referenceDiagonal={{ label: 'y = x', aboveLabel: 'Stronger OOS', belowLabel: 'Overfits dev_fast' }}
+        referenceLines={[{ id: 'oracle', label: 'Oracle ceiling', value: 0.674, tone: 'series3' }]}
+        frontier={['starter', 'w1', 'w2']}
+        labeledIds={['starter', 'pmi', 'w1', 'w2']}
+      />
 
       <MilestonePath
         title="Research progression & falsified levers"

@@ -17,13 +17,13 @@ interpretability kits:
 An explorable essay is not a kit: it uses the teaching layers in [teaching](teaching.md), which replace the old
 explainers kit. Kit components follow the layering rules in `.dependency-cruiser.cjs` and the conventions above.
 
-| Kit              | Entry                    | Use it for                                                                   |
-| ---------------- | ------------------------ | ---------------------------------------------------------------------------- |
-| Training         | `/kits/training`         | Watching and comparing training runs.                                        |
-| Operations       | `/kits/operations`       | The health, budgets and events of a service.                                 |
-| Evaluation       | `/kits/evaluation`       | Ranking and comparing models on benchmarks.                                  |
-| Interpretability | `/kits/interpretability` | Reading learned features, attribution, attention, logit lens and steering.   |
-| Research         | `/kits/research`         | Tracking research milestones, paired specimen diffs, work reports, findings. |
+| Kit              | Entry                    | Use it for                                                                      |
+| ---------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| Training         | `/kits/training`         | Watching and comparing training runs.                                           |
+| Operations       | `/kits/operations`       | The health, budgets and events of a service.                                    |
+| Evaluation       | `/kits/evaluation`       | Ranking and comparing models on benchmarks.                                     |
+| Interpretability | `/kits/interpretability` | Reading learned features, attribution, attention, logit lens and steering.      |
+| Research         | `/kits/research`         | Tracking research milestones, paired specimen diffs, findings, recorded motion. |
 
 ## Training
 

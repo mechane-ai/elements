@@ -19,14 +19,6 @@ export type {
 } from './specimen-diff.tsx';
 export { SpecimenDiff } from './specimen-diff.tsx';
 export type {
-  WorkHeartbeatLabels,
-  WorkHeartbeatProps,
-  WorkHeartbeatState,
-  WorkProgress,
-  WorkReportItem,
-} from './work-heartbeat.tsx';
-export { WorkHeartbeat } from './work-heartbeat.tsx';
-export type {
   MotionClip,
   MotionArm,
   MotionMoment,

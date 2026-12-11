@@ -6,17 +6,17 @@ import type { ReadState } from '@mechane-ai/elements/feedback';
 import { RecordPage } from '@mechane-ai/elements/layout';
 import type { PageActions } from '@mechane-ai/elements/layout';
 
-export type ArenaRunState = 'queued' | 'running' | 'completed' | 'failed';
-export type ArenaMatchState = 'pending' | 'running' | 'completed' | 'failed';
+export type EvalRunState = 'queued' | 'running' | 'completed' | 'failed';
+export type MatchupState = 'pending' | 'running' | 'completed' | 'failed';
 
-export type ArenaRun = {
+export type EvalRun = {
   readonly id: string;
   readonly name: string;
-  readonly arena: string;
-  readonly state: ArenaRunState;
-  readonly completedMatches: number;
-  readonly totalMatches: number;
-  readonly entrantCount: number;
+  readonly suiteName: string;
+  readonly state: EvalRunState;
+  readonly completedMatchups: number;
+  readonly totalMatchups: number;
+  readonly agentCount: number;
   readonly elapsedMs: number | null;
   readonly costUsd: number;
   readonly startedAtMs: number;
@@ -24,32 +24,32 @@ export type ArenaRun = {
   readonly rawPayload: JsonValue;
 };
 
-export type ArenaMatch = {
+export type Matchup = {
   readonly id: string;
-  readonly blueEntrant: string;
-  readonly redEntrant: string;
-  readonly state: ArenaMatchState;
+  readonly agentA: string;
+  readonly agentB: string;
+  readonly state: MatchupState;
   readonly completedTurns: number | null;
   readonly totalTurns: number | null;
   readonly winner: string | null;
   readonly durationMs: number | null;
-  /** `null` while the match is still pending and no replay exists yet. */
+  /** `null` while the matchup is still pending and no replay exists yet. */
   readonly replayHref: string | null;
 };
 
-type RunBundle = { readonly run: ArenaRun; readonly matches: ReadonlyArray<ArenaMatch> };
+type RunBundle = { readonly run: EvalRun; readonly matchups: ReadonlyArray<Matchup> };
 
 export type LiveRunDetailProps = {
   readonly runId: string;
-  readonly runRead: ReadState<ArenaRun>;
-  readonly matchesRead: ReadState<ReadonlyArray<ArenaMatch>>;
+  readonly runRead: ReadState<EvalRun>;
+  readonly matchupsRead: ReadState<ReadonlyArray<Matchup>>;
   readonly runsHref: string;
   readonly onBack?: () => void;
   readonly onNavigate?: (href: string) => void;
   readonly onCancelRun?: () => Promise<void>;
 };
 
-function runStatusLabel(state: ArenaRunState): string {
+function runStatusLabel(state: EvalRunState): string {
   switch (state) {
     case 'queued':
       return 'Queued';
@@ -62,7 +62,7 @@ function runStatusLabel(state: ArenaRunState): string {
   }
 }
 
-function runStatusTone(state: ArenaRunState): 'neutral' | 'positive' | 'warning' | 'negative' {
+function runStatusTone(state: EvalRunState): 'neutral' | 'positive' | 'warning' | 'negative' {
   switch (state) {
     case 'queued':
       return 'neutral';
@@ -75,7 +75,7 @@ function runStatusTone(state: ArenaRunState): 'neutral' | 'positive' | 'warning'
   }
 }
 
-function matchStatusLabel(state: ArenaMatchState): string {
+function matchupStatusLabel(state: MatchupState): string {
   switch (state) {
     case 'pending':
       return 'Pending';
@@ -88,7 +88,7 @@ function matchStatusLabel(state: ArenaMatchState): string {
   }
 }
 
-function matchStatusTone(state: ArenaMatchState): 'neutral' | 'positive' | 'warning' | 'negative' {
+function matchupStatusTone(state: MatchupState): 'neutral' | 'positive' | 'warning' | 'negative' {
   switch (state) {
     case 'pending':
       return 'neutral';
@@ -101,43 +101,43 @@ function matchStatusTone(state: ArenaMatchState): 'neutral' | 'positive' | 'warn
   }
 }
 
-const matchColumns = [
-  tableColumns.primary<ArenaMatch>({
+const matchupColumns = [
+  tableColumns.primary<Matchup>({
     id: 'matchup',
     label: 'Matchup',
-    text: (match) => `${match.blueEntrant} vs ${match.redEntrant}`,
+    text: (matchup) => `${matchup.agentA} vs ${matchup.agentB}`,
   }),
-  tableColumns.status<ArenaMatch>({
+  tableColumns.status<Matchup>({
     id: 'state',
     label: 'State',
-    value: (match) => matchStatusLabel(match.state),
-    tone: (match) => matchStatusTone(match.state),
+    value: (matchup) => matchupStatusLabel(matchup.state),
+    tone: (matchup) => matchupStatusTone(matchup.state),
   }),
-  tableColumns.progress<ArenaMatch>({
+  tableColumns.progress<Matchup>({
     id: 'progress',
     label: 'Turns',
-    completed: (match) => match.completedTurns,
-    total: (match) => match.totalTurns,
+    completed: (matchup) => matchup.completedTurns,
+    total: (matchup) => matchup.totalTurns,
   }),
-  tableColumns.text<ArenaMatch>({ id: 'winner', label: 'Winner', text: (match) => match.winner, fallback: '—' }),
-  tableColumns.duration<ArenaMatch>({ id: 'duration', label: 'Duration', ms: (match) => match.durationMs }),
-] satisfies ReadonlyArray<DataTableColumn<ArenaMatch>>;
+  tableColumns.text<Matchup>({ id: 'winner', label: 'Winner', text: (matchup) => matchup.winner, fallback: '—' }),
+  tableColumns.duration<Matchup>({ id: 'duration', label: 'Duration', ms: (matchup) => matchup.durationMs }),
+] satisfies ReadonlyArray<DataTableColumn<Matchup>>;
 
 /**
- * Inspect a live tournament run in `RecordPage` using atomic `useReadAll`, body-level domain status and inline facts,
- * a `detailsSurface` properties rail with a collapsed-by-default `rawPayload` viewer, and a `collectionSurface` of
- * matches with `tableColumns.progress` and nullable replay row navigation (pending rows stay non-interactive).
+ * Inspect a live agent evaluation run in `RecordPage` using atomic `useReadAll`, body-level domain status and inline
+ * facts, a `detailsSurface` properties rail with a collapsed-by-default `rawPayload` viewer, and a `collectionSurface`
+ * of matchups with `tableColumns.progress` and nullable replay row navigation (pending rows stay non-interactive).
  */
 export function LiveRunDetail({
   runId,
   runRead,
-  matchesRead,
+  matchupsRead,
   runsHref,
   onBack,
   onNavigate,
   onCancelRun,
 }: LiveRunDetailProps) {
-  const pageRead = useReadAll({ resourceKey: runId, reads: { run: runRead, matches: matchesRead } });
+  const pageRead = useReadAll({ resourceKey: runId, reads: { run: runRead, matchups: matchupsRead } });
 
   function resolveActions({ run }: RunBundle): PageActions {
     const copyId = { kind: 'copy', label: 'Copy run ID', value: run.id } as const;
@@ -151,7 +151,7 @@ export function LiveRunDetail({
           consequence: 'destructive',
           confirm: {
             title: `Cancel ${run.name}?`,
-            description: 'Pending matches will be aborted and will not produce replays.',
+            description: 'Pending matchups will be aborted and will not produce replays.',
             confirmLabel: 'Cancel run',
             tone: 'negative',
           },
@@ -178,16 +178,16 @@ export function LiveRunDetail({
       body={{
         kind: 'single',
         facts: [
-          { label: 'Arena', value: ({ run }) => run.arena },
-          { label: 'Matches', value: ({ run }) => `${run.completedMatches} / ${run.totalMatches}` },
-          { label: 'Entrants', value: ({ run }) => run.entrantCount },
+          { label: 'Suite', value: ({ run }) => run.suiteName },
+          { label: 'Matchups', value: ({ run }) => `${run.completedMatchups} / ${run.totalMatchups}` },
+          { label: 'Agents', value: ({ run }) => run.agentCount },
           { label: 'Cost', value: ({ run }) => `$${run.costUsd.toFixed(2)}` },
         ],
         properties: detailsSurface<RunBundle>({
           fields: ({ run }) => [
             detailItems.copyId('Run ID', run.id),
             detailItems.status('State', runStatusLabel(run.state), runStatusTone(run.state)),
-            detailItems.ratio('Completed', run.completedMatches, run.totalMatches),
+            detailItems.ratio('Completed', run.completedMatchups, run.totalMatchups),
             detailItems.duration('Elapsed', run.elapsedMs),
             detailItems.currency('Cost', { usd: run.costUsd }),
             detailItems.timestamp('Started', run.startedAtMs),
@@ -195,28 +195,28 @@ export function LiveRunDetail({
           rawPayload: ({ run }) => run.rawPayload,
           rawPayloadLabel: 'Run payload',
         }),
-        surface: collectionSurface<ArenaMatch, RunBundle>({
-          caption: 'Matches',
-          data: ({ matches }) => matches,
-          columns: matchColumns,
-          getRowId: (match) => match.id,
+        surface: collectionSurface<Matchup, RunBundle>({
+          caption: 'Matchups',
+          data: ({ matchups }) => matchups,
+          columns: matchupColumns,
+          getRowId: (matchup) => matchup.id,
           query: {
             mode: 'local',
-            search: (match) => `${match.blueEntrant} ${match.redEntrant}`,
-            filters: [{ id: 'state', label: 'State', value: (match) => matchStatusLabel(match.state) }],
+            search: (matchup) => `${matchup.agentA} ${matchup.agentB}`,
+            filters: [{ id: 'state', label: 'State', value: (matchup) => matchupStatusLabel(matchup.state) }],
           },
           rowAction: {
             kind: 'navigation',
-            href: (match) => match.replayHref,
-            label: (match) => `Open replay for ${match.blueEntrant} vs ${match.redEntrant}`,
+            href: (matchup) => matchup.replayHref,
+            label: (matchup) => `Open replay for ${matchup.agentA} vs ${matchup.agentB}`,
             ...(onNavigate !== undefined && {
-              onNavigate: (_match, href) => {
+              onNavigate: (_matchup, href) => {
                 onNavigate(href);
               },
             }),
           },
-          emptyTitle: 'No matches scheduled yet.',
-          filteredEmptyTitle: 'No matches match these filters.',
+          emptyTitle: 'No matchups scheduled yet.',
+          filteredEmptyTitle: 'No matchups match these filters.',
         }),
       }}
     />

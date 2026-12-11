@@ -14,29 +14,35 @@ export const Example: StoryObj = {
   render: () => (
     <MatchupMatrix
       pairHref={(rowId, colId) => `#pair-${rowId}-${colId}`}
-      entrantHref={(id) => `#entrant-${id}`}
+      agentHref={(id) => `#agent-${id}`}
       read={{
         status: 'ready',
-        resourceKey: 'matchups:lvd',
+        resourceKey: 'matchups:negotiation',
         data: {
-          arenaName: 'Light vs Dark',
-          entrantCount: 2,
+          suiteName: 'Negotiation suite',
+          agentCount: 2,
           scoredPairs: 2,
-          totalMatches: 24,
+          totalMatchups: 24,
           matrix: {
             rows: [
-              { id: 'terra', label: 'Terra v4', axisLabel: 'Terra' },
-              { id: 'keen', label: 'Keen Rush', axisLabel: 'Keen' },
+              { id: 'planner', label: 'Planner v4', axisLabel: 'Planner' },
+              { id: 'baseline', label: 'Baseline v2', axisLabel: 'Baseline' },
             ],
             columns: [
-              { id: 'terra', label: 'Terra v4', axisLabel: 'Terra' },
-              { id: 'keen', label: 'Keen Rush', axisLabel: 'Keen' },
+              { id: 'planner', label: 'Planner v4', axisLabel: 'Planner' },
+              { id: 'baseline', label: 'Baseline v2', axisLabel: 'Baseline' },
             ],
             cells: [
-              { id: 'terra:terra', rowId: 'terra', columnId: 'terra', kind: 'masked', reason: 'Self matchup' },
-              { id: 'terra:keen', rowId: 'terra', columnId: 'keen', kind: 'value', value: 0.75 },
-              { id: 'keen:terra', rowId: 'keen', columnId: 'terra', kind: 'value', value: 0.25 },
-              { id: 'keen:keen', rowId: 'keen', columnId: 'keen', kind: 'masked', reason: 'Self matchup' },
+              { id: 'planner:planner', rowId: 'planner', columnId: 'planner', kind: 'masked', reason: 'Self matchup' },
+              { id: 'planner:baseline', rowId: 'planner', columnId: 'baseline', kind: 'value', value: 0.75 },
+              { id: 'baseline:planner', rowId: 'baseline', columnId: 'planner', kind: 'value', value: 0.25 },
+              {
+                id: 'baseline:baseline',
+                rowId: 'baseline',
+                columnId: 'baseline',
+                kind: 'masked',
+                reason: 'Self matchup',
+              },
             ],
           },
         },

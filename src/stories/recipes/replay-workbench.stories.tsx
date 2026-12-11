@@ -20,27 +20,27 @@ export const Example: StoryObj = {
         resourceKey: 'replay:m-1',
         data: {
           id: 'm-1',
-          title: 'Terra v4 vs Keen Rush',
-          blueEntrant: 'Terra v4',
-          redEntrant: 'Keen Rush',
-          outcomeLabel: 'Terra v4 won',
+          title: 'Planner v4 vs Baseline v2',
+          agentA: 'Planner v4',
+          agentB: 'Baseline v2',
+          outcomeLabel: 'Planner v4 won',
           outcomeTone: 'positive',
           stageState: 'ready',
           maxTick: 120,
-          scoreAt: (tick) => ({ blue: Math.round(tick / 10), red: Math.round(tick / 15) }),
+          scoreAt: (tick) => ({ agentA: Math.round(tick / 10), agentB: Math.round(tick / 15) }),
           messagesUpTo: (tick) => [
             {
               id: 'msg-1',
               kind: 'assistant',
-              author: 'Terra v4',
+              author: 'Planner v4',
               timestamp: '00:12',
-              text: `Tick ${tick}: expanding center.`,
+              text: `Tick ${tick}: proposing trade allocation.`,
             },
           ],
         },
       }}
-      renderStage={(match, tick, viewport) => (
-        <Text>{`${match.title} · tick ${tick} (${viewport.width}×${viewport.height})`}</Text>
+      renderStage={(matchup, tick, viewport) => (
+        <Text>{`${matchup.title} · tick ${tick} (${viewport.width}×${viewport.height})`}</Text>
       )}
     />
   ),

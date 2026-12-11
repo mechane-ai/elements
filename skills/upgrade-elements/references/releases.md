@@ -2,6 +2,15 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.142.0
+
+elements `0.142.0` retires `WorkHeartbeat` from `@mechane-ai/elements/kits/research` and neutralizes public agent-evaluation recipes (`live-run-detail`, `matchup-matrix`, and `replay-workbench`).
+
+### Change
+
+- **`WorkHeartbeat` removed from `@mechane-ai/elements/kits/research`:** Removed `WorkHeartbeat`, `WorkHeartbeatLabels`, `WorkHeartbeatProps`, `WorkHeartbeatState`, `WorkProgress`, and `WorkReportItem`. General research kit exports (`FindingCard`, `LineageGraph`, `MilestonePath`, `SpecimenDiff`, `MotionFigure`, `MotionScene`, `NativeMotionFigure`) remain unchanged.
+- **Neutralized agent-evaluation recipes (`recipes/live-run-detail.tsx`, `recipes/matchup-matrix.tsx`, `recipes/replay-workbench.tsx`):** Replaced domain-specific tournament identifiers (`ArenaRun`, `ArenaMatch`, `arenaName`, `blueEntrant`, `redEntrant`) with neutral agent-evaluation types and copy (`EvalRun`, `Matchup`, `suiteName`, `agentA`, `agentB`).
+
 ## 0.141.2
 
 No breaking changes for application code. elements `0.141.2` fixes `verifyMechaneDocument` / `verifyMechanePage` to count `SingleBody.tools` (`[data-mechane-view-tools]`) separately from Bar 1 artifact actions (`maxToolbarActions`), adds `identityStatus` to `VISIBLE_LOADING_PROPS` in `mechane-elements-check`, documents the `0.141.0` double-bar document workbench primitives in `use-elements/references/workspace.md`, and removes redundant repeated `facts` from reference recipes.
