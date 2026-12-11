@@ -138,12 +138,16 @@ const stepSeconds = {
 const DAY = stepSeconds.day * MILLISECONDS_PER_SECOND;
 const WEEK = stepSeconds.week * MILLISECONDS_PER_SECOND;
 
+export const TIME_STEP_DAY_MS = DAY;
+
 export type TimeTickInput = {
   /** The first and last instant, in milliseconds since the epoch. */
   readonly domain: NumericDomain;
   readonly count: number;
   /** Milliseconds ahead of UTC, either fixed or evaluated at each instant across clock changes. */
   readonly zoneOffset: number | ((timestamp: number) => number);
+  /** Optional minimum round clock step in milliseconds (e.g. `86_400_000` for daily granularity). */
+  readonly minStep?: number | undefined;
 };
 
 /**
@@ -151,14 +155,14 @@ export type TimeTickInput = {
  * on multiples of 30, 90 or 365 days from the first local midnight, which a date format labels by its day. Spans of
  * decades step by two, five or ten such years.
  */
-export function timeTicks({ domain, count, zoneOffset }: TimeTickInput): ReadonlyArray<number> {
+export function timeTicks({ domain, count, zoneOffset, minStep }: TimeTickInput): ReadonlyArray<number> {
   const [start, stop] = domain;
 
   if (!(count > 0) || !(stop > start)) {
     return [];
   }
 
-  const ideal = (stop - start) / count;
+  const ideal = Math.max((stop - start) / count, minStep ?? 0);
   const steps = Object.values(stepSeconds).map((seconds) => seconds * MILLISECONDS_PER_SECOND);
   const step = steps.find((candidate) => candidate >= ideal) ?? stepSeconds.year * MILLISECONDS_PER_SECOND;
   const offsetAt = typeof zoneOffset === 'number' ? () => zoneOffset : zoneOffset;

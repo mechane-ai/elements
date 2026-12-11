@@ -2,7 +2,7 @@ import { formatTime, formatValue, tickFormat, zoneOffset } from '../figure/figur
 import type { TimeFormat, ValueFormat } from '../figure/figure-format.ts';
 import { bandScale, continuousScale } from './scale.ts';
 import type { BandScale, ContinuousScale, NumericDomain, ScaleType } from './scale.ts';
-import { linearTicks, scaleTicks, timeTicks } from './ticks.ts';
+import { TIME_STEP_DAY_MS, linearTicks, scaleTicks, timeTicks } from './ticks.ts';
 
 /** The named plot heights, in CSS pixels. A figure picks one, so charts side by side share a baseline. */
 export const plotHeights = { compact: 160, regular: 260, tall: 380 } as const;
@@ -584,6 +584,8 @@ export type TimeAxisTicksInput = {
   readonly locale: string;
   /** The zone whose clock steps the ticks land on, for a function format. Options formats name their own zone. */
   readonly timeZone?: string | undefined;
+  /** Optional minimum round clock step in milliseconds (e.g. `86_400_000` for daily granularity). */
+  readonly minStep?: number | undefined;
 };
 
 /** The date fields a time tick gains, in order, when its format alone would write two ticks alike. */
@@ -594,24 +596,51 @@ const timeDetail: ReadonlyArray<Intl.DateTimeFormatOptions> = [
   { year: 'numeric', month: 'short', day: 'numeric', second: '2-digit', timeZoneName: 'shortOffset' },
 ];
 
+function dedupeDuplicateLabels(values: ReadonlyArray<number>, labels: ReadonlyArray<string>): AxisTicks {
+  const seen = new Set<string>();
+  const uniqueValues: number[] = [];
+  const uniqueLabels: string[] = [];
+
+  for (let index = 0; index < values.length; index += 1) {
+    const value = values[index];
+    const label = labels[index] ?? '';
+    if (value === undefined || seen.has(label)) {
+      continue;
+    }
+    seen.add(label);
+    uniqueValues.push(value);
+    uniqueLabels.push(label);
+  }
+
+  return { values: uniqueValues, labels: uniqueLabels };
+}
+
 /**
  * The ticks of a time axis: instants on round clock steps in the format's zone, at least three on an axis longer than
  * 120 pixels. When two ticks would read alike, such as two midnights written "00:00", the labels gain the date, then
- * the year, seconds, then the offset for a repeated clock hour. Fields the format sets itself stay as it sets them, and
- * a function format is used as supplied.
+ * the year, seconds, then the offset for a repeated clock hour. When a date-only or function format still produces
+ * duplicate labels (such as half-day ticks formatted as day strings), the axis steps up to daily boundaries and drops
+ * any remaining duplicate labels.
  */
-export function timeAxisTicks({ domain, length, timeFormat, locale, timeZone }: TimeAxisTicksInput): AxisTicks {
+export function timeAxisTicks({
+  domain,
+  length,
+  timeFormat,
+  locale,
+  timeZone,
+  minStep,
+}: TimeAxisTicksInput): AxisTicks {
   const zone = typeof timeFormat === 'function' ? timeZone : timeFormat.timeZone;
   const offset = zone === undefined ? 0 : (instant: number) => zoneOffset(instant, zone);
   const minimum = ticksMinimum(length);
   const count = Math.max(minimum, Math.round(length / X_TICK_SPACING));
 
-  function ticksFor(target: number): ReadonlyArray<number> {
-    return timeTicks({ domain, count: target, zoneOffset: offset });
+  function ticksFor(target: number, stepFloor: number | undefined): ReadonlyArray<number> {
+    return timeTicks({ domain, count: target, zoneOffset: offset, minStep: stepFloor });
   }
 
-  function chooseTicks(): ReadonlyArray<number> {
-    const initial = ticksFor(count);
+  function chooseTicks(stepFloor: number | undefined): ReadonlyArray<number> {
+    const initial = ticksFor(count, stepFloor);
 
     if (initial.length >= minimum) {
       return initial;
@@ -620,7 +649,7 @@ export function timeAxisTicks({ domain, length, timeFormat, locale, timeZone }: 
     const attempts = Array.from({ length: TICK_ATTEMPTS - 1 }, (_, index) => count + index + 1);
 
     for (const target of attempts) {
-      const attempt = ticksFor(target);
+      const attempt = ticksFor(target, stepFloor);
 
       if (attempt.length >= minimum) {
         return attempt;
@@ -630,13 +659,13 @@ export function timeAxisTicks({ domain, length, timeFormat, locale, timeZone }: 
     return initial;
   }
 
-  const values = chooseTicks();
+  let values = chooseTicks(minStep);
 
-  function labelsFor(format: TimeFormat): ReadonlyArray<string> {
-    return values.map((timestamp) => formatTime({ timestamp, locale, format }));
+  function labelsFor(tickValues: ReadonlyArray<number>, format: TimeFormat): ReadonlyArray<string> {
+    return tickValues.map((timestamp) => formatTime({ timestamp, locale, format }));
   }
 
-  let labels = labelsFor(timeFormat);
+  let labels = labelsFor(values, timeFormat);
 
   if (typeof timeFormat !== 'function' && timeFormat.dateStyle === undefined && timeFormat.timeStyle === undefined) {
     for (const detail of timeDetail) {
@@ -644,8 +673,22 @@ export function timeAxisTicks({ domain, length, timeFormat, locale, timeZone }: 
         break;
       }
 
-      labels = labelsFor({ ...detail, ...timeFormat });
+      labels = labelsFor(values, { ...detail, ...timeFormat });
     }
+  }
+
+  if (!isDistinct(labels)) {
+    const dailyFloor = Math.max(minStep ?? 0, TIME_STEP_DAY_MS);
+    const dailyValues = timeTicks({ domain, count, zoneOffset: offset, minStep: dailyFloor });
+    if (dailyValues.length >= 2) {
+      const dailyLabels = labelsFor(dailyValues, timeFormat);
+      if (isDistinct(dailyLabels)) {
+        return { values: dailyValues, labels: dailyLabels };
+      }
+      values = dailyValues;
+      labels = dailyLabels;
+    }
+    return dedupeDuplicateLabels(values, labels);
   }
 
   return { values, labels };

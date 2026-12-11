@@ -2,6 +2,10 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.142.3
+
+No breaking changes for application code. elements `0.142.3` fixes duplicate day labels on time-series axes (`timeTicks` accepts an optional `minStep` floor and `timeAxisTicks` steps up to daily boundaries / deduplicates repeated labels for day-only and function formatters without reducing intraday precision) and adds optional `config` to `defineSurface` (`@mechane-ai/elements/extend`) so custom surface factories can pass stable module-level `render` / `placeholder` components without remounting subtrees across rerenders.
+
 ## 0.142.2
 
 No breaking changes for application code. elements `0.142.2` adds fixed tabular `ch` widths and end-alignment (`minWidth: '5ch'` on values, `minWidth: '7ch'` on signed deltas, `minWidth: '4ch'` on ranks, `textAlign: 'end'`) to `BenchmarkCell` so values, 72px micro-tracks, vertical baseline ticks, and signed deltas align into straight vertical columns across table rows.

@@ -55,22 +55,41 @@ export type {
 };
 
 /** Props supplied to a custom extension surface component rendered by `PageHost`. */
-export type ExtensionSurfaceProps<Data> = { readonly data: Data; readonly host: SurfaceHostContext };
+export type ExtensionSurfaceProps<Data, Config = undefined> = Config extends undefined
+  ? { readonly data: Data; readonly host: SurfaceHostContext }
+  : { readonly data: Data; readonly host: SurfaceHostContext; readonly config: Config };
 
 /** Props supplied to a custom extension surface's cold-start placeholder component. */
-export type ExtensionSurfacePlaceholderProps = { readonly host: SurfaceHostContext };
+export type ExtensionSurfacePlaceholderProps<Config = undefined> = Config extends undefined
+  ? { readonly host: SurfaceHostContext }
+  : { readonly host: SurfaceHostContext; readonly config: Config };
 
 /**
  * Definition accepted by `defineSurface`. Bleed is always derived from `kind`; callers cannot pass an explicit
- * `bleed` override.
+ * `bleed` override. Pass a module-level `render` / `placeholder` component paired with `config` so recreating a
+ * surface descriptor on rerenders updates props in place without unmounting the rendered subtree.
  */
-export type ExtensionSurfaceDefinition<Kind extends DocumentSurfaceKind, Data = unknown> = {
-  readonly kind: Kind;
-  readonly title?: string | undefined;
-  readonly bleed?: never;
-  readonly render: ComponentType<ExtensionSurfaceProps<Data>>;
-  readonly placeholder: ComponentType<ExtensionSurfacePlaceholderProps>;
-};
+export type ExtensionSurfaceDefinition<
+  Kind extends DocumentSurfaceKind,
+  Data = unknown,
+  Config = undefined,
+> = Config extends undefined
+  ? {
+      readonly kind: Kind;
+      readonly title?: string | undefined;
+      readonly bleed?: never;
+      readonly config?: undefined;
+      readonly render: ComponentType<ExtensionSurfaceProps<Data>>;
+      readonly placeholder: ComponentType<ExtensionSurfacePlaceholderProps>;
+    }
+  : {
+      readonly kind: Kind;
+      readonly title?: string | undefined;
+      readonly bleed?: never;
+      readonly config: Config;
+      readonly render: ComponentType<ExtensionSurfaceProps<Data, Config>>;
+      readonly placeholder: ComponentType<ExtensionSurfacePlaceholderProps<Config>>;
+    };
 
 const SURFACE_BLEED_BY_KIND: Readonly<Record<DocumentSurfaceKind, SurfaceBleed>> = {
   collection: 'full',
@@ -109,8 +128,8 @@ function isReactComponentType(value: unknown): boolean {
   return false;
 }
 
-export function defineSurface<Kind extends DocumentSurfaceKind, Data = unknown>(
-  definition: ExtensionSurfaceDefinition<Kind, Data>,
+export function defineSurface<Kind extends DocumentSurfaceKind, Data = unknown, Config = undefined>(
+  definition: ExtensionSurfaceDefinition<Kind, Data, Config>,
 ): Surface<Kind, Data> {
   if (typeof definition !== 'object' || definition === null) {
     throw new TypeError('defineSurface requires a surface definition object.');
@@ -134,16 +153,18 @@ export function defineSurface<Kind extends DocumentSurfaceKind, Data = unknown>(
     throw new TypeError('defineSurface requires a React component in `placeholder`.');
   }
 
-  const Component = definition.render;
-  const Placeholder = definition.placeholder;
+  const Component = definition.render as ComponentType<Record<string, unknown>>;
+  const Placeholder = definition.placeholder as ComponentType<Record<string, unknown>>;
+  const hasConfig = 'config' in definition && definition.config !== undefined;
+  const config = definition.config;
   const bleed = SURFACE_BLEED_BY_KIND[definition.kind];
 
   return createSurface<Kind, Data>({
     kind: definition.kind,
     bleed,
     ...(definition.title !== undefined && { title: definition.title }),
-    render: (data, host) => createElement(Component, { data, host }),
-    renderPlaceholder: (host) => createElement(Placeholder, { host }),
+    render: (data, host) => createElement(Component, hasConfig ? { data, host, config } : { data, host }),
+    renderPlaceholder: (host) => createElement(Placeholder, hasConfig ? { host, config } : { host }),
   });
 }
 
