@@ -446,6 +446,70 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
     assert.match(soleTabHtml, /data-mechane-sr-only=""[^>]*>Loss curve</);
   });
 
+  await test('ChartFrame suppresses visible duplicate title and outer card border when isHostOwned with report', async () => {
+    const { ChartFrame } = await import('../packages/charts/src/chart-frame.tsx');
+    const { ChartHeaderOwnerContext } = await import('../packages/foundations/src/tab-sole-surface-context.tsx');
+
+    const hostOwnedReportHtml = renderToStaticMarkup(
+      createElement(
+        ChartHeaderOwnerContext.Provider,
+        { value: { kind: 'host', surfaceId: 'tab-surface', headingId: 'tab-matrix' } },
+        createElement(ChartFrame, {
+          title: 'Matrix',
+          report: {
+            meta: createElement('span', null, 'Updated 2m ago'),
+            summary: createElement('div', { 'data-test-summary': '' }, '16–4 across 20 games'),
+            actions: createElement('button', { type: 'button' }, 'Filter'),
+          },
+          actions: createElement('span', { 'data-test-status': '' }, 'Live'),
+          children: createElement('div', null, 'Grid body'),
+        }),
+      ),
+    );
+
+    assert.match(hostOwnedReportHtml, /data-mechane-chart-header-owner="host"/);
+    assert.match(hostOwnedReportHtml, /aria-labelledby="tab-matrix"/);
+    assert.match(hostOwnedReportHtml, /data-mechane-sr-only=""[^>]*>Matrix<\/p>/);
+    assert.ok(hostOwnedReportHtml.includes('Updated 2m ago'));
+    assert.ok(hostOwnedReportHtml.includes('16–4 across 20 games'));
+    assert.ok(hostOwnedReportHtml.includes('>Filter</button>'));
+    assert.ok(hostOwnedReportHtml.includes('data-test-status=""'));
+
+    const standaloneReportHtml = renderToStaticMarkup(
+      createElement(ChartFrame, {
+        title: 'Matrix',
+        report: {
+          meta: createElement('span', null, 'Updated 2m ago'),
+          summary: createElement('div', null, '16–4 across 20 games'),
+        },
+        children: createElement('div', null, 'Grid body'),
+      }),
+    );
+
+    assert.match(standaloneReportHtml, /data-mechane-chart-header-owner="self"/);
+    assert.doesNotMatch(standaloneReportHtml, /data-mechane-sr-only=""/);
+
+    // Captioned report chart outside a tab keeps its bordered report card and visible ChartHeading
+    const { CaptionScope } = await import('../packages/charts/src/figure/caption-scope.tsx');
+    const captionedReportHtml = renderToStaticMarkup(
+      createElement(CaptionScope, {
+        children: createElement(ChartFrame, {
+          title: 'Matrix',
+          report: {
+            meta: createElement('span', null, 'Updated 2m ago'),
+            summary: createElement('div', null, '16–4 across 20 games'),
+          },
+          children: createElement('div', null, 'Grid body'),
+        }),
+      }),
+    );
+
+    assert.match(captionedReportHtml, /data-mechane-chart-header-owner="self"/);
+    assert.doesNotMatch(captionedReportHtml, /data-mechane-sr-only=""/);
+    assert.ok(captionedReportHtml.includes('>Matrix</p>'));
+    assert.ok(captionedReportHtml.includes('16–4 across 20 games'));
+  });
+
   await test('WorkbenchPage defaults inspector to closed, renders close/back button when open, and restores focus', async () => {
     const { WorkbenchPage, workbenchSurface } = await import('../packages/layout/src/workbench.tsx');
     const { readingSurface } = await import('../packages/layout/src/surfaces.tsx');

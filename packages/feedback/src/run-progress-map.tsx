@@ -55,6 +55,41 @@ export interface RunProgressCohort {
   readonly onNavigate?: (() => SyncVoid) | undefined;
 }
 
+export interface RunProgressBenchmark {
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly baseline: number;
+  readonly deltaLabel?: string | undefined;
+  readonly rankLabel?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+}
+
+export interface RunProgressSubjectRow {
+  readonly id: string;
+  readonly label: string;
+  readonly secondary?: string | undefined;
+  readonly items: readonly RunProgressItem[];
+  readonly summary?: string | undefined;
+  readonly detail?: string | undefined;
+  readonly benchmark?: RunProgressBenchmark | undefined;
+  readonly href?: string | undefined;
+  readonly onNavigate?: (() => SyncVoid) | undefined;
+}
+
+export interface RunProgressLane {
+  readonly id: string;
+  readonly title: string;
+  readonly summary?: string | undefined;
+  readonly plannedTotal: number;
+  readonly items?: readonly RunProgressItem[] | undefined;
+  readonly subjects?: readonly RunProgressSubjectRow[] | undefined;
+  readonly cohorts?: readonly RunProgressCohort[] | undefined;
+  readonly href?: string | undefined;
+  readonly hrefLabel?: string | undefined;
+  readonly onNavigate?: (() => SyncVoid) | undefined;
+}
+
 export interface RunProgressSummary {
   readonly completed: number;
   readonly errors: number;
@@ -69,7 +104,9 @@ export interface RunProgressMapProps {
   readonly plannedTotal: number;
   readonly items?: readonly RunProgressItem[] | undefined;
   readonly cohorts?: readonly RunProgressCohort[] | undefined;
+  readonly lanes?: readonly RunProgressLane[] | undefined;
   readonly summary?: RunProgressSummary | undefined;
+  readonly completeSummary?: string | undefined;
   readonly emptyLabel?: string | undefined;
 }
 
@@ -77,7 +114,10 @@ export const runProgressRegimeThresholds = { tilesMax: 12, packedMax: 96, maxVis
 
 const DEFAULT_LOCALE = 'en-US';
 const DEFAULT_EMPTY_LABEL = 'No planned work items.';
+const DEFAULT_LANE_LINK_LABEL = 'Open →';
 const INVALID_COUNTS_LABEL = 'Invalid progress counts.';
+const BENCHMARK_INSET_PERCENT = 6;
+const BENCHMARK_SPAN_PERCENT = 100 - BENCHMARK_INSET_PERCENT * 2;
 
 const activePulse = stylex.keyframes({ '0%': { opacity: 1 }, '50%': { opacity: 0.45 }, '100%': { opacity: 1 } });
 
@@ -103,7 +143,7 @@ const styles = stylex.create({
     gap: spacing.sm,
     minWidth: 0,
   },
-  headerHidden: { justifyContent: 'flex-end' },
+  headerHidden: { justifyContent: 'flex-end', minHeight: typography.captionLineHeight },
   title: {
     margin: 0,
     fontSize: typography.inputSize,
@@ -458,6 +498,209 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
   },
   readoutActive: { color: colors.ink },
+  lanesList: { display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none', minWidth: 0 },
+  laneItem: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: spacing.xs,
+    minWidth: 0,
+    paddingBlockStart: 0,
+    paddingBlockEnd: spacing.sm,
+  },
+  laneDivider: {
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: colors.line,
+    paddingBlockStart: spacing.md,
+  },
+  laneHeader: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minWidth: 0,
+  },
+  laneHeadingGroup: {
+    display: 'inline-flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: spacing.sm,
+    rowGap: spacing.xxs,
+    minWidth: 0,
+  },
+  laneTitle: {
+    margin: 0,
+    color: colors.ink,
+    fontSize: typography.bodySize,
+    lineHeight: typography.bodyLineHeight,
+    fontWeight: typography.strongWeight,
+    overflowWrap: 'anywhere',
+  },
+  laneSummary: {
+    color: colors.muted,
+    fontFamily: typography.monoFamily,
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+  },
+  laneLink: {
+    'color': colors.muted,
+    'fontSize': typography.captionSize,
+    'lineHeight': typography.captionLineHeight,
+    'fontWeight': typography.mediumWeight,
+    'textDecoration': 'none',
+    'whiteSpace': 'nowrap',
+    'outlineStyle': 'none',
+    ':hover': { color: colors.ink, textDecoration: 'underline' },
+    ':focus-visible': {
+      outlineWidth: controls.focusWidth,
+      outlineStyle: 'solid',
+      outlineColor: colors.focus,
+      outlineOffset: 2,
+      borderRadius: radii.sm,
+    },
+  },
+  subjectsList: { display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none', minWidth: 0 },
+  subjectItem: { minWidth: 0 },
+  subjectItemDivider: { borderTopWidth: 1, borderTopStyle: 'solid', borderTopColor: colors.line },
+  subjectRow: {
+    display: 'grid',
+    gridTemplateColumns: {
+      default: 'minmax(110px, 180px) minmax(0, 1fr) auto',
+      [conditions.compactText]: 'minmax(0, 1fr)',
+    },
+    alignItems: 'center',
+    columnGap: spacing.md,
+    rowGap: spacing.xs,
+    minHeight: 28,
+    paddingBlock: spacing.xxs,
+    boxSizing: 'border-box',
+  },
+  subjectIdentity: { display: 'flex', alignItems: 'baseline', gap: spacing.xs, minWidth: 0 },
+  subjectLabel: {
+    color: colors.ink,
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    fontWeight: typography.mediumWeight,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  subjectLabelLink: {
+    'color': colors.ink,
+    'fontSize': typography.captionSize,
+    'lineHeight': typography.captionLineHeight,
+    'fontWeight': typography.mediumWeight,
+    'textDecoration': 'none',
+    'overflow': 'hidden',
+    'textOverflow': 'ellipsis',
+    'whiteSpace': 'nowrap',
+    'outlineStyle': 'none',
+    ':hover': { textDecoration: 'underline' },
+    ':focus-visible': {
+      outlineWidth: controls.focusWidth,
+      outlineStyle: 'solid',
+      outlineColor: colors.focus,
+      outlineOffset: 2,
+      borderRadius: radii.sm,
+    },
+  },
+  subjectSecondary: {
+    color: colors.muted,
+    fontSize: '11px',
+    lineHeight: typography.captionLineHeight,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  microPipsList: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    margin: 0,
+    padding: 0,
+    listStyle: 'none',
+    minWidth: 0,
+  },
+  microPipWrap: { display: 'inline-flex', alignItems: 'center' },
+  microPip: {
+    'display': 'inline-flex',
+    'alignItems': 'center',
+    'justifyContent': 'center',
+    'boxSizing': 'border-box',
+    'width': 12,
+    'height': 14,
+    'borderWidth': 1,
+    'borderStyle': 'solid',
+    'borderColor': colors.line,
+    'borderRadius': 2,
+    'backgroundColor': colors.surface,
+    'textDecoration': 'none',
+    'transitionProperty': 'border-color, transform',
+    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
+    'transitionTimingFunction': motion.easing,
+    'outlineStyle': 'none',
+    ':focus-visible': {
+      outlineWidth: controls.focusWidth,
+      outlineStyle: 'solid',
+      outlineColor: colors.focus,
+      outlineOffset: 1,
+    },
+  },
+  microPipLink: { 'cursor': 'pointer', ':hover': { borderColor: colors.ink } },
+  subjectTrailing: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: { default: 'flex-end', [conditions.compactText]: 'flex-start' },
+    gap: spacing.sm,
+    minWidth: 0,
+    fontFamily: typography.monoFamily,
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+  },
+  subjectSummary: { color: colors.muted, fontWeight: typography.mediumWeight },
+  benchmarkWrap: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
+  benchmarkTrack: { position: 'relative', display: 'inline-block', width: 72, height: 14, flexShrink: 0 },
+  benchmarkRail: {
+    position: 'absolute',
+    insetInlineStart: `${BENCHMARK_INSET_PERCENT}%`,
+    insetInlineEnd: `${BENCHMARK_INSET_PERCENT}%`,
+    insetBlockStart: '50%',
+    height: 1,
+    transform: 'translateY(-50%)',
+    backgroundColor: colors.line,
+  },
+  benchmarkBaseline: {
+    position: 'absolute',
+    insetBlockStart: '50%',
+    width: 1.5,
+    height: 10,
+    transform: 'translate(-50%, -50%)',
+    backgroundColor: colors.muted,
+  },
+  benchmarkDot: {
+    position: 'absolute',
+    insetBlockStart: '50%',
+    width: 6,
+    height: 6,
+    borderRadius: '50%',
+    transform: 'translate(-50%, -50%)',
+    boxShadow: `0 0 0 1.5px ${colors.surface}`,
+  },
+  benchmarkDotPositive: { backgroundColor: chartColors.positive },
+  benchmarkDotNegative: { backgroundColor: chartColors.negative },
+  benchmarkDotNeutral: { backgroundColor: colors.ink },
+  benchmarkDelta: { fontWeight: typography.mediumWeight },
+  benchmarkDeltaPositive: { color: chartColors.positive },
+  benchmarkDeltaNegative: { color: chartColors.negative },
+  benchmarkDeltaNeutral: { color: colors.muted },
+  benchmarkRank: { color: colors.muted },
+  benchmarkLeft: (pct: string) => ({ insetInlineStart: pct }),
 });
 
 const itemStateLabel: Readonly<Record<RunProgressItemState, string>> = {
@@ -528,10 +771,23 @@ function isCohortValid(cohort: RunProgressCohort): boolean {
   );
 }
 
+function isLaneValid(lane: RunProgressLane): boolean {
+  if (!isValidCount(lane.plannedTotal)) {
+    return false;
+  }
+
+  if (lane.cohorts !== undefined && lane.cohorts.some((cohort) => !isCohortValid(cohort))) {
+    return false;
+  }
+
+  return true;
+}
+
 function hasValidInputs(
   plannedTotal: number,
   summary: RunProgressSummary | undefined,
   cohorts: readonly RunProgressCohort[] | undefined,
+  lanes: readonly RunProgressLane[] | undefined,
 ): boolean {
   if (!isValidCount(plannedTotal)) {
     return false;
@@ -548,6 +804,10 @@ function hasValidInputs(
   }
 
   if (cohorts !== undefined && cohorts.some((cohort) => !isCohortValid(cohort))) {
+    return false;
+  }
+
+  if (lanes !== undefined && lanes.some((lane) => !isLaneValid(lane))) {
     return false;
   }
 
@@ -574,6 +834,16 @@ function itemReadout(item: RunProgressItem): string {
   }
 
   return parts.join(' · ');
+}
+
+function subjectItemReadout(subject: RunProgressSubjectRow, item: RunProgressItem): string {
+  const base = `${subject.label} · ${itemReadout(item)}`;
+
+  if (subject.detail !== undefined && subject.detail.length > 0 && !base.includes(subject.detail)) {
+    return `${base} · ${subject.detail}`;
+  }
+
+  return base;
 }
 
 function aggregateItemsCohort(
@@ -635,6 +905,62 @@ function aggregateItemsCohort(
     queued: queued + unmaterialized,
     ...(hasOutcomes ? { positive, negative, neutral } : {}),
   };
+}
+
+function deriveLaneTotals(lane: RunProgressLane): {
+  readonly effectiveTotal: number;
+  readonly totals: RunProgressSummary;
+} {
+  if (lane.subjects !== undefined && lane.subjects.length > 0) {
+    const allItems = lane.subjects.flatMap((subject) => subject.items);
+    const effectiveTotal = Math.max(Math.round(lane.plannedTotal), allItems.length);
+    const aggregate = aggregateItemsCohort(allItems, effectiveTotal, lane.title);
+
+    return {
+      effectiveTotal,
+      totals: {
+        completed: aggregate.completed,
+        errors: aggregate.errors,
+        running: aggregate.running,
+        queued: aggregate.queued,
+      },
+    };
+  }
+
+  if (lane.cohorts !== undefined && lane.cohorts.length > 0) {
+    const cohortPlannedSum = lane.cohorts.reduce((acc, cohort) => acc + Math.round(cohort.planned), 0);
+    const effectiveTotal = Math.max(Math.round(lane.plannedTotal), cohortPlannedSum);
+    const totals = lane.cohorts.reduce<RunProgressSummary>(
+      (acc, cohort) => ({
+        completed: acc.completed + Math.round(cohort.completed),
+        errors: acc.errors + Math.round(cohort.errors),
+        running: acc.running + Math.round(cohort.running),
+        queued: acc.queued + Math.round(cohort.queued),
+      }),
+      { completed: 0, errors: 0, running: 0, queued: 0 },
+    );
+
+    return { effectiveTotal, totals };
+  }
+
+  const laneItems = lane.items ?? [];
+  const effectiveTotal = Math.max(Math.round(lane.plannedTotal), laneItems.length);
+
+  if (laneItems.length > 0) {
+    const aggregate = aggregateItemsCohort(laneItems, effectiveTotal, lane.title);
+
+    return {
+      effectiveTotal,
+      totals: {
+        completed: aggregate.completed,
+        errors: aggregate.errors,
+        running: aggregate.running,
+        queued: aggregate.queued,
+      },
+    };
+  }
+
+  return { effectiveTotal, totals: { completed: 0, errors: 0, running: 0, queued: Math.max(0, effectiveTotal) } };
 }
 
 function deriveSummary(
@@ -721,10 +1047,606 @@ function tileColumnStyle(count: number): stylex.StyleXStyles | undefined {
   return undefined;
 }
 
+function clampUnit(ratio: number): number {
+  return Math.min(Math.max(ratio, 0), 1);
+}
+
+function resolveBenchmarkTrackPercent(value: number, min: number, max: number): number {
+  const span = max - min;
+
+  if (!Number.isFinite(span) || span <= 0) {
+    return 50;
+  }
+
+  return BENCHMARK_INSET_PERCENT + clampUnit((value - min) / span) * BENCHMARK_SPAN_PERCENT;
+}
+
+function formatBenchmarkValue(value: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
+}
+
+function SubjectBenchmarkTrack({
+  benchmark,
+  locale,
+}: {
+  readonly benchmark: RunProgressBenchmark;
+  readonly locale: string;
+}): ReactNode {
+  const isValid =
+    Number.isFinite(benchmark.value) &&
+    Number.isFinite(benchmark.min) &&
+    Number.isFinite(benchmark.max) &&
+    Number.isFinite(benchmark.baseline) &&
+    benchmark.min <= benchmark.max;
+
+  if (!isValid) {
+    return null;
+  }
+
+  const direction: 'positive' | 'negative' | 'neutral' =
+    benchmark.min === benchmark.max || benchmark.value === benchmark.baseline
+      ? 'neutral'
+      : benchmark.value > benchmark.baseline
+        ? 'positive'
+        : 'negative';
+  const baselinePct = resolveBenchmarkTrackPercent(benchmark.baseline, benchmark.min, benchmark.max);
+  const valuePct = resolveBenchmarkTrackPercent(benchmark.value, benchmark.min, benchmark.max);
+  const dotStyle =
+    direction === 'positive'
+      ? styles.benchmarkDotPositive
+      : direction === 'negative'
+        ? styles.benchmarkDotNegative
+        : styles.benchmarkDotNeutral;
+  const deltaStyle =
+    direction === 'positive'
+      ? styles.benchmarkDeltaPositive
+      : direction === 'negative'
+        ? styles.benchmarkDeltaNegative
+        : styles.benchmarkDeltaNeutral;
+
+  const hasDelta = benchmark.deltaLabel !== undefined && benchmark.deltaLabel.length > 0;
+  const hasRank = benchmark.rankLabel !== undefined && benchmark.rankLabel.length > 0;
+  const generatedParts = [
+    `Benchmark ${formatBenchmarkValue(benchmark.value, locale)}`,
+    `baseline ${formatBenchmarkValue(benchmark.baseline, locale)}`,
+    `range ${formatBenchmarkValue(benchmark.min, locale)} to ${formatBenchmarkValue(benchmark.max, locale)}`,
+  ];
+
+  if (hasDelta && benchmark.deltaLabel !== undefined) {
+    generatedParts.push(benchmark.deltaLabel);
+  }
+
+  if (hasRank && benchmark.rankLabel !== undefined) {
+    generatedParts.push(benchmark.rankLabel);
+  }
+
+  const accessibleLabel =
+    benchmark.ariaLabel !== undefined && benchmark.ariaLabel.length > 0
+      ? benchmark.ariaLabel
+      : generatedParts.join(', ');
+
+  return (
+    <span data-subject-benchmark="" title={accessibleLabel} {...stylex.props(styles.benchmarkWrap)}>
+      <span aria-hidden {...stylex.props(styles.benchmarkWrap)}>
+        <span data-benchmark-track="" {...stylex.props(styles.benchmarkTrack)}>
+          <span {...stylex.props(styles.benchmarkRail)} />
+          <span {...stylex.props(styles.benchmarkBaseline, styles.benchmarkLeft(`${baselinePct}%`))} />
+          <span
+            data-benchmark-direction={direction}
+            {...stylex.props(styles.benchmarkDot, dotStyle, styles.benchmarkLeft(`${valuePct}%`))}
+          />
+        </span>
+        {hasDelta && <span {...stylex.props(styles.benchmarkDelta, deltaStyle)}>{benchmark.deltaLabel}</span>}
+        {hasRank && <span {...stylex.props(styles.benchmarkRank)}>{benchmark.rankLabel}</span>}
+      </span>
+      <span data-subject-benchmark-sr="" {...stylex.props(accessibility.hidden)}>
+        {accessibleLabel}
+      </span>
+    </span>
+  );
+}
+
+function RunProgressTilesBody({
+  title,
+  slots,
+  readoutId,
+  readoutText,
+  setInspectedId,
+}: {
+  readonly title: string;
+  readonly slots: readonly RunProgressItem[];
+  readonly readoutId: string;
+  readonly readoutText: string;
+  readonly setInspectedId: (updater: string | null | ((current: string | null) => string | null)) => void;
+}): ReactNode {
+  return (
+    <>
+      <ol
+        aria-label={title}
+        aria-describedby={readoutId}
+        data-run-progress-tiles=""
+        {...stylex.props(styles.tilesGrid, tileColumnStyle(slots.length))}
+      >
+        {slots.map((item) => {
+          const glyph = item.shortLabel ?? defaultItemGlyph[item.state];
+          const isActive = item.state === 'running' || item.state === 'retrying';
+          const accessibleLabel = itemReadout(item);
+          const inner = (
+            <>
+              <span aria-hidden {...stylex.props(styles.tileGlyph, itemStateStyles[item.state])}>
+                <span {...stylex.props(isActive && styles.activeGlyph)}>{glyph}</span>
+              </span>
+              <span {...stylex.props(styles.tileText)}>
+                <span title={item.label} {...stylex.props(styles.tileLabel)}>
+                  {item.label}
+                </span>
+                <span title={item.secondary} {...stylex.props(styles.tileSecondary)}>
+                  {item.secondary ?? '\u00A0'}
+                </span>
+              </span>
+              <span {...stylex.props(accessibility.hidden)}>{`, ${itemStateLabel[item.state]}`}</span>
+            </>
+          );
+
+          return (
+            <li key={item.id} data-item-id={item.id} data-item-state={item.state} {...stylex.props(styles.tileItem)}>
+              {item.href !== undefined ? (
+                <a
+                  href={item.href}
+                  aria-label={accessibleLabel}
+                  onFocus={() => setInspectedId(item.id)}
+                  onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onMouseEnter={() => setInspectedId(item.id)}
+                  onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onClick={(event) => handleLinkClick(event, item.onNavigate)}
+                  {...stylex.props(styles.tileCard, styles.tileLink)}
+                >
+                  {inner}
+                </a>
+              ) : (
+                <div
+                  tabIndex={0}
+                  onFocus={() => setInspectedId(item.id)}
+                  onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onMouseEnter={() => setInspectedId(item.id)}
+                  onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  {...stylex.props(styles.tileCard)}
+                >
+                  {inner}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p
+        id={readoutId}
+        data-run-progress-readout=""
+        {...stylex.props(styles.readout, readoutText.length > 0 && styles.readoutActive)}
+      >
+        {readoutText || '\u00A0'}
+      </p>
+    </>
+  );
+}
+
+function RunProgressPackedBody({
+  title,
+  slots,
+  readoutId,
+  readoutText,
+  setInspectedId,
+}: {
+  readonly title: string;
+  readonly slots: readonly RunProgressItem[];
+  readonly readoutId: string;
+  readonly readoutText: string;
+  readonly setInspectedId: (updater: string | null | ((current: string | null) => string | null)) => void;
+}): ReactNode {
+  return (
+    <>
+      <ol
+        aria-label={title}
+        aria-describedby={readoutId}
+        data-run-progress-packed=""
+        {...stylex.props(styles.packedGrid)}
+      >
+        {slots.map((item) => {
+          const glyph = item.shortLabel ?? defaultItemGlyph[item.state];
+          const isActive = item.state === 'running' || item.state === 'retrying';
+          const accessibleLabel = itemReadout(item);
+          const glyphNode = (
+            <span aria-hidden {...stylex.props(isActive && styles.activeGlyph)}>
+              {glyph}
+            </span>
+          );
+
+          return (
+            <li
+              key={item.id}
+              data-item-id={item.id}
+              data-item-state={item.state}
+              {...stylex.props(styles.packedCellWrap)}
+            >
+              {item.href !== undefined ? (
+                <a
+                  href={item.href}
+                  aria-label={accessibleLabel}
+                  onFocus={() => setInspectedId(item.id)}
+                  onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onMouseEnter={() => setInspectedId(item.id)}
+                  onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onClick={(event) => handleLinkClick(event, item.onNavigate)}
+                  {...stylex.props(styles.packedSquare, itemStateStyles[item.state], styles.packedInteractive)}
+                >
+                  {glyphNode}
+                </a>
+              ) : (
+                <div
+                  role="img"
+                  tabIndex={0}
+                  aria-label={accessibleLabel}
+                  onFocus={() => setInspectedId(item.id)}
+                  onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  onMouseEnter={() => setInspectedId(item.id)}
+                  onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
+                  {...stylex.props(styles.packedSquare, itemStateStyles[item.state])}
+                >
+                  {glyphNode}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <p
+        id={readoutId}
+        data-run-progress-readout=""
+        {...stylex.props(styles.readout, readoutText.length > 0 && styles.readoutActive)}
+      >
+        {readoutText || '\u00A0'}
+      </p>
+    </>
+  );
+}
+
+function RunProgressCohortsList({
+  title,
+  cohorts,
+  locale,
+}: {
+  readonly title: string;
+  readonly cohorts: readonly RunProgressCohort[];
+  readonly locale: string;
+}): ReactNode {
+  return (
+    <ol aria-label={title} data-run-progress-cohorts="" {...stylex.props(styles.cohortsList)}>
+      {cohorts.map((cohort) => {
+        const completed = Math.round(cohort.completed);
+        const errors = Math.round(cohort.errors);
+        const running = Math.round(cohort.running);
+        const queued = Math.round(cohort.queued);
+        const planned = Math.round(cohort.planned);
+        const total = Math.max(planned, completed + errors + running + queued, 1);
+        const hasOutcomeSplit =
+          cohort.positive !== undefined || cohort.negative !== undefined || cohort.neutral !== undefined;
+        const positive = Math.round(cohort.positive ?? 0);
+        const neutral = Math.round(cohort.neutral ?? 0);
+        const negative = Math.round(cohort.negative ?? 0);
+        const unattributedDone = hasOutcomeSplit ? Math.max(0, completed - positive - neutral - negative) : completed;
+        const remainder = Math.max(0, total - completed - errors - running);
+
+        const rowContent = (
+          <>
+            <div {...stylex.props(styles.cohortHeading)}>
+              <span title={cohort.label} {...stylex.props(styles.cohortLabel)}>
+                {cohort.label}
+              </span>
+              {cohort.secondary !== undefined && (
+                <span title={cohort.secondary} {...stylex.props(styles.cohortSecondary)}>
+                  {cohort.secondary}
+                </span>
+              )}
+            </div>
+            <div aria-hidden data-cohort-strip="" {...stylex.props(styles.cohortStrip)}>
+              {hasOutcomeSplit ? (
+                <>
+                  {positive > 0 && (
+                    <span {...stylex.props(styles.stripSegment, styles.stripPositive, styles.stripWeight(positive))} />
+                  )}
+                  {neutral > 0 && (
+                    <span {...stylex.props(styles.stripSegment, styles.stripNeutral, styles.stripWeight(neutral))} />
+                  )}
+                  {negative > 0 && (
+                    <span {...stylex.props(styles.stripSegment, styles.stripNegative, styles.stripWeight(negative))} />
+                  )}
+                  {unattributedDone > 0 && (
+                    <span
+                      {...stylex.props(styles.stripSegment, styles.stripComplete, styles.stripWeight(unattributedDone))}
+                    />
+                  )}
+                </>
+              ) : (
+                completed > 0 && (
+                  <span {...stylex.props(styles.stripSegment, styles.stripComplete, styles.stripWeight(completed))} />
+                )
+              )}
+              {errors > 0 && (
+                <span data-cohort-error-segment="" {...stylex.props(styles.stripError, styles.stripWeight(errors))} />
+              )}
+              {running > 0 && (
+                <span {...stylex.props(styles.stripSegment, styles.stripRunning, styles.stripWeight(running))} />
+              )}
+              {remainder > 0 && (
+                <span {...stylex.props(styles.stripSegment, styles.stripQueuedSpacer, styles.stripWeight(remainder))} />
+              )}
+            </div>
+            <div {...stylex.props(styles.cohortCounts)}>
+              <span {...stylex.props(styles.cohortCountDone)}>{formatCount(completed, locale)} done</span>
+              {errors > 0 && (
+                <span data-cohort-error-count="" {...stylex.props(styles.cohortCountError)}>
+                  {formatCount(errors, locale)} {errors === 1 ? 'error' : 'errors'}
+                </span>
+              )}
+              {running > 0 && (
+                <span {...stylex.props(styles.cohortCountRunning)}>{formatCount(running, locale)} active</span>
+              )}
+              {queued > 0 && (
+                <span {...stylex.props(styles.cohortCountQueued)}>{formatCount(queued, locale)} queued</span>
+              )}
+            </div>
+          </>
+        );
+
+        return (
+          <li key={cohort.id} data-cohort-id={cohort.id} {...stylex.props(styles.cohortItem)}>
+            {cohort.href !== undefined ? (
+              <a
+                href={cohort.href}
+                onClick={(event) => handleLinkClick(event, cohort.onNavigate)}
+                {...stylex.props(styles.cohortRow, styles.cohortLink)}
+              >
+                {rowContent}
+              </a>
+            ) : (
+              <div {...stylex.props(styles.cohortRow)}>{rowContent}</div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function RunProgressLaneView({
+  lane,
+  index,
+  locale,
+  emptyLabel,
+}: {
+  readonly lane: RunProgressLane;
+  readonly index: number;
+  readonly locale: string;
+  readonly emptyLabel: string;
+}): ReactNode {
+  const laneReadoutId = useId();
+  const [inspectedKey, setInspectedKey] = useState<string | null>(null);
+
+  const hasSubjects = lane.subjects !== undefined && lane.subjects.length > 0;
+  const hasCohorts = lane.cohorts !== undefined && lane.cohorts.length > 0;
+  const { effectiveTotal } = deriveLaneTotals(lane);
+  const laneRegime = resolveRunProgressRegime(effectiveTotal);
+
+  let bodyNode: ReactNode;
+
+  if (hasSubjects && lane.subjects !== undefined) {
+    const readoutLookup = new Map<string, string>();
+
+    for (const subject of lane.subjects) {
+      for (const item of subject.items) {
+        readoutLookup.set(`${subject.id}\0${item.id}`, subjectItemReadout(subject, item));
+      }
+    }
+
+    const readoutText = inspectedKey !== null ? (readoutLookup.get(inspectedKey) ?? '') : '';
+
+    bodyNode = (
+      <>
+        <ol
+          aria-label={lane.title}
+          aria-describedby={laneReadoutId}
+          data-lane-subjects=""
+          {...stylex.props(styles.subjectsList)}
+        >
+          {lane.subjects.map((subject, subjectIndex) => {
+            const hasTrailing =
+              subject.benchmark !== undefined || (subject.summary !== undefined && subject.summary.length > 0);
+
+            return (
+              <li
+                key={subject.id}
+                data-subject-id={subject.id}
+                {...stylex.props(styles.subjectItem, subjectIndex > 0 && styles.subjectItemDivider)}
+              >
+                <div {...stylex.props(styles.subjectRow)}>
+                  <div {...stylex.props(styles.subjectIdentity)}>
+                    {subject.href !== undefined ? (
+                      <a
+                        href={subject.href}
+                        title={subject.label}
+                        onClick={(event) => handleLinkClick(event, subject.onNavigate)}
+                        {...stylex.props(styles.subjectLabelLink)}
+                      >
+                        {subject.label}
+                      </a>
+                    ) : (
+                      <span title={subject.label} {...stylex.props(styles.subjectLabel)}>
+                        {subject.label}
+                      </span>
+                    )}
+                    {subject.secondary !== undefined && subject.secondary.length > 0 && (
+                      <span title={subject.secondary} {...stylex.props(styles.subjectSecondary)}>
+                        {subject.secondary}
+                      </span>
+                    )}
+                  </div>
+                  <ol
+                    aria-label={`${subject.label} items`}
+                    data-subject-pips=""
+                    {...stylex.props(styles.microPipsList)}
+                  >
+                    {subject.items.map((item) => {
+                      const key = `${subject.id}\0${item.id}`;
+                      const isActive = item.state === 'running' || item.state === 'retrying';
+                      const accessibleLabel = subjectItemReadout(subject, item);
+
+                      return (
+                        <li
+                          key={item.id}
+                          data-item-id={item.id}
+                          data-item-state={item.state}
+                          {...stylex.props(styles.microPipWrap)}
+                        >
+                          {item.href !== undefined ? (
+                            <a
+                              href={item.href}
+                              aria-label={accessibleLabel}
+                              onFocus={() => setInspectedKey(key)}
+                              onBlur={() => setInspectedKey((current) => (current === key ? null : current))}
+                              onMouseEnter={() => setInspectedKey(key)}
+                              onMouseLeave={() => setInspectedKey((current) => (current === key ? null : current))}
+                              onClick={(event) => handleLinkClick(event, item.onNavigate)}
+                              {...stylex.props(
+                                styles.microPip,
+                                itemStateStyles[item.state],
+                                styles.microPipLink,
+                                isActive && styles.activeGlyph,
+                              )}
+                            />
+                          ) : (
+                            <span
+                              role="img"
+                              tabIndex={0}
+                              aria-label={accessibleLabel}
+                              onFocus={() => setInspectedKey(key)}
+                              onBlur={() => setInspectedKey((current) => (current === key ? null : current))}
+                              onMouseEnter={() => setInspectedKey(key)}
+                              onMouseLeave={() => setInspectedKey((current) => (current === key ? null : current))}
+                              {...stylex.props(
+                                styles.microPip,
+                                itemStateStyles[item.state],
+                                isActive && styles.activeGlyph,
+                              )}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {hasTrailing && (
+                    <div {...stylex.props(styles.subjectTrailing)}>
+                      {subject.benchmark !== undefined && (
+                        <SubjectBenchmarkTrack benchmark={subject.benchmark} locale={locale} />
+                      )}
+                      {subject.summary !== undefined && subject.summary.length > 0 && (
+                        <span data-subject-summary="" {...stylex.props(styles.subjectSummary)}>
+                          {subject.summary}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        <p
+          id={laneReadoutId}
+          data-lane-readout=""
+          data-run-progress-readout=""
+          {...stylex.props(styles.readout, readoutText.length > 0 && styles.readoutActive)}
+        >
+          {readoutText || '\u00A0'}
+        </p>
+      </>
+    );
+  } else if (hasCohorts && lane.cohorts !== undefined) {
+    bodyNode = (
+      <RunProgressCohortsList
+        title={lane.title}
+        cohorts={lane.cohorts.slice(0, runProgressRegimeThresholds.maxVisibleCohorts)}
+        locale={locale}
+      />
+    );
+  } else if (effectiveTotal === 0 && (lane.items === undefined || lane.items.length === 0)) {
+    bodyNode = <p {...stylex.props(styles.empty)}>{emptyLabel}</p>;
+  } else if (laneRegime === 'tiles' || laneRegime === 'packed') {
+    const slots = buildItemSlots(lane.items, effectiveTotal);
+    const inspectedItem = inspectedKey !== null ? slots.find((slot) => slot.id === inspectedKey) : undefined;
+    const readoutText = inspectedItem !== undefined ? itemReadout(inspectedItem) : '';
+
+    bodyNode =
+      laneRegime === 'tiles' ? (
+        <RunProgressTilesBody
+          title={lane.title}
+          slots={slots}
+          readoutId={laneReadoutId}
+          readoutText={readoutText}
+          setInspectedId={setInspectedKey}
+        />
+      ) : (
+        <RunProgressPackedBody
+          title={lane.title}
+          slots={slots}
+          readoutId={laneReadoutId}
+          readoutText={readoutText}
+          setInspectedId={setInspectedKey}
+        />
+      );
+  } else {
+    const laneItems = lane.items ?? [];
+    const aggregate = laneItems.length > 0 ? [aggregateItemsCohort(laneItems, effectiveTotal, lane.title)] : [];
+
+    bodyNode =
+      aggregate.length === 0 ? (
+        <p {...stylex.props(styles.empty)}>{emptyLabel}</p>
+      ) : (
+        <RunProgressCohortsList title={lane.title} cohorts={aggregate} locale={locale} />
+      );
+  }
+
+  return (
+    <li key={lane.id} data-lane-id={lane.id} {...stylex.props(styles.laneItem, index > 0 && styles.laneDivider)}>
+      <div {...stylex.props(styles.laneHeader)}>
+        <div {...stylex.props(styles.laneHeadingGroup)}>
+          <p {...stylex.props(styles.laneTitle)}>{lane.title}</p>
+          {lane.summary !== undefined && lane.summary.length > 0 && (
+            <span data-lane-summary="" {...stylex.props(styles.laneSummary)}>
+              {lane.summary}
+            </span>
+          )}
+        </div>
+        {lane.href !== undefined && (
+          <a
+            href={lane.href}
+            onClick={(event) => handleLinkClick(event, lane.onNavigate)}
+            data-lane-link=""
+            {...stylex.props(styles.laneLink)}
+          >
+            {lane.hrefLabel ?? DEFAULT_LANE_LINK_LABEL}
+          </a>
+        )}
+      </div>
+      {bodyNode}
+    </li>
+  );
+}
+
 /**
  * Bounded one-screen run progress map whose representation is selected deterministically from the run's planned size:
- * labeled tiles for up to 12 jobs, a 12-column packed square grid for 13–96 jobs, and up to 6 cohort summary strips
- * for 97+ jobs. Keeps fixed geometry from `t = 0` with tabular counts and zero live-region noise.
+ * labeled tiles for up to 12 jobs, a 12-column packed square grid for 13–96 jobs, up to 6 cohort summary strips for
+ * 97+ jobs, or hairline-separated horizontal swim lanes when `lanes` are provided. Keeps fixed geometry from `t = 0`
+ * with tabular counts and zero live-region noise.
  */
 export function RunProgressMap({
   title,
@@ -733,14 +1655,16 @@ export function RunProgressMap({
   plannedTotal,
   items,
   cohorts,
+  lanes,
   summary,
+  completeSummary,
   emptyLabel = DEFAULT_EMPTY_LABEL,
 }: RunProgressMapProps): ReactNode {
   const titleId = useId();
   const readoutId = useId();
   const [inspectedId, setInspectedId] = useState<string | null>(null);
 
-  if (!hasValidInputs(plannedTotal, summary, cohorts)) {
+  if (!hasValidInputs(plannedTotal, summary, cohorts, lanes)) {
     return (
       <section
         aria-labelledby={titleId}
@@ -748,7 +1672,11 @@ export function RunProgressMap({
         data-run-progress-invalid=""
         {...stylex.props(styles.root)}
       >
-        <div {...stylex.props(styles.header, hideTitle && styles.headerHidden)}>
+        <div
+          data-run-progress-header=""
+          data-run-progress-header-reserved={hideTitle ? '' : undefined}
+          {...stylex.props(styles.header, hideTitle && styles.headerHidden)}
+        >
           <p
             id={titleId}
             data-mechane-sr-only={hideTitle ? '' : undefined}
@@ -762,14 +1690,19 @@ export function RunProgressMap({
     );
   }
 
+  const hasLanes = lanes !== undefined && lanes.length > 0;
   const suppliedItems = items ?? [];
   const suppliedCohorts = cohorts ?? [];
+  const laneDerivations = hasLanes ? lanes.map(deriveLaneTotals) : [];
+  const lanePlannedSum = laneDerivations.reduce((acc, entry) => acc + entry.effectiveTotal, 0);
   const cohortPlannedSum = suppliedCohorts.reduce((acc, cohort) => acc + Math.round(cohort.planned), 0);
-  const effectiveTotal = Math.max(Math.round(plannedTotal), suppliedItems.length, cohortPlannedSum);
+  const effectiveTotal = hasLanes
+    ? Math.max(Math.round(plannedTotal), lanePlannedSum)
+    : Math.max(Math.round(plannedTotal), suppliedItems.length, cohortPlannedSum);
   const regime = resolveRunProgressRegime(effectiveTotal);
 
   const visibleCohorts: readonly RunProgressCohort[] =
-    regime === 'cohorts'
+    !hasLanes && regime === 'cohorts'
       ? suppliedCohorts.length > 0
         ? suppliedCohorts.slice(0, runProgressRegimeThresholds.maxVisibleCohorts)
         : suppliedItems.length > 0
@@ -777,22 +1710,54 @@ export function RunProgressMap({
           : []
       : [];
 
-  const totals = deriveSummary(summary, suppliedItems, visibleCohorts, effectiveTotal);
-  const slots = regime === 'tiles' || regime === 'packed' ? buildItemSlots(suppliedItems, effectiveTotal) : [];
+  const totals: RunProgressSummary = hasLanes
+    ? summary !== undefined
+      ? {
+          completed: Math.round(summary.completed),
+          errors: Math.round(summary.errors),
+          running: Math.round(summary.running),
+          queued: Math.round(summary.queued),
+        }
+      : laneDerivations.reduce<RunProgressSummary>(
+          (acc, entry) => ({
+            completed: acc.completed + entry.totals.completed,
+            errors: acc.errors + entry.totals.errors,
+            running: acc.running + entry.totals.running,
+            queued: acc.queued + entry.totals.queued,
+          }),
+          { completed: 0, errors: 0, running: 0, queued: 0 },
+        )
+    : deriveSummary(summary, suppliedItems, visibleCohorts, effectiveTotal);
+
+  const slots =
+    !hasLanes && (regime === 'tiles' || regime === 'packed') ? buildItemSlots(suppliedItems, effectiveTotal) : [];
 
   const inspectedItem = inspectedId !== null ? slots.find((slot) => slot.id === inspectedId) : undefined;
   const readoutText = inspectedItem !== undefined ? itemReadout(inspectedItem) : '';
-  const isEmpty = effectiveTotal === 0 && suppliedItems.length === 0 && suppliedCohorts.length === 0;
+  const isEmpty = !hasLanes && effectiveTotal === 0 && suppliedItems.length === 0 && suppliedCohorts.length === 0;
+  const isAllComplete =
+    !isEmpty &&
+    effectiveTotal > 0 &&
+    totals.completed >= effectiveTotal &&
+    totals.errors === 0 &&
+    totals.running === 0 &&
+    totals.queued === 0;
+  const hasCompleteSummary = completeSummary !== undefined && completeSummary.length > 0;
+  const showSummaryList = !isEmpty && (!isAllComplete || hasCompleteSummary);
 
   return (
     <section
       aria-labelledby={titleId}
       data-mechane-run-progress-map=""
-      data-regime={regime}
+      data-regime={hasLanes ? 'lanes' : regime}
       data-planned-total={effectiveTotal}
       {...stylex.props(styles.root)}
     >
-      <div {...stylex.props(styles.header, hideTitle && styles.headerHidden)}>
+      <div
+        data-run-progress-header=""
+        data-run-progress-header-reserved={hideTitle && !showSummaryList ? '' : undefined}
+        {...stylex.props(styles.header, hideTitle && styles.headerHidden)}
+      >
         <p
           id={titleId}
           data-mechane-sr-only={hideTitle ? '' : undefined}
@@ -800,279 +1765,64 @@ export function RunProgressMap({
         >
           {title}
         </p>
-        {!isEmpty && (
+        {showSummaryList && (
           <ul aria-label="Run progress summary" data-run-progress-summary="" {...stylex.props(styles.summaryList)}>
-            <li {...stylex.props(styles.summarySlot, styles.summaryDone)}>
-              {formatCount(totals.completed, locale)} / {formatCount(effectiveTotal, locale)} done
-            </li>
-            <li {...stylex.props(styles.summarySlot, totals.running > 0 ? styles.summaryRunning : styles.summaryMuted)}>
-              {formatCount(totals.running, locale)} active
-            </li>
-            <li
-              data-run-progress-errors={totals.errors > 0 ? '' : undefined}
-              {...stylex.props(styles.summarySlot, totals.errors > 0 ? styles.summaryError : styles.summaryMuted)}
-            >
-              {formatCount(totals.errors, locale)} {totals.errors === 1 ? 'error' : 'errors'}
-            </li>
-            <li {...stylex.props(styles.summarySlot, totals.queued === 0 && styles.summaryMuted)}>
-              {formatCount(totals.queued, locale)} queued
-            </li>
+            {isAllComplete ? (
+              <li data-run-progress-complete-summary="" {...stylex.props(styles.summarySlot, styles.summaryDone)}>
+                {completeSummary}
+              </li>
+            ) : (
+              <>
+                <li {...stylex.props(styles.summarySlot, styles.summaryDone)}>
+                  {formatCount(totals.completed, locale)} / {formatCount(effectiveTotal, locale)} done
+                </li>
+                {totals.running > 0 && (
+                  <li {...stylex.props(styles.summarySlot, styles.summaryRunning)}>
+                    {formatCount(totals.running, locale)} active
+                  </li>
+                )}
+                {totals.errors > 0 && (
+                  <li data-run-progress-errors="" {...stylex.props(styles.summarySlot, styles.summaryError)}>
+                    {formatCount(totals.errors, locale)} {totals.errors === 1 ? 'error' : 'errors'}
+                  </li>
+                )}
+                {totals.queued > 0 && (
+                  <li {...stylex.props(styles.summarySlot)}>{formatCount(totals.queued, locale)} queued</li>
+                )}
+              </>
+            )}
           </ul>
         )}
       </div>
 
-      {isEmpty ? (
+      {hasLanes ? (
+        <ol aria-label={title} data-run-progress-lanes="" {...stylex.props(styles.lanesList)}>
+          {lanes.map((lane, index) => (
+            <RunProgressLaneView key={lane.id} lane={lane} index={index} locale={locale} emptyLabel={emptyLabel} />
+          ))}
+        </ol>
+      ) : isEmpty ? (
         <p {...stylex.props(styles.empty)}>{emptyLabel}</p>
       ) : regime === 'tiles' ? (
-        <>
-          <ol
-            aria-label={title}
-            aria-describedby={readoutId}
-            data-run-progress-tiles=""
-            {...stylex.props(styles.tilesGrid, tileColumnStyle(slots.length))}
-          >
-            {slots.map((item) => {
-              const glyph = item.shortLabel ?? defaultItemGlyph[item.state];
-              const isActive = item.state === 'running' || item.state === 'retrying';
-              const accessibleLabel = itemReadout(item);
-              const inner = (
-                <>
-                  <span aria-hidden {...stylex.props(styles.tileGlyph, itemStateStyles[item.state])}>
-                    <span {...stylex.props(isActive && styles.activeGlyph)}>{glyph}</span>
-                  </span>
-                  <span {...stylex.props(styles.tileText)}>
-                    <span title={item.label} {...stylex.props(styles.tileLabel)}>
-                      {item.label}
-                    </span>
-                    <span title={item.secondary} {...stylex.props(styles.tileSecondary)}>
-                      {item.secondary ?? '\u00A0'}
-                    </span>
-                  </span>
-                  <span {...stylex.props(accessibility.hidden)}>{`, ${itemStateLabel[item.state]}`}</span>
-                </>
-              );
-
-              return (
-                <li
-                  key={item.id}
-                  data-item-id={item.id}
-                  data-item-state={item.state}
-                  {...stylex.props(styles.tileItem)}
-                >
-                  {item.href !== undefined ? (
-                    <a
-                      href={item.href}
-                      aria-label={accessibleLabel}
-                      onFocus={() => setInspectedId(item.id)}
-                      onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
-                      onMouseEnter={() => setInspectedId(item.id)}
-                      onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
-                      onClick={(event) => handleLinkClick(event, item.onNavigate)}
-                      {...stylex.props(styles.tileCard, styles.tileLink)}
-                    >
-                      {inner}
-                    </a>
-                  ) : (
-                    <div
-                      tabIndex={0}
-                      onFocus={() => setInspectedId(item.id)}
-                      onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
-                      onMouseEnter={() => setInspectedId(item.id)}
-                      onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
-                      {...stylex.props(styles.tileCard)}
-                    >
-                      {inner}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          <p
-            id={readoutId}
-            data-run-progress-readout=""
-            {...stylex.props(styles.readout, readoutText.length > 0 && styles.readoutActive)}
-          >
-            {readoutText || '\u00A0'}
-          </p>
-        </>
+        <RunProgressTilesBody
+          title={title}
+          slots={slots}
+          readoutId={readoutId}
+          readoutText={readoutText}
+          setInspectedId={setInspectedId}
+        />
       ) : regime === 'packed' ? (
-        <>
-          <ol
-            aria-label={title}
-            aria-describedby={readoutId}
-            data-run-progress-packed=""
-            {...stylex.props(styles.packedGrid)}
-          >
-            {slots.map((item) => {
-              const glyph = item.shortLabel ?? defaultItemGlyph[item.state];
-              const isActive = item.state === 'running' || item.state === 'retrying';
-              const accessibleLabel = itemReadout(item);
-              const glyphNode = (
-                <span aria-hidden {...stylex.props(isActive && styles.activeGlyph)}>
-                  {glyph}
-                </span>
-              );
-
-              return (
-                <li
-                  key={item.id}
-                  data-item-id={item.id}
-                  data-item-state={item.state}
-                  {...stylex.props(styles.packedCellWrap)}
-                >
-                  {item.href !== undefined ? (
-                    <a
-                      href={item.href}
-                      aria-label={accessibleLabel}
-                      onFocus={() => setInspectedId(item.id)}
-                      onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
-                      onMouseEnter={() => setInspectedId(item.id)}
-                      onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
-                      onClick={(event) => handleLinkClick(event, item.onNavigate)}
-                      {...stylex.props(styles.packedSquare, itemStateStyles[item.state], styles.packedInteractive)}
-                    >
-                      {glyphNode}
-                    </a>
-                  ) : (
-                    <div
-                      role="img"
-                      tabIndex={0}
-                      aria-label={accessibleLabel}
-                      onFocus={() => setInspectedId(item.id)}
-                      onBlur={() => setInspectedId((current) => (current === item.id ? null : current))}
-                      onMouseEnter={() => setInspectedId(item.id)}
-                      onMouseLeave={() => setInspectedId((current) => (current === item.id ? null : current))}
-                      {...stylex.props(styles.packedSquare, itemStateStyles[item.state])}
-                    >
-                      {glyphNode}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          <p
-            id={readoutId}
-            data-run-progress-readout=""
-            {...stylex.props(styles.readout, readoutText.length > 0 && styles.readoutActive)}
-          >
-            {readoutText || '\u00A0'}
-          </p>
-        </>
+        <RunProgressPackedBody
+          title={title}
+          slots={slots}
+          readoutId={readoutId}
+          readoutText={readoutText}
+          setInspectedId={setInspectedId}
+        />
       ) : visibleCohorts.length === 0 ? (
         <p {...stylex.props(styles.empty)}>{emptyLabel}</p>
       ) : (
-        <ol aria-label={title} data-run-progress-cohorts="" {...stylex.props(styles.cohortsList)}>
-          {visibleCohorts.map((cohort) => {
-            const completed = Math.round(cohort.completed);
-            const errors = Math.round(cohort.errors);
-            const running = Math.round(cohort.running);
-            const queued = Math.round(cohort.queued);
-            const planned = Math.round(cohort.planned);
-            const total = Math.max(planned, completed + errors + running + queued, 1);
-            const hasOutcomeSplit =
-              cohort.positive !== undefined || cohort.negative !== undefined || cohort.neutral !== undefined;
-            const positive = Math.round(cohort.positive ?? 0);
-            const neutral = Math.round(cohort.neutral ?? 0);
-            const negative = Math.round(cohort.negative ?? 0);
-            const unattributedDone = hasOutcomeSplit
-              ? Math.max(0, completed - positive - neutral - negative)
-              : completed;
-            const remainder = Math.max(0, total - completed - errors - running);
-
-            const rowContent = (
-              <>
-                <div {...stylex.props(styles.cohortHeading)}>
-                  <span title={cohort.label} {...stylex.props(styles.cohortLabel)}>
-                    {cohort.label}
-                  </span>
-                  {cohort.secondary !== undefined && (
-                    <span title={cohort.secondary} {...stylex.props(styles.cohortSecondary)}>
-                      {cohort.secondary}
-                    </span>
-                  )}
-                </div>
-                <div aria-hidden data-cohort-strip="" {...stylex.props(styles.cohortStrip)}>
-                  {hasOutcomeSplit ? (
-                    <>
-                      {positive > 0 && (
-                        <span
-                          {...stylex.props(styles.stripSegment, styles.stripPositive, styles.stripWeight(positive))}
-                        />
-                      )}
-                      {neutral > 0 && (
-                        <span
-                          {...stylex.props(styles.stripSegment, styles.stripNeutral, styles.stripWeight(neutral))}
-                        />
-                      )}
-                      {negative > 0 && (
-                        <span
-                          {...stylex.props(styles.stripSegment, styles.stripNegative, styles.stripWeight(negative))}
-                        />
-                      )}
-                      {unattributedDone > 0 && (
-                        <span
-                          {...stylex.props(
-                            styles.stripSegment,
-                            styles.stripComplete,
-                            styles.stripWeight(unattributedDone),
-                          )}
-                        />
-                      )}
-                    </>
-                  ) : (
-                    completed > 0 && (
-                      <span
-                        {...stylex.props(styles.stripSegment, styles.stripComplete, styles.stripWeight(completed))}
-                      />
-                    )
-                  )}
-                  {errors > 0 && (
-                    <span
-                      data-cohort-error-segment=""
-                      {...stylex.props(styles.stripError, styles.stripWeight(errors))}
-                    />
-                  )}
-                  {running > 0 && (
-                    <span {...stylex.props(styles.stripSegment, styles.stripRunning, styles.stripWeight(running))} />
-                  )}
-                  {remainder > 0 && (
-                    <span
-                      {...stylex.props(styles.stripSegment, styles.stripQueuedSpacer, styles.stripWeight(remainder))}
-                    />
-                  )}
-                </div>
-                <div {...stylex.props(styles.cohortCounts)}>
-                  <span {...stylex.props(styles.cohortCountDone)}>{formatCount(completed, locale)} done</span>
-                  {errors > 0 && (
-                    <span data-cohort-error-count="" {...stylex.props(styles.cohortCountError)}>
-                      {formatCount(errors, locale)} {errors === 1 ? 'error' : 'errors'}
-                    </span>
-                  )}
-                  <span {...stylex.props(styles.cohortCountRunning)}>{formatCount(running, locale)} active</span>
-                  <span {...stylex.props(styles.cohortCountQueued)}>{formatCount(queued, locale)} queued</span>
-                </div>
-              </>
-            );
-
-            return (
-              <li key={cohort.id} data-cohort-id={cohort.id} {...stylex.props(styles.cohortItem)}>
-                {cohort.href !== undefined ? (
-                  <a
-                    href={cohort.href}
-                    onClick={(event) => handleLinkClick(event, cohort.onNavigate)}
-                    {...stylex.props(styles.cohortRow, styles.cohortLink)}
-                  >
-                    {rowContent}
-                  </a>
-                ) : (
-                  <div {...stylex.props(styles.cohortRow)}>{rowContent}</div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+        <RunProgressCohortsList title={title} cohorts={visibleCohorts} locale={locale} />
       )}
     </section>
   );

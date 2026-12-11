@@ -37,6 +37,15 @@ export type StatusMatrixOutcomeTone = 'positive' | 'negative' | 'neutral' | 'war
 
 export type StatusMatrixHealth = 'warning' | 'stale';
 
+export type StatusMatrixDensity = 'regular' | 'compact';
+
+export interface StatusMatrixNumericScale {
+  readonly baseline: number;
+  readonly min: number;
+  readonly max: number;
+  readonly palette?: 'diverging' | 'sequential' | undefined;
+}
+
 export interface StatusMatrixOutcome {
   readonly label: string;
   readonly shortLabel: string;
@@ -64,6 +73,13 @@ export interface StatusMatrixRow {
   readonly label: string;
   readonly secondary?: string | undefined;
   readonly summary?: string | undefined;
+  readonly groupId?: string | undefined;
+  readonly groupLabel?: string | undefined;
+  readonly groupSecondary?: string | undefined;
+  readonly subLabel?: string | undefined;
+  readonly groupSummary?: string | undefined;
+  readonly subSummary?: string | undefined;
+  readonly numericScale?: StatusMatrixNumericScale | undefined;
 }
 
 export interface StatusMatrixSection {
@@ -72,9 +88,12 @@ export interface StatusMatrixSection {
   readonly columnGroups?: readonly StatusMatrixColumnGroup[] | undefined;
   readonly columns: readonly StatusMatrixColumn[];
   readonly rows: readonly StatusMatrixRow[];
+  readonly subLabelHeader?: string | undefined;
+  readonly subSummaryHeader?: string | undefined;
   readonly summaryHeader?: string | undefined;
   readonly valueFormat?: Intl.NumberFormatOptions | undefined;
   readonly domain?: readonly [number, number] | undefined;
+  readonly numericScale?: StatusMatrixNumericScale | undefined;
 }
 
 export interface StatusMatrixCell {
@@ -103,6 +122,7 @@ export interface StatusMatrixProps {
   readonly locale: string;
   readonly headerStatus?: ReactNode;
   readonly footerLegend?: boolean | undefined;
+  readonly density?: StatusMatrixDensity | undefined;
   readonly sections: readonly StatusMatrixSection[];
   readonly cells: readonly StatusMatrixCell[];
   readonly outcomes?: Readonly<Record<string, StatusMatrixOutcome>> | undefined;
@@ -129,6 +149,20 @@ interface ColumnGroupSpan {
   readonly isGroupStart: boolean;
 }
 
+interface RowGroupEntry {
+  readonly groupId: string | null;
+  readonly groupStartIndex: number;
+  readonly groupSpan: number;
+  readonly isGroupStart: boolean;
+  readonly isGroupedSubRow: boolean;
+  readonly hasGroupBoundaryAbove: boolean;
+  readonly displayGroupLabel: string;
+  readonly displayGroupSecondary: string | undefined;
+  readonly displayGroupSummary: string | undefined;
+}
+
+type NumericTone = 'sequential' | 'diverging-positive' | 'diverging-negative' | 'diverging-neutral';
+
 interface ResolvedCellPresentation {
   readonly glyph: string;
   readonly statusText: string;
@@ -146,6 +180,7 @@ interface ResolvedCellPresentation {
     | 'failed'
     | 'muted';
   readonly numericFill?: string | undefined;
+  readonly numericTone?: NumericTone | undefined;
   readonly progressPercent?: number | undefined;
 }
 
@@ -163,6 +198,8 @@ interface LegendEntry {
     | 'outcome-warning'
     | 'outcome-accent'
     | 'numeric'
+    | 'numeric-diverging-positive'
+    | 'numeric-diverging-negative'
     | 'failed'
     | 'muted'
     | 'health-warning'
@@ -197,7 +234,7 @@ const styles = stylex.create({
   scroll: { overflowX: 'auto', minWidth: 0, maxWidth: '100%', WebkitOverflowScrolling: 'touch' },
   table: {
     borderCollapse: 'separate',
-    borderSpacing: 2,
+    borderSpacing: '0 2px',
     width: 'max-content',
     minWidth: '100%',
     fontFamily: typography.fontFamily,
@@ -243,6 +280,18 @@ const styles = stylex.create({
     fontWeight: typography.regularWeight,
     whiteSpace: 'nowrap',
   },
+  columnHeadCompact: { paddingInline: spacing.xxs, fontSize: '11px' },
+  subLabelHead: {
+    paddingBlock: spacing.xs,
+    paddingInline: spacing.xs,
+    textAlign: 'center',
+    verticalAlign: 'bottom',
+    color: colors.muted,
+    fontSize: '11px',
+    lineHeight: typography.captionLineHeight,
+    fontWeight: typography.mediumWeight,
+    whiteSpace: 'nowrap',
+  },
   summaryHead: {
     paddingBlock: spacing.xs,
     paddingInlineStart: spacing.md,
@@ -254,18 +303,42 @@ const styles = stylex.create({
     fontWeight: typography.mediumWeight,
     whiteSpace: 'nowrap',
   },
+  summaryHeadCompact: { paddingInlineStart: spacing.sm },
   rowHead: {
     position: 'sticky',
     insetInlineStart: 0,
     zIndex: layers.sticky,
     backgroundColor: colors.surface,
-    paddingBlock: spacing.xs,
+    paddingBlockStart: spacing.xs,
+    paddingBlockEnd: spacing.xs,
     paddingInlineEnd: spacing.md,
     textAlign: 'start',
     verticalAlign: 'middle',
     fontWeight: typography.regularWeight,
     whiteSpace: 'nowrap',
     maxWidth: 220,
+  },
+  rowHeadCompact: { paddingInlineEnd: spacing.sm, maxWidth: 180 },
+  rowGroupDivider: {
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: colors.line,
+    paddingBlockStart: spacing.xs,
+  },
+  subLabelCell: {
+    backgroundColor: colors.surface,
+    paddingBlockStart: 0,
+    paddingBlockEnd: 0,
+    paddingInlineStart: spacing.xs,
+    paddingInlineEnd: spacing.xs,
+    textAlign: 'center',
+    verticalAlign: 'middle',
+    fontFamily: typography.monoFamily,
+    fontSize: '11px',
+    lineHeight: 1,
+    fontWeight: typography.mediumWeight,
+    color: colors.muted,
+    whiteSpace: 'nowrap',
   },
   rowLabelWrap: { display: 'flex', flexDirection: 'column', minWidth: 0 },
   rowLabel: {
@@ -277,6 +350,7 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  rowLabelCompact: { fontSize: typography.captionSize, lineHeight: typography.captionLineHeight },
   rowSecondary: {
     color: colors.muted,
     fontSize: typography.captionSize,
@@ -285,15 +359,38 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
-  gridCell: { padding: 0, textAlign: 'center', verticalAlign: 'middle' },
+  gridCell: {
+    paddingBlockStart: 0,
+    paddingBlockEnd: 0,
+    paddingInlineStart: 1,
+    paddingInlineEnd: 1,
+    textAlign: 'center',
+    verticalAlign: 'middle',
+  },
   summaryCell: {
-    paddingBlock: spacing.xs,
+    paddingBlockStart: spacing.xs,
+    paddingBlockEnd: spacing.xs,
     paddingInlineStart: spacing.md,
     textAlign: 'end',
     verticalAlign: 'middle',
     fontFamily: typography.monoFamily,
     fontSize: typography.captionSize,
     lineHeight: typography.captionLineHeight,
+    fontVariantNumeric: 'tabular-nums',
+    color: colors.muted,
+    whiteSpace: 'nowrap',
+  },
+  summaryCellCompact: { paddingInlineStart: spacing.sm, fontSize: '11px' },
+  summaryCellStrong: { color: colors.ink, fontWeight: typography.mediumWeight },
+  subSummaryCell: {
+    paddingBlockStart: 0,
+    paddingBlockEnd: 0,
+    paddingInlineStart: spacing.sm,
+    textAlign: 'end',
+    verticalAlign: 'middle',
+    fontFamily: typography.monoFamily,
+    fontSize: '11px',
+    lineHeight: 1,
     fontVariantNumeric: 'tabular-nums',
     color: colors.muted,
     whiteSpace: 'nowrap',
@@ -335,6 +432,19 @@ const styles = stylex.create({
     },
   },
   tileNumeric: { minWidth: { default: 56, [conditions.coarsePointer]: controls.coarseTarget } },
+  tileCompact: {
+    minWidth: { default: 36, [conditions.coarsePointer]: controls.coarseTarget },
+    height: { default: 24, [conditions.coarsePointer]: controls.coarseTarget },
+    paddingInline: spacing.xxs,
+    fontSize: '11px',
+  },
+  tileCompactGrouped: { height: { default: 22, [conditions.coarsePointer]: controls.coarseTarget } },
+  tileNumericCompact: {
+    minWidth: { default: 44, [conditions.coarsePointer]: controls.coarseTarget },
+    height: { default: 30, [conditions.coarsePointer]: controls.coarseTarget },
+    paddingInline: spacing.xxs,
+    fontSize: '11px',
+  },
   tileInteractive: { 'cursor': 'pointer', ':hover': { borderColor: colors.ink } },
   tileSelected: { borderColor: colors.ink, boxShadow: `inset 0 0 0 1px ${colors.ink}` },
   tileQueued: {
@@ -389,6 +499,17 @@ const styles = stylex.create({
     color: colors.ink,
     fontWeight: typography.mediumWeight,
   },
+  tileNumericDivergingPositive: {
+    borderColor: `color-mix(in srgb, ${chartColors.positive} 32%, ${colors.line})`,
+    color: colors.ink,
+    fontWeight: typography.mediumWeight,
+  },
+  tileNumericDivergingNegative: {
+    borderColor: `color-mix(in srgb, ${chartColors.negative} 32%, ${colors.line})`,
+    color: colors.ink,
+    fontWeight: typography.mediumWeight,
+  },
+  tileNumericDivergingNeutral: { borderColor: colors.line, color: colors.ink, fontWeight: typography.mediumWeight },
   tileNumericFill: (backgroundColor: string) => ({ backgroundColor }),
   tileCompleteGeneric: {
     backgroundColor: colors.accentSoft,
@@ -483,6 +604,16 @@ const styles = stylex.create({
     borderColor: `color-mix(in srgb, ${chartColors.series1} 36%, ${colors.line})`,
     color: colors.ink,
   },
+  legendSwatchDivergingPositive: {
+    backgroundColor: `color-mix(in srgb, ${chartColors.positive} 26%, ${colors.surface})`,
+    borderColor: `color-mix(in srgb, ${chartColors.positive} 40%, ${colors.line})`,
+    color: colors.ink,
+  },
+  legendSwatchDivergingNegative: {
+    backgroundColor: `color-mix(in srgb, ${chartColors.negative} 26%, ${colors.surface})`,
+    borderColor: `color-mix(in srgb, ${chartColors.negative} 40%, ${colors.line})`,
+    color: colors.ink,
+  },
   legendSwatchHealthWarning: {
     backgroundColor: colors.warningSoft,
     borderColor: `color-mix(in srgb, ${colors.warning} 34%, ${colors.line})`,
@@ -545,6 +676,9 @@ function clampProgressPercent(progress: StatusMatrixCell['progress']): number | 
   return (Math.min(Math.max(progress.value, 0), progress.max) / progress.max) * 100;
 }
 
+const DIVERGING_MIX_MAX = 38;
+const DIVERGING_SPAN_FLOOR = 0.05;
+
 function numericFillColor(value: number, domain: readonly [number, number]): string {
   const [min, max] = domain;
   const span = max - min;
@@ -556,9 +690,50 @@ function numericFillColor(value: number, domain: readonly [number, number]): str
   return `color-mix(in srgb, ${chartColors.series1} ${share}%, ${colors.surface})`;
 }
 
+function resolveNumericScaleStyle(
+  value: number,
+  section: StatusMatrixSection,
+  row: StatusMatrixRow,
+): { readonly numericFill?: string | undefined; readonly numericTone: NumericTone } {
+  const scale = row.numericScale ?? section.numericScale;
+
+  if (scale !== undefined) {
+    if (!Number.isFinite(scale.baseline) || !Number.isFinite(scale.min) || !Number.isFinite(scale.max)) {
+      return { numericTone: 'sequential' };
+    }
+
+    const palette = scale.palette ?? 'diverging';
+
+    if (palette === 'diverging') {
+      const delta = value - scale.baseline;
+
+      if (Math.abs(delta) < 1e-9) {
+        return { numericFill: colors.surface, numericTone: 'diverging-neutral' };
+      }
+
+      const halfSpan = Math.max(scale.max - scale.baseline, scale.baseline - scale.min, DIVERGING_SPAN_FLOOR);
+      const ratio = Math.min(Math.abs(delta) / halfSpan, 1);
+      const share = Math.round(ratio * DIVERGING_MIX_MAX);
+      const hue = delta > 0 ? chartColors.positive : chartColors.negative;
+
+      return {
+        numericFill: `color-mix(in srgb, ${hue} ${share}%, ${colors.surface})`,
+        numericTone: delta > 0 ? 'diverging-positive' : 'diverging-negative',
+      };
+    }
+
+    return { numericFill: numericFillColor(value, [scale.min, scale.max]), numericTone: 'sequential' };
+  }
+
+  const domain = section.domain ?? DEFAULT_DOMAIN;
+
+  return { numericFill: numericFillColor(value, domain), numericTone: 'sequential' };
+}
+
 function resolveCellPresentation(
   cell: StatusMatrixCell | undefined,
   section: StatusMatrixSection,
+  row: StatusMatrixRow,
   outcomes: Readonly<Record<string, StatusMatrixOutcome>> | undefined,
   locale: string,
 ): ResolvedCellPresentation {
@@ -599,19 +774,18 @@ function resolveCellPresentation(
       }
 
       if (cell.result.kind === 'numeric') {
-        const domain = section.domain ?? DEFAULT_DOMAIN;
+        if (!Number.isFinite(cell.result.value)) {
+          return { glyph: '—', statusText: lifecycleText.unavailable, kind: 'muted' };
+        }
+
         const formatted = formatValue({
           value: cell.result.value,
           locale,
           format: section.valueFormat ?? DEFAULT_NUMERIC_FORMAT,
         });
+        const { numericFill, numericTone } = resolveNumericScaleStyle(cell.result.value, section, row);
 
-        return {
-          glyph: formatted,
-          statusText: formatted,
-          kind: 'numeric',
-          numericFill: numericFillColor(cell.result.value, domain),
-        };
+        return { glyph: formatted, statusText: formatted, kind: 'numeric', numericFill, numericTone };
       }
 
       const outcome =
@@ -646,7 +820,16 @@ function tileStyleForKind(presentation: ResolvedCellPresentation): stylex.StyleX
     case 'outcome-accent':
       return styles.tileOutcomeAccent;
     case 'numeric':
-      return styles.tileNumericComplete;
+      switch (presentation.numericTone) {
+        case 'diverging-positive':
+          return styles.tileNumericDivergingPositive;
+        case 'diverging-negative':
+          return styles.tileNumericDivergingNegative;
+        case 'diverging-neutral':
+          return styles.tileNumericDivergingNeutral;
+        default:
+          return styles.tileNumericComplete;
+      }
     case 'complete-generic':
       return styles.tileCompleteGeneric;
     case 'failed':
@@ -676,6 +859,10 @@ function legendStyleForSwatch(swatch: LegendEntry['swatch']): stylex.StyleXStyle
       return styles.tileOutcomeAccent;
     case 'numeric':
       return styles.legendSwatchNumeric;
+    case 'numeric-diverging-positive':
+      return styles.legendSwatchDivergingPositive;
+    case 'numeric-diverging-negative':
+      return styles.legendSwatchDivergingNegative;
     case 'failed':
       return styles.tileFailed;
     case 'muted':
@@ -685,6 +872,101 @@ function legendStyleForSwatch(swatch: LegendEntry['swatch']): stylex.StyleXStyle
     case 'health-stale':
       return styles.legendSwatchHealthStale;
   }
+}
+
+interface RowGroupRun {
+  readonly key: string;
+  readonly start: number;
+  readonly length: number;
+  readonly isMultiRowGroup: boolean;
+}
+
+function buildRowGroupMeta(rows: readonly StatusMatrixRow[]): {
+  readonly entries: readonly RowGroupEntry[];
+  readonly runs: readonly RowGroupRun[];
+  readonly hasAnyRowGroups: boolean;
+} {
+  const rawRuns: Array<{ readonly groupId: string | null; readonly start: number; readonly length: number }> = [];
+
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+
+    if (row === undefined) {
+      continue;
+    }
+
+    const gid = row.groupId !== undefined && row.groupId.length > 0 ? row.groupId : null;
+    const prev = rawRuns.at(-1);
+
+    if (prev !== undefined && gid !== null && prev.groupId === gid) {
+      rawRuns[rawRuns.length - 1] = { ...prev, length: prev.length + 1 };
+    } else {
+      rawRuns.push({ groupId: gid, start: index, length: 1 });
+    }
+  }
+
+  const hasAnyRowGroups = rawRuns.some((run) => run.length > 1);
+  const entries: RowGroupEntry[] = [];
+  const runs: RowGroupRun[] = [];
+
+  for (const run of rawRuns) {
+    const firstRow = rows[run.start];
+
+    if (firstRow === undefined) {
+      continue;
+    }
+
+    const groupSlice = rows.slice(run.start, run.start + run.length);
+    const displayGroupLabel =
+      groupSlice.find((item) => item.groupLabel !== undefined && item.groupLabel.length > 0)?.groupLabel ??
+      firstRow.label;
+    const displayGroupSecondary =
+      groupSlice.find((item) => item.groupSecondary !== undefined && item.groupSecondary.length > 0)?.groupSecondary ??
+      firstRow.secondary;
+    const displayGroupSummary = groupSlice.find(
+      (item) => item.groupSummary !== undefined && item.groupSummary.length > 0,
+    )?.groupSummary;
+
+    runs.push({
+      key: run.groupId !== null ? `${run.groupId}-${run.start}` : `row-${firstRow.id}-${run.start}`,
+      start: run.start,
+      length: run.length,
+      isMultiRowGroup: run.length > 1,
+    });
+
+    for (let offset = 0; offset < run.length; offset += 1) {
+      const rowIndex = run.start + offset;
+      const isGroupStart = offset === 0;
+
+      entries[rowIndex] = {
+        groupId: run.groupId,
+        groupStartIndex: run.start,
+        groupSpan: run.length,
+        isGroupStart,
+        isGroupedSubRow: run.length > 1,
+        hasGroupBoundaryAbove: hasAnyRowGroups && rowIndex > 0 && isGroupStart,
+        displayGroupLabel,
+        displayGroupSecondary,
+        displayGroupSummary,
+      };
+    }
+  }
+
+  return { entries, runs, hasAnyRowGroups };
+}
+
+function resolveAccessibleRowLabel(row: StatusMatrixRow, groupEntry: RowGroupEntry | undefined): string {
+  const baseLabel = groupEntry !== undefined && groupEntry.isGroupedSubRow ? groupEntry.displayGroupLabel : row.label;
+
+  if (row.groupLabel !== undefined && row.label !== row.groupLabel) {
+    return row.label;
+  }
+
+  if (row.subLabel !== undefined && row.subLabel.length > 0 && !baseLabel.includes(row.subLabel)) {
+    return `${baseLabel} · ${row.subLabel}`;
+  }
+
+  return row.label;
 }
 
 function buildColumnGroupSpans(section: StatusMatrixSection): {
@@ -743,6 +1025,10 @@ function buildColumnGroupSpans(section: StatusMatrixSection): {
   return { spans, groupStartColumnIds };
 }
 
+function isDivergingScale(scale: StatusMatrixNumericScale | undefined): boolean {
+  return scale !== undefined && (scale.palette ?? 'diverging') === 'diverging';
+}
+
 function buildLegendEntries(
   sections: readonly StatusMatrixSection[],
   cells: readonly StatusMatrixCell[],
@@ -761,9 +1047,16 @@ function buildLegendEntries(
   }
 
   const presentOutcomes = new Set<string>();
+  const hasDivergingScale = sections.some(
+    (section) =>
+      isDivergingScale(section.numericScale) || section.rows.some((row) => isDivergingScale(row.numericScale)),
+  );
   const hasDeclaredNumeric = sections.some((section) => section.valueFormat !== undefined);
   let hasNumeric = hasDeclaredNumeric;
+  let hasQueued = false;
+  let hasRunning = false;
   let hasRetrying = false;
+  let hasFailed = false;
   let hasCanceled = false;
   let hasSkipped = false;
   let hasUnavailable = false;
@@ -785,8 +1078,17 @@ function buildLegendEntries(
           hasNumeric = true;
         }
         break;
+      case 'queued':
+        hasQueued = true;
+        break;
+      case 'running':
+        hasRunning = true;
+        break;
       case 'retrying':
         hasRetrying = true;
+        break;
+      case 'failed':
+        hasFailed = true;
         break;
       case 'canceled':
         hasCanceled = true;
@@ -797,14 +1099,11 @@ function buildLegendEntries(
       case 'unavailable':
         hasUnavailable = true;
         break;
-      case 'queued':
-      case 'running':
-      case 'failed':
-        break;
     }
   }
 
-  // Declared outcomes and base execution states stay stable from t = 0 so the legend does not shift mid-run.
+  const hasNonTerminal = hasQueued || hasRunning || hasRetrying;
+
   if (outcomes !== undefined) {
     for (const [outcomeId, outcome] of Object.entries(outcomes)) {
       add({
@@ -822,18 +1121,39 @@ function buildLegendEntries(
     }
   }
 
-  if (hasNumeric) {
+  if (hasDivergingScale) {
+    add({
+      key: 'numeric-diverging-positive',
+      label: 'Above baseline',
+      glyph: '+',
+      swatch: 'numeric-diverging-positive',
+    });
+    add({
+      key: 'numeric-diverging-negative',
+      label: 'Below baseline',
+      glyph: '−',
+      swatch: 'numeric-diverging-negative',
+    });
+  } else if (hasNumeric) {
     add({ key: 'numeric', label: 'Score', glyph: '#', swatch: 'numeric' });
   }
 
-  add({ key: 'running', label: 'Running', glyph: '●', swatch: 'running' });
+  // Show active lifecycle swatches while any cell is non-terminal or actually carries that state.
+  if (hasNonTerminal) {
+    add({ key: 'running', label: 'Running', glyph: '●', swatch: 'running' });
+  }
 
   if (hasRetrying) {
     add({ key: 'retrying', label: 'Retrying', glyph: '↻', swatch: 'retrying' });
   }
 
-  add({ key: 'queued', label: 'Queued', glyph: '○', swatch: 'queued' });
-  add({ key: 'failed', label: 'Failed', glyph: '×', swatch: 'failed' });
+  if (hasNonTerminal) {
+    add({ key: 'queued', label: 'Queued', glyph: '○', swatch: 'queued' });
+  }
+
+  if (hasNonTerminal || hasFailed) {
+    add({ key: 'failed', label: 'Failed', glyph: '×', swatch: 'failed' });
+  }
 
   if (hasCanceled) {
     add({ key: 'canceled', label: 'Canceled', glyph: '—', swatch: 'muted' });
@@ -1123,7 +1443,10 @@ const statusMatrixPrimitive = definePrimitive({
     };
   },
   slots: (slot) => ({
-    root: slot({ attrs: () => ({ 'data-mechane-status-matrix': '' }) }),
+    root: slot<{ readonly density: string }>({
+      props: { density: 'string' },
+      attrs: (_state, { props }) => ({ 'data-mechane-status-matrix': '', 'data-density': props.density }),
+    }),
     readout: slot<object, { readonly text: string }>({
       state: (state, { api }) => ({ text: api.activeReadout(state) }),
     }),
@@ -1280,6 +1603,7 @@ export function StatusMatrix({
   locale,
   headerStatus,
   footerLegend = true,
+  density = 'regular',
   sections,
   cells,
   outcomes,
@@ -1289,8 +1613,14 @@ export function StatusMatrix({
 }: StatusMatrixProps): ReactNode {
   const titleHeadingId = useId();
   const readoutId = useId();
+  const isCompact = density === 'compact';
 
   const uniqueSections = useMemo(() => sanitizeSections(sections), [sections]);
+
+  const rowGroupsBySection = useMemo(
+    () => uniqueSections.map((section) => buildRowGroupMeta(section.rows)),
+    [uniqueSections],
+  );
 
   const cellLookup = useMemo(() => {
     const scoped = new Map<string, StatusMatrixCell>();
@@ -1331,18 +1661,33 @@ export function StatusMatrix({
     let firstSlot: string | null = null;
     let selectedSlot: string | null = null;
 
-    for (const section of uniqueSections) {
+    for (let sectionIndex = 0; sectionIndex < uniqueSections.length; sectionIndex += 1) {
+      const section = uniqueSections[sectionIndex];
+
+      if (section === undefined) {
+        continue;
+      }
+
+      const sectionRowGroups = rowGroupsBySection[sectionIndex]?.entries ?? [];
       const sectionRows: string[][] = [];
 
-      for (const row of section.rows) {
+      for (let rowIndex = 0; rowIndex < section.rows.length; rowIndex += 1) {
+        const row = section.rows[rowIndex];
+
+        if (row === undefined) {
+          continue;
+        }
+
+        const groupEntry = sectionRowGroups[rowIndex];
+        const accessibleRowLabel = resolveAccessibleRowLabel(row, groupEntry);
         const rowSlots: string[] = [];
 
         for (const column of section.columns) {
           const slotKey = cellSlotKey(section.id, row.id, column.id);
           const cell = lookupCell(section.id, row.id, column.id);
-          const presentation = resolveCellPresentation(cell, section, outcomes, locale);
+          const presentation = resolveCellPresentation(cell, section, row, outcomes, locale);
           const line = buildReadoutLine({
-            rowLabel: row.label,
+            rowLabel: accessibleRowLabel,
             columnLabel: column.label,
             statusText: presentation.statusText,
             health: cell?.health,
@@ -1372,7 +1717,7 @@ export function StatusMatrix({
     }
 
     return { readouts, items, slotKeysByCoordinate, firstSlot, selectedSlot };
-  }, [uniqueSections, cellLookup, outcomes, locale, selected]);
+  }, [uniqueSections, rowGroupsBySection, cellLookup, outcomes, locale, selected]);
 
   const matrix = usePrimitive(statusMatrixPrimitive, {
     selected,
@@ -1410,7 +1755,7 @@ export function StatusMatrix({
   const gridRoot = usePart(
     matrix,
     'root',
-    {},
+    { density },
     {
       ...stylex.props(styles.sections),
       children: hasRenderableGrid
@@ -1421,11 +1766,275 @@ export function StatusMatrix({
 
             const { spans, groupStartColumnIds } = buildColumnGroupSpans(section);
             const hasGroups = spans.length > 0;
-            const hasSummary =
-              section.summaryHeader !== undefined || section.rows.some((row) => row.summary !== undefined);
+            const sectionRowGroupInfo = rowGroupsBySection[sectionIndex];
+            const rowGroups = sectionRowGroupInfo?.entries ?? [];
+            const rowGroupRuns = sectionRowGroupInfo?.runs ?? [];
+            const hasAnyRowGroups = sectionRowGroupInfo?.hasAnyRowGroups ?? false;
+            const hasSubLabels = section.rows.some((row) => row.subLabel !== undefined && row.subLabel.length > 0);
+            const hasGroupSummary = section.rows.some(
+              (row) => row.groupSummary !== undefined && row.groupSummary.length > 0,
+            );
+            const hasSubSummary = section.rows.some((row) => row.subSummary !== undefined && row.subSummary.length > 0);
+            const hasRowSummary = section.rows.some((row) => row.summary !== undefined && row.summary.length > 0);
+            const showPerRowSubColumn = hasGroupSummary ? hasSubSummary || hasRowSummary : hasSubSummary;
+            const showGroupSummaryColumn = hasGroupSummary;
+            const showPerRowPrimaryColumn = !hasGroupSummary && (hasRowSummary || section.summaryHeader !== undefined);
+            const showRightSummaryColumn = showGroupSummaryColumn || showPerRowPrimaryColumn;
             // Lock tile width strictly from declared numeric formatting so columns never shift when results stream in.
-            const isNumericSection = section.valueFormat !== undefined;
+            const isNumericSection =
+              section.valueFormat !== undefined ||
+              section.numericScale !== undefined ||
+              section.rows.some((row) => row.numericScale !== undefined);
             const sectionHeadingId = section.label !== undefined ? `${titleHeadingId}-s${sectionIndex}` : undefined;
+
+            const renderRow = (row: StatusMatrixRow, rowIndex: number): ReactNode => {
+              const groupEntry = rowGroups[rowIndex];
+              const isGroupStart = groupEntry?.isGroupStart ?? true;
+              const groupSpan = groupEntry?.groupSpan ?? 1;
+              const isGroupedSubRow = groupEntry?.isGroupedSubRow ?? false;
+              const hasDividerAbove = groupEntry?.hasGroupBoundaryAbove ?? false;
+              const groupStartIndex = groupEntry?.groupStartIndex ?? rowIndex;
+              const displayLabel = groupEntry?.displayGroupLabel ?? row.label;
+              const displaySecondary = groupEntry?.displayGroupSecondary ?? row.secondary;
+              const accessibleRowLabel = resolveAccessibleRowLabel(row, groupEntry);
+
+              const perRowSubText = showPerRowSubColumn
+                ? hasGroupSummary
+                  ? (row.subSummary ?? row.summary)
+                  : row.subSummary
+                : undefined;
+              const perRowPrimaryText = showPerRowPrimaryColumn ? row.summary : undefined;
+              const groupSummaryText = showGroupSummaryColumn ? groupEntry?.displayGroupSummary : undefined;
+
+              const perRowSubSummaryId =
+                perRowSubText !== undefined && perRowSubText.length > 0
+                  ? `${titleHeadingId}-s${sectionIndex}-r${rowIndex}-sub-summary`
+                  : undefined;
+              const perRowPrimarySummaryId =
+                perRowPrimaryText !== undefined && perRowPrimaryText.length > 0
+                  ? `${titleHeadingId}-s${sectionIndex}-r${rowIndex}-summary`
+                  : undefined;
+              const groupSummaryId =
+                groupSummaryText !== undefined && groupSummaryText.length > 0
+                  ? `${titleHeadingId}-s${sectionIndex}-g${groupStartIndex}-summary`
+                  : undefined;
+
+              const rowSummaryIds = [perRowSubSummaryId, perRowPrimarySummaryId, groupSummaryId].filter(
+                (id): id is string => id !== undefined,
+              );
+              const subRowDescribedBy =
+                [perRowSubSummaryId, perRowPrimarySummaryId].filter((id): id is string => id !== undefined).join(' ') ||
+                undefined;
+              const groupHeaderDescribedBy = groupSpan > 1 ? groupSummaryId : rowSummaryIds.join(' ') || undefined;
+
+              return (
+                <tr
+                  key={row.id}
+                  data-status-matrix-row={row.id}
+                  data-row-group={groupEntry?.groupId ?? undefined}
+                  data-row-group-start={hasDividerAbove ? '' : undefined}
+                >
+                  {isGroupStart && (
+                    <th
+                      scope={groupSpan > 1 ? 'rowgroup' : 'row'}
+                      rowSpan={groupSpan > 1 ? groupSpan : undefined}
+                      aria-describedby={groupHeaderDescribedBy}
+                      {...stylex.props(
+                        styles.rowHead,
+                        isCompact && styles.rowHeadCompact,
+                        hasDividerAbove && styles.rowGroupDivider,
+                      )}
+                    >
+                      <span {...stylex.props(styles.rowLabelWrap)}>
+                        <span
+                          title={displayLabel}
+                          {...stylex.props(styles.rowLabel, isCompact && styles.rowLabelCompact)}
+                        >
+                          {displayLabel}
+                        </span>
+                        {displaySecondary !== undefined && (
+                          <span title={displaySecondary} {...stylex.props(styles.rowSecondary)}>
+                            {displaySecondary}
+                          </span>
+                        )}
+                      </span>
+                    </th>
+                  )}
+                  {hasSubLabels && (
+                    <th
+                      scope="row"
+                      aria-describedby={subRowDescribedBy}
+                      data-status-matrix-sub-label={row.subLabel ?? ''}
+                      {...stylex.props(styles.subLabelCell, hasDividerAbove && styles.rowGroupDivider)}
+                    >
+                      {row.subLabel ?? ''}
+                    </th>
+                  )}
+                  {section.columns.map((column, columnIndex) => {
+                    const slotKey = cellSlotKey(section.id, row.id, column.id);
+                    const cell = lookupCell(section.id, row.id, column.id);
+                    const presentation = resolveCellPresentation(cell, section, row, outcomes, locale);
+                    const isSelected = selected !== null && cell?.id === selected;
+                    const isSelectable = onSelectedChange !== undefined;
+                    const isInteractive = cell?.href !== undefined || (cell !== undefined && isSelectable);
+                    const coordinate: StatusMatrixCoordinate = { sectionIndex, rowIndex, columnIndex };
+                    const accessibleLabel =
+                      cell?.ariaLabel ??
+                      buildReadoutLine({
+                        rowLabel: accessibleRowLabel,
+                        columnLabel: column.label,
+                        statusText: presentation.statusText,
+                        health: cell?.health,
+                        detail: cell?.detail,
+                      });
+                    const describedBy = [readoutId, ...rowSummaryIds].join(' ');
+
+                    const sharedTileStyles = stylex.props(
+                      styles.tile,
+                      isNumericSection && !isCompact && styles.tileNumeric,
+                      isCompact && !isNumericSection && styles.tileCompact,
+                      isCompact && !isNumericSection && isGroupedSubRow && styles.tileCompactGrouped,
+                      isCompact && isNumericSection && styles.tileNumericCompact,
+                      tileStyleForKind(presentation),
+                      presentation.numericFill !== undefined && styles.tileNumericFill(presentation.numericFill),
+                      isInteractive && styles.tileInteractive,
+                      isSelected && styles.tileSelected,
+                    );
+
+                    const cellContents = (
+                      <>
+                        <span
+                          aria-hidden
+                          {...stylex.props(
+                            (presentation.kind === 'running' || presentation.kind === 'retrying') &&
+                              styles.glyphRunning,
+                          )}
+                        >
+                          {presentation.glyph}
+                        </span>
+                        {cell?.health !== undefined && (
+                          <span
+                            aria-hidden
+                            data-cell-health={cell.health}
+                            {...stylex.props(
+                              styles.healthBadge,
+                              cell.health === 'warning' ? styles.healthWarning : styles.healthStale,
+                            )}
+                          >
+                            !
+                          </span>
+                        )}
+                        {presentation.progressPercent !== undefined && (
+                          <span aria-hidden data-cell-progress="" {...stylex.props(styles.progressTrack)}>
+                            <span
+                              {...stylex.props(
+                                styles.progressBar,
+                                presentation.kind === 'retrying'
+                                  ? styles.progressBarRetrying
+                                  : styles.progressBarRunning,
+                                styles.progressWidth(`${presentation.progressPercent}%`),
+                              )}
+                            />
+                          </span>
+                        )}
+                      </>
+                    );
+
+                    return (
+                      <td
+                        key={column.id}
+                        role="gridcell"
+                        aria-selected={isSelectable ? isSelected : undefined}
+                        data-cell-id={cell?.id}
+                        data-cell-lifecycle={cell?.lifecycle ?? 'unavailable'}
+                        data-cell-kind={presentation.kind}
+                        data-numeric-tone={presentation.numericTone}
+                        {...stylex.props(
+                          styles.gridCell,
+                          groupStartColumnIds.has(column.id) && styles.groupDivider,
+                          hasDividerAbove && styles.rowGroupDivider,
+                        )}
+                      >
+                        {cell?.href !== undefined ? (
+                          <StatusMatrixCellAnchor
+                            matrix={matrix}
+                            slotKey={slotKey}
+                            coordinate={coordinate}
+                            cell={{ ...cell, href: cell.href }}
+                            accessibleLabel={accessibleLabel}
+                            describedBy={describedBy}
+                            isSelectable={isSelectable}
+                            tileProps={sharedTileStyles}
+                            onActivate={handleAnchorClick}
+                          >
+                            {cellContents}
+                          </StatusMatrixCellAnchor>
+                        ) : (
+                          <StatusMatrixCellButton
+                            matrix={matrix}
+                            slotKey={slotKey}
+                            coordinate={coordinate}
+                            cell={cell}
+                            accessibleLabel={accessibleLabel}
+                            describedBy={describedBy}
+                            isSelectable={isSelectable}
+                            tileProps={sharedTileStyles}
+                          >
+                            {cellContents}
+                          </StatusMatrixCellButton>
+                        )}
+                      </td>
+                    );
+                  })}
+                  {showPerRowSubColumn && (
+                    <td
+                      id={perRowSubSummaryId}
+                      data-status-matrix-sub-summary=""
+                      {...stylex.props(styles.subSummaryCell, hasDividerAbove && styles.rowGroupDivider)}
+                    >
+                      {perRowSubText !== undefined && section.subSummaryHeader !== undefined && (
+                        <span {...stylex.props(accessibility.hidden)}>{`${section.subSummaryHeader}: `}</span>
+                      )}
+                      {perRowSubText ?? ''}
+                    </td>
+                  )}
+                  {showPerRowPrimaryColumn && (
+                    <td
+                      id={perRowPrimarySummaryId}
+                      data-status-matrix-summary=""
+                      {...stylex.props(
+                        styles.summaryCell,
+                        isCompact && styles.summaryCellCompact,
+                        hasDividerAbove && styles.rowGroupDivider,
+                      )}
+                    >
+                      {perRowPrimaryText !== undefined && section.summaryHeader !== undefined && (
+                        <span {...stylex.props(accessibility.hidden)}>{`${section.summaryHeader}: `}</span>
+                      )}
+                      {perRowPrimaryText ?? ''}
+                    </td>
+                  )}
+                  {showGroupSummaryColumn && isGroupStart && (
+                    <td
+                      id={groupSummaryId}
+                      rowSpan={groupSpan > 1 ? groupSpan : undefined}
+                      data-status-matrix-group-summary=""
+                      {...stylex.props(
+                        styles.summaryCell,
+                        isCompact && styles.summaryCellCompact,
+                        styles.summaryCellStrong,
+                        hasDividerAbove && styles.rowGroupDivider,
+                      )}
+                    >
+                      {groupSummaryText !== undefined && section.summaryHeader !== undefined && (
+                        <span {...stylex.props(accessibility.hidden)}>{`${section.summaryHeader}: `}</span>
+                      )}
+                      {groupSummaryText ?? ''}
+                    </td>
+                  )}
+                </tr>
+              );
+            };
 
             return (
               <div key={section.id} data-status-matrix-section={section.id} {...stylex.props(styles.section)}>
@@ -1447,6 +2056,15 @@ export function StatusMatrix({
                           <th scope="col" rowSpan={2} {...stylex.props(styles.cornerHead)}>
                             <span {...stylex.props(accessibility.hidden)}>Row</span>
                           </th>
+                          {hasSubLabels && (
+                            <th scope="col" rowSpan={2} {...stylex.props(styles.subLabelHead)}>
+                              {section.subLabelHeader !== undefined ? (
+                                section.subLabelHeader
+                              ) : (
+                                <span {...stylex.props(accessibility.hidden)}>Sub-row</span>
+                              )}
+                            </th>
+                          )}
                           {spans.map((span) => (
                             <th
                               key={span.key}
@@ -1457,8 +2075,25 @@ export function StatusMatrix({
                               {span.label ?? ''}
                             </th>
                           ))}
-                          {hasSummary && (
-                            <th scope="col" rowSpan={2} {...stylex.props(styles.summaryHead)}>
+                          {showPerRowSubColumn && (
+                            <th
+                              scope="col"
+                              rowSpan={2}
+                              {...stylex.props(styles.summaryHead, isCompact && styles.summaryHeadCompact)}
+                            >
+                              {section.subSummaryHeader !== undefined ? (
+                                section.subSummaryHeader
+                              ) : (
+                                <span {...stylex.props(accessibility.hidden)}>Sub-row summary</span>
+                              )}
+                            </th>
+                          )}
+                          {showRightSummaryColumn && (
+                            <th
+                              scope="col"
+                              rowSpan={2}
+                              {...stylex.props(styles.summaryHead, isCompact && styles.summaryHeadCompact)}
+                            >
                               {section.summaryHeader ?? ''}
                             </th>
                           )}
@@ -1470,6 +2105,15 @@ export function StatusMatrix({
                             <span {...stylex.props(accessibility.hidden)}>Row</span>
                           </th>
                         )}
+                        {!hasGroups && hasSubLabels && (
+                          <th scope="col" {...stylex.props(styles.subLabelHead)}>
+                            {section.subLabelHeader !== undefined ? (
+                              section.subLabelHeader
+                            ) : (
+                              <span {...stylex.props(accessibility.hidden)}>Sub-row</span>
+                            )}
+                          </th>
+                        )}
                         {section.columns.map((column) => (
                           <th
                             key={column.id}
@@ -1477,165 +2121,40 @@ export function StatusMatrix({
                             title={column.label}
                             {...stylex.props(
                               styles.columnHead,
+                              isCompact && styles.columnHeadCompact,
                               groupStartColumnIds.has(column.id) && styles.groupDivider,
                             )}
                           >
                             {column.shortLabel ?? column.label}
                           </th>
                         ))}
-                        {!hasGroups && hasSummary && (
-                          <th scope="col" {...stylex.props(styles.summaryHead)}>
+                        {!hasGroups && showPerRowSubColumn && (
+                          <th scope="col" {...stylex.props(styles.summaryHead, isCompact && styles.summaryHeadCompact)}>
+                            {section.subSummaryHeader !== undefined ? (
+                              section.subSummaryHeader
+                            ) : (
+                              <span {...stylex.props(accessibility.hidden)}>Sub-row summary</span>
+                            )}
+                          </th>
+                        )}
+                        {!hasGroups && showRightSummaryColumn && (
+                          <th scope="col" {...stylex.props(styles.summaryHead, isCompact && styles.summaryHeadCompact)}>
                             {section.summaryHeader ?? ''}
                           </th>
                         )}
                       </tr>
                     </thead>
-                    <tbody>
-                      {section.rows.map((row, rowIndex) => {
-                        const rowSummaryId =
-                          row.summary !== undefined && row.summary.length > 0
-                            ? `${titleHeadingId}-s${sectionIndex}-r${rowIndex}-summary`
-                            : undefined;
-
-                        return (
-                          <tr key={row.id} data-status-matrix-row={row.id}>
-                            <th scope="row" aria-describedby={rowSummaryId} {...stylex.props(styles.rowHead)}>
-                              <span {...stylex.props(styles.rowLabelWrap)}>
-                                <span title={row.label} {...stylex.props(styles.rowLabel)}>
-                                  {row.label}
-                                </span>
-                                {row.secondary !== undefined && (
-                                  <span title={row.secondary} {...stylex.props(styles.rowSecondary)}>
-                                    {row.secondary}
-                                  </span>
-                                )}
-                              </span>
-                            </th>
-                            {section.columns.map((column, columnIndex) => {
-                              const slotKey = cellSlotKey(section.id, row.id, column.id);
-                              const cell = lookupCell(section.id, row.id, column.id);
-                              const presentation = resolveCellPresentation(cell, section, outcomes, locale);
-                              const isSelected = selected !== null && cell?.id === selected;
-                              const isSelectable = onSelectedChange !== undefined;
-                              const isInteractive = cell?.href !== undefined || (cell !== undefined && isSelectable);
-                              const coordinate: StatusMatrixCoordinate = { sectionIndex, rowIndex, columnIndex };
-                              const accessibleLabel =
-                                cell?.ariaLabel ??
-                                buildReadoutLine({
-                                  rowLabel: row.label,
-                                  columnLabel: column.label,
-                                  statusText: presentation.statusText,
-                                  health: cell?.health,
-                                  detail: cell?.detail,
-                                });
-                              const describedBy =
-                                rowSummaryId !== undefined ? `${readoutId} ${rowSummaryId}` : readoutId;
-
-                              const sharedTileStyles = stylex.props(
-                                styles.tile,
-                                isNumericSection && styles.tileNumeric,
-                                tileStyleForKind(presentation),
-                                presentation.numericFill !== undefined &&
-                                  styles.tileNumericFill(presentation.numericFill),
-                                isInteractive && styles.tileInteractive,
-                                isSelected && styles.tileSelected,
-                              );
-
-                              const cellContents = (
-                                <>
-                                  <span
-                                    aria-hidden
-                                    {...stylex.props(
-                                      (presentation.kind === 'running' || presentation.kind === 'retrying') &&
-                                        styles.glyphRunning,
-                                    )}
-                                  >
-                                    {presentation.glyph}
-                                  </span>
-                                  {cell?.health !== undefined && (
-                                    <span
-                                      aria-hidden
-                                      data-cell-health={cell.health}
-                                      {...stylex.props(
-                                        styles.healthBadge,
-                                        cell.health === 'warning' ? styles.healthWarning : styles.healthStale,
-                                      )}
-                                    >
-                                      !
-                                    </span>
-                                  )}
-                                  {presentation.progressPercent !== undefined && (
-                                    <span aria-hidden data-cell-progress="" {...stylex.props(styles.progressTrack)}>
-                                      <span
-                                        {...stylex.props(
-                                          styles.progressBar,
-                                          presentation.kind === 'retrying'
-                                            ? styles.progressBarRetrying
-                                            : styles.progressBarRunning,
-                                          styles.progressWidth(`${presentation.progressPercent}%`),
-                                        )}
-                                      />
-                                    </span>
-                                  )}
-                                </>
-                              );
-
-                              return (
-                                <td
-                                  key={column.id}
-                                  role="gridcell"
-                                  aria-selected={isSelectable ? isSelected : undefined}
-                                  data-cell-id={cell?.id}
-                                  data-cell-lifecycle={cell?.lifecycle ?? 'unavailable'}
-                                  data-cell-kind={presentation.kind}
-                                  {...stylex.props(
-                                    styles.gridCell,
-                                    groupStartColumnIds.has(column.id) && styles.groupDivider,
-                                  )}
-                                >
-                                  {cell?.href !== undefined ? (
-                                    <StatusMatrixCellAnchor
-                                      matrix={matrix}
-                                      slotKey={slotKey}
-                                      coordinate={coordinate}
-                                      cell={{ ...cell, href: cell.href }}
-                                      accessibleLabel={accessibleLabel}
-                                      describedBy={describedBy}
-                                      isSelectable={isSelectable}
-                                      tileProps={sharedTileStyles}
-                                      onActivate={handleAnchorClick}
-                                    >
-                                      {cellContents}
-                                    </StatusMatrixCellAnchor>
-                                  ) : (
-                                    <StatusMatrixCellButton
-                                      matrix={matrix}
-                                      slotKey={slotKey}
-                                      coordinate={coordinate}
-                                      cell={cell}
-                                      accessibleLabel={accessibleLabel}
-                                      describedBy={describedBy}
-                                      isSelectable={isSelectable}
-                                      tileProps={sharedTileStyles}
-                                    >
-                                      {cellContents}
-                                    </StatusMatrixCellButton>
-                                  )}
-                                </td>
-                              );
-                            })}
-                            {hasSummary && (
-                              <td id={rowSummaryId} {...stylex.props(styles.summaryCell)}>
-                                {row.summary !== undefined && section.summaryHeader !== undefined && (
-                                  <span {...stylex.props(accessibility.hidden)}>{`${section.summaryHeader}: `}</span>
-                                )}
-                                {row.summary ?? ''}
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
+                    {hasAnyRowGroups ? (
+                      rowGroupRuns.map((run) => (
+                        <tbody key={run.key} data-status-matrix-group-body={run.isMultiRowGroup ? run.key : undefined}>
+                          {section.rows
+                            .slice(run.start, run.start + run.length)
+                            .map((row, offset) => renderRow(row, run.start + offset))}
+                        </tbody>
+                      ))
+                    ) : (
+                      <tbody>{section.rows.map((row, rowIndex) => renderRow(row, rowIndex))}</tbody>
+                    )}
                   </table>
                 </div>
               </div>
@@ -1655,7 +2174,7 @@ export function StatusMatrix({
       footer={
         hasRenderableGrid ? (
           <div {...stylex.props(styles.footer)}>
-            {footerLegend && (
+            {footerLegend && legendEntries.length > 0 && (
               <ul aria-label="Cell legend" data-status-matrix-legend="" {...stylex.props(styles.legend)}>
                 {legendEntries.map((entry) => (
                   <li key={entry.key} {...stylex.props(styles.legendItem)}>

@@ -7,6 +7,7 @@ import { themeProps } from '../../../foundations/src/theme.tsx';
 import { colors, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ToneScope } from '../figure/tone-scope.tsx';
 import { BarCell } from './bar-cell.tsx';
+import { BenchmarkCell } from './benchmark-cell.tsx';
 import { ChangeCell } from './change-cell.tsx';
 import { HeatCell } from './heat-cell.tsx';
 import { IntervalCell } from './interval-cell.tsx';
@@ -180,6 +181,57 @@ export const Change: Story = {
       <ChangeCell value={0.031} positiveIs="neutral" locale="en-US" format={points} />
       <ChangeCell value={0} positiveIs="good" locale="en-US" format={points} />
       <ChangeCell value={null} positiveIs="good" locale="en-US" format={points} />
+    </Stack>
+  ),
+};
+
+export const Benchmark: Story = {
+  render: () => (
+    <Stack title="Benchmark value vs observed pool range and baseline">
+      <BenchmarkCell
+        value={0.784}
+        min={0.52}
+        max={0.86}
+        baseline={0.758}
+        poolSize={7}
+        deltaLabel="+2.6 pp"
+        rankLabel="#2/7"
+        locale="en-US"
+        format={percent}
+      />
+      <BenchmarkCell
+        value={0.68}
+        min={0.52}
+        max={0.86}
+        baseline={0.758}
+        poolSize={7}
+        deltaLabel="-7.8 pp"
+        rankLabel="#5/7"
+        locale="en-US"
+        format={percent}
+      />
+      <BenchmarkCell
+        value={0.75}
+        min={0.75}
+        max={0.75}
+        baseline={0.75}
+        poolSize={4}
+        deltaLabel="0.0 pp"
+        rankLabel="#1/4"
+        locale="en-US"
+        format={percent}
+      />
+      <BenchmarkCell
+        value={0.71}
+        min={0.71}
+        max={0.71}
+        baseline={0.71}
+        poolSize={1}
+        deltaLabel="+0.0 pp"
+        locale="en-US"
+        format={percent}
+      />
+      <BenchmarkCell value={null} min={0.52} max={0.86} baseline={0.758} poolSize={7} locale="en-US" format={percent} />
     </Stack>
   ),
 };

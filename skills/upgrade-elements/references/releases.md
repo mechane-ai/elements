@@ -2,6 +2,21 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.134.0
+
+No breaking changes for application code. elements `0.134.0` expands `StatusMatrix` (paired sub-rows, compact 10–12 column density, per-row diverging numeric scales, and quiet terminal footer legends), aligns `ChartFrame` host-owned tab rendering with `report` metadata/summaries, adds horizontal swim lanes and quiet completion summaries to `RunProgressMap`, and ships `BenchmarkCell` from `@mechane-ai/elements/charts/cells`.
+
+### Adopt
+
+- **`StatusMatrix` paired sub-rows, compact density, diverging numeric scales, and quiet terminal legend:**
+  - Group contiguous sub-rows with `groupId`, `groupLabel`, `groupSecondary`, `subLabel`, `groupSummary`, and `subSummary` while preserving single-tab-stop arrow navigation across sibling rows.
+  - Set `density="compact"` for 8–12 column matrices inside desktop viewports without horizontal scroll.
+  - Configure per-row or per-section `numericScale` (`{ baseline, min, max, palette: 'diverging' | 'sequential' }`) to tint numeric scores relative to a baseline while keeping ink text contrast accessible.
+  - Terminal 0-error matrices omit idle `Running`, `Queued`, `Retrying`, `Failed`, and `Canceled` legend items automatically.
+- **Frameless host-owned `ChartFrame` with `report`:** When a chart is the sole surface of a named tab (`useIsTabSoleSurface()`), `ChartFrame` keeps the title screen-reader-only and omits the outer card border while still rendering `report.summary`, `report.meta`, and `actions` cleanly.
+- **`RunProgressMap` horizontal swim lanes and quiet completion summaries:** Pass `lanes` with `subjects` micro-pips (and optional inline `benchmark` tracks), `cohorts`, or deterministic `tiles`/`packed` bodies separated by hairline dividers. Zero-count summary items are omitted, and completed 0-error runs suppress `N / N done` (optionally showing `completeSummary`).
+- **`BenchmarkCell` (`@mechane-ai/elements/charts/cells`):** Compact zero-CLS table cell combining a formatted value, a `72×14px` Tufte micro-track over `[min, max]` with a vertical `baseline` tick and signed dot, and optional `deltaLabel` and `rankLabel`.
+
 ## 0.133.0
 
 No breaking changes for application code. elements `0.133.0` adds the authoring-only `@mechane-ai/elements/extend` SDK

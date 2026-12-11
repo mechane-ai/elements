@@ -1,5 +1,7 @@
 export type { BarCellProps } from './bar-cell.tsx';
 export { BarCell } from './bar-cell.tsx';
+export type { BenchmarkCellProps } from './benchmark-cell.tsx';
+export { BenchmarkCell } from './benchmark-cell.tsx';
 export type { CellAlign, CellDomainProps, CellProps, CellToneProps } from './cell-layout.tsx';
 export type { ChangeCellProps, ChangeMeaning } from './change-cell.tsx';
 export { ChangeCell } from './change-cell.tsx';

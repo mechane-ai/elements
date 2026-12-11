@@ -7,7 +7,7 @@ description:
 
 # Build with elements
 
-`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.133.0).
+`use-elements` is the single application entry skill for building React pages with `@mechane-ai/elements` (0.134.0).
 Explorable-essay and lesson authoring workflows (`plan-lesson`, `write-explainer`, `review-explainer`, and the
 `/lesson`, `/scene`, `/article`, `/mdx` teaching entries) are explicit opt-in workflows—do not reach for them when
 building an ordinary application screen.
@@ -153,7 +153,7 @@ overloads). Every surface derives its own geometry-matched loading skeleton auto
 | Cards in columns by state (kanban board)               | `CardColumns` with `onMoveCard` from `/collections`                                                                                                                                      | [collections](references/collections.md)                 |
 | Honest reads, atomic multi-reads, mutations, freshness | `useReadAll`, `readAfter`, `ReadView`, `RunProgressMap`, `mapReadState`, `combineReadStates`, `MutationButton`, `useMutationAction`, `Freshness`, `EmptyState`, `toast` from `/feedback` | [reports](references/reports.md)                         |
 | Fields, choices, dates, files, host-owned forms        | `formSurface`, `calendarSurface`, `Form`, `FormDialog`, `FormField.*`, `SelectControl`, `ComboboxControl`, `ConfirmDialog`                                                               | [forms](references/forms.md)                             |
-| A trend, comparison, distribution, or matrix chart     | `chartSurface`, `matrixSurface`, or `/charts/*` (`StatusMatrix`, `OutcomeStripCell`, `ChartGrid`, `ToneScope`, `ChartLink`)                                                              | [charts](references/charts.md)                           |
+| A trend, comparison, distribution, or matrix chart     | `chartSurface`, `matrixSurface`, or `/charts/*` (`StatusMatrix`, `OutcomeStripCell`, `BenchmarkCell`, `ChartGrid`, `ToneScope`, `ChartLink`)                                             | [charts](references/charts.md)                           |
 | A figure an agent or server writes as JSON             | `Figure`, `validateFigureSpec`, `describeFigure`, `chartGuide` from `/charts/figure`                                                                                                     | [figures](references/figures.md)                         |
 | Destination link cards or inline attention strips      | `LinkCard` and `ActionCallout` from `@mechane-ai/elements`                                                                                                                               | [editorial restraint](references/editorial-restraint.md) |
 | An explorable essay, lesson, or moving diagram         | `/lesson`, `/scene`, `/article`, `/mdx`, planned with `/lesson/spec`                                                                                                                     | [teaching](references/teaching.md)                       |

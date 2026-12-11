@@ -8,6 +8,7 @@ import {
   ChartHeaderOwnerContext,
   TabSoleSurfaceContext,
   useChartHeaderOwner,
+  useIsTabSoleSurface,
 } from '../../foundations/src/tab-sole-surface-context.tsx';
 import { colors, pageGeometry, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { ChartHeading } from './chart-heading.tsx';
@@ -78,6 +79,7 @@ const styles = stylex.create({
   },
   unprinted: { paddingBlockEnd: 0 },
   title: { flex: '1 1 180px', minWidth: 0, overflowWrap: 'anywhere' },
+  titleSrOnly: { flex: '0 0 0', width: 0, height: 0, overflow: 'hidden' },
   caption: {
     margin: 0,
     fontSize: typography.inputSize,
@@ -161,8 +163,31 @@ export function ChartFrame({
 }: ChartFrameProps): ReactNode {
   const titleId = useId();
   const headerOwner = useChartHeaderOwner();
+  const isTabSoleSurface = useIsTabSoleSurface();
   const isCaptioned = useIsCaptioned();
-  const isHostOwned = isCaptioned || headerOwner.kind === 'host';
+  const isFramelessHost = isTabSoleSurface || (isCaptioned && report === undefined);
+
+  const reportSummary =
+    report === undefined ? undefined : report.seriesValues === undefined ? (
+      report.summary
+    ) : (
+      <ChartSeriesSummary series={series} values={report.seriesValues} />
+    );
+
+  const hasSummary = reportSummary !== undefined && reportSummary !== null && reportSummary !== false;
+  const reportMeta = report?.meta;
+  const hasMeta = Children.toArray(reportMeta).length > 0;
+  const hasActions = Children.toArray(report === undefined ? actions : [report.actions, actions]).length > 0;
+
+  const combinedActions =
+    report === undefined ? (
+      actions
+    ) : (
+      <>
+        {report.actions}
+        {actions}
+      </>
+    );
 
   // Reset header ownership for nested content so an inner chart cannot inherit an enclosing host's title suppression.
   const body = (
@@ -176,44 +201,9 @@ export function ChartFrame({
     </ChartHeaderOwnerContext>
   );
 
-  if (report !== undefined) {
-    const summary =
-      report.seriesValues === undefined ? (
-        report.summary
-      ) : (
-        <ChartSeriesSummary series={series} values={report.seriesValues} />
-      );
-
-    const hasSummary = summary !== undefined && summary !== null && summary !== false;
-    const hasCaptionActions = Children.toArray([report.actions, actions]).length > 0;
-
-    const captionActions = (
-      <>
-        {report.actions}
-        {actions}
-      </>
-    );
-
-    return (
-      <figure
-        data-mechane-chart=""
-        data-mechane-chart-header-owner="self"
-        {...mergeProps(figure, { 'aria-labelledby': titleId }, stylex.props(styles.frame, styles.report))}
-      >
-        <figcaption>
-          <ChartHeading id={titleId} title={title} meta={report.meta} actions={hasCaptionActions && captionActions} />
-        </figcaption>
-        <div {...stylex.props(styles.reportBody)}>
-          {hasSummary && <div {...stylex.props(styles.summary)}>{summary}</div>}
-          {description !== undefined && <p {...stylex.props(styles.description)}>{description}</p>}
-          {body}
-        </div>
-      </figure>
-    );
-  }
-
-  if (isHostOwned) {
-    const isHeadingUnprinted = actions === undefined && description === undefined;
+  if (isFramelessHost) {
+    const hasTrailing = hasMeta || hasActions;
+    const isHeadingUnprinted = !hasTrailing && description === undefined;
 
     return (
       <figure
@@ -226,15 +216,40 @@ export function ChartFrame({
         )}
       >
         <figcaption {...stylex.props(styles.heading, isHeadingUnprinted && styles.unprinted)}>
-          <div {...stylex.props(styles.title)}>
+          <div {...stylex.props(description !== undefined ? styles.title : styles.titleSrOnly)}>
             <p id={titleId} data-mechane-sr-only="" {...stylex.props(styles.caption, accessibility.hidden)}>
               {title}
             </p>
             {description !== undefined && <p {...stylex.props(styles.description)}>{description}</p>}
           </div>
-          {actions !== undefined && <div {...stylex.props(headerStyles.actions)}>{actions}</div>}
+          {hasTrailing && (
+            <div {...stylex.props(headerStyles.trailing)}>
+              {hasMeta && <div {...stylex.props(headerStyles.meta)}>{reportMeta}</div>}
+              {hasActions && <div {...stylex.props(headerStyles.actions)}>{combinedActions}</div>}
+            </div>
+          )}
         </figcaption>
+        {hasSummary && <div {...stylex.props(styles.summary)}>{reportSummary}</div>}
         {body}
+      </figure>
+    );
+  }
+
+  if (report !== undefined) {
+    return (
+      <figure
+        data-mechane-chart=""
+        data-mechane-chart-header-owner="self"
+        {...mergeProps(figure, { 'aria-labelledby': titleId }, stylex.props(styles.frame, styles.report))}
+      >
+        <figcaption>
+          <ChartHeading id={titleId} title={title} meta={reportMeta} actions={hasActions && combinedActions} />
+        </figcaption>
+        <div {...stylex.props(styles.reportBody)}>
+          {hasSummary && <div {...stylex.props(styles.summary)}>{reportSummary}</div>}
+          {description !== undefined && <p {...stylex.props(styles.description)}>{description}</p>}
+          {body}
+        </div>
       </figure>
     );
   }

@@ -29,14 +29,18 @@ export type {
   StatusMatrixColumn,
   StatusMatrixColumnGroup,
   StatusMatrixCoordinate,
+  StatusMatrixDensity,
   StatusMatrixHealth,
   StatusMatrixLifecycle,
+  StatusMatrixNumericScale,
   StatusMatrixOutcome,
   StatusMatrixOutcomeTone,
   StatusMatrixProps,
   StatusMatrixResult,
   StatusMatrixRow,
   StatusMatrixSection,
+  StatusMatrixSelectDetails,
+  StatusMatrixSelectReason,
 } from './status-matrix.tsx';
 export { StatusMatrix, resolveStatusMatrixNavigation } from './status-matrix.tsx';
 export type { MatrixSurfaceSpec } from '../figure/chart-surface.tsx';

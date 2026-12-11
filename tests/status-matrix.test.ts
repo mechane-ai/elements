@@ -592,4 +592,268 @@ await describe('StatusMatrix primitive', async () => {
     assert.ok(html.includes('Retrying (75%)'));
     assert.ok(html.includes('>↻</span>'));
   });
+
+  await test('supports paired sub-rows (rowSpan, subLabel, groupSummary, subSummary), compact density, per-row diverging numeric scale, and quiet terminal footer legend', () => {
+    const pairedSection: StatusMatrixSection = {
+      id: 'paired',
+      columns: Array.from({ length: 10 }, (_, idx) => ({
+        id: `s${idx + 1}`,
+        label: `Seed ${idx + 1}`,
+        shortLabel: `S${idx + 1}`,
+      })),
+      rows: [
+        {
+          id: 'alpha-l',
+          groupId: 'alpha',
+          groupLabel: 'Alpha',
+          groupSecondary: '1640 Elo',
+          label: 'Alpha · Light',
+          subLabel: 'L',
+          summary: '9–1',
+          groupSummary: '16–4',
+        },
+        { id: 'alpha-d', groupId: 'alpha', label: 'Alpha · Dark', subLabel: 'D', summary: '7–3' },
+        {
+          id: 'beta-l',
+          groupId: 'beta',
+          groupLabel: 'Beta',
+          label: 'Beta · Light',
+          subLabel: 'L',
+          summary: '5–5',
+          groupSummary: '10–10',
+        },
+        { id: 'beta-d', groupId: 'beta', label: 'Beta · Dark', subLabel: 'D', summary: '5–5' },
+      ],
+      summaryHeader: 'Total',
+    };
+
+    const pairedCells: readonly StatusMatrixCell[] = pairedSection.rows.flatMap((row) =>
+      pairedSection.columns.map((column, colIdx) => ({
+        id: `${row.id}-${column.id}`,
+        sectionId: 'paired',
+        rowId: row.id,
+        columnId: column.id,
+        lifecycle: 'complete' as const,
+        result: { kind: 'outcome' as const, outcomeId: colIdx % 2 === 0 ? 'win' : 'loss' },
+        href: `/matches/${row.id}-${column.id}`,
+      })),
+    );
+
+    const pairedHtml = renderToStaticMarkup(
+      createElement(StatusMatrix, {
+        title: '10-seed paired matrix',
+        locale: 'en-US',
+        density: 'compact',
+        sections: [pairedSection],
+        cells: pairedCells,
+        outcomes: validOutcomes,
+        selected: 'alpha-l-s1',
+      }),
+    );
+
+    assert.match(pairedHtml, /data-density="compact"/);
+    assert.match(pairedHtml, /scope="rowgroup"[^>]*rowSpan="2"/i);
+    assert.equal([...pairedHtml.matchAll(/<tbody[^>]*data-status-matrix-group-body="/g)].length, 2);
+    assert.match(pairedHtml, /data-status-matrix-sub-label="L"/);
+    assert.match(pairedHtml, /data-status-matrix-sub-label="D"/);
+    assert.match(pairedHtml, /data-row-group="alpha"/);
+    assert.match(pairedHtml, /data-row-group="beta"[^>]*data-row-group-start=""/);
+    assert.ok(pairedHtml.includes('>16–4</td>'));
+    assert.ok(pairedHtml.includes('>9–1</td>'));
+    assert.ok(pairedHtml.includes('>7–3</td>'));
+    assert.equal([...pairedHtml.matchAll(/role="gridcell"/g)].length, 40);
+    assert.equal([...pairedHtml.matchAll(/tabindex="0"/gi)].length, 1);
+
+    // Every aria-describedby token across paired rows (with groupSummary + per-row summary) resolves to a real DOM id
+    const pairedIds = new Set([...pairedHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+    for (const match of pairedHtml.matchAll(/aria-describedby="([^"]+)"/g)) {
+      for (const token of (match[1] ?? '').split(/\s+/).filter(Boolean)) {
+        assert.ok(pairedIds.has(token), `Dangling aria-describedby target ${token} in paired matrix`);
+      }
+    }
+
+    // Paired rows with per-row summary ONLY (no groupSummary) render each sibling's own non-spanned summary cell
+    const perRowOnlyPairedHtml = renderToStaticMarkup(
+      createElement(StatusMatrix, {
+        title: 'Paired per-row summaries only',
+        locale: 'en-US',
+        sections: [
+          {
+            id: 'per-row',
+            columns: [{ id: 's1', label: 'Seed 1' }],
+            rows: [
+              { id: 'a-l', groupId: 'a', groupLabel: 'Alpha', label: 'Alpha · Light', subLabel: 'L', summary: '9–1' },
+              { id: 'a-d', groupId: 'a', label: 'Alpha · Dark', subLabel: 'D', summary: '7–3' },
+            ],
+            summaryHeader: 'W–L',
+          },
+        ],
+        cells: [
+          {
+            id: 'c1',
+            sectionId: 'per-row',
+            rowId: 'a-l',
+            columnId: 's1',
+            lifecycle: 'complete',
+            result: { kind: 'outcome', outcomeId: 'win' },
+          },
+          {
+            id: 'c2',
+            sectionId: 'per-row',
+            rowId: 'a-d',
+            columnId: 's1',
+            lifecycle: 'complete',
+            result: { kind: 'outcome', outcomeId: 'loss' },
+          },
+        ],
+        outcomes: validOutcomes,
+      }),
+    );
+
+    assert.equal([...perRowOnlyPairedHtml.matchAll(/data-status-matrix-summary=""/g)].length, 2);
+    assert.ok(perRowOnlyPairedHtml.includes('9–1</td>'));
+    assert.ok(perRowOnlyPairedHtml.includes('7–3</td>'));
+    assert.doesNotMatch(perRowOnlyPairedHtml, /rowSpan="2"[^>]*data-status-matrix-summary=""/i);
+    const perRowIds = new Set([...perRowOnlyPairedHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+    for (const match of perRowOnlyPairedHtml.matchAll(/aria-describedby="([^"]+)"/g)) {
+      for (const token of (match[1] ?? '').split(/\s+/).filter(Boolean)) {
+        assert.ok(perRowIds.has(token), `Dangling aria-describedby target ${token} in per-row paired matrix`);
+      }
+    }
+
+    // Keyboard navigation walks directly from Light (row 0) to Dark (row 1) on the exact same seed column
+    const pairedShapes = [{ rowCount: 4, columnCount: 10 }];
+    assert.deepEqual(
+      resolveStatusMatrixNavigation(pairedShapes, { sectionIndex: 0, rowIndex: 0, columnIndex: 4 }, 'ArrowDown'),
+      { sectionIndex: 0, rowIndex: 1, columnIndex: 4 },
+    );
+    assert.deepEqual(
+      resolveStatusMatrixNavigation(pairedShapes, { sectionIndex: 0, rowIndex: 1, columnIndex: 4 }, 'ArrowUp'),
+      { sectionIndex: 0, rowIndex: 0, columnIndex: 4 },
+    );
+
+    // Quiet terminal footer legend: completed 0-error matrix omits idle Running / Queued / Retrying / Failed / Canceled
+    const legendHtml = /data-status-matrix-legend=""[\s\S]*?<\/ul>/.exec(pairedHtml)?.[0] ?? '';
+    assert.ok(legendHtml.includes('Win'));
+    assert.ok(legendHtml.includes('Loss'));
+    assert.ok(legendHtml.includes('Draw'));
+    assert.ok(!legendHtml.includes('Running'));
+    assert.ok(!legendHtml.includes('Queued'));
+    assert.ok(!legendHtml.includes('Retrying'));
+    assert.ok(!legendHtml.includes('Failed'));
+    assert.ok(!legendHtml.includes('Canceled'));
+
+    // Terminal matrix WITH a failed cell includes Failed but still omits Running / Queued
+    const failedTerminalHtml = renderToStaticMarkup(
+      createElement(StatusMatrix, {
+        title: 'Completed with one error',
+        locale: 'en-US',
+        sections: [
+          {
+            id: 's',
+            columns: [
+              { id: 'c1', label: 'Seed 1' },
+              { id: 'c2', label: 'Seed 2' },
+            ],
+            rows: [{ id: 'r1', label: 'Alpha' }],
+          },
+        ],
+        cells: [
+          {
+            id: 'f1',
+            sectionId: 's',
+            rowId: 'r1',
+            columnId: 'c1',
+            lifecycle: 'complete',
+            result: { kind: 'outcome', outcomeId: 'win' },
+          },
+          { id: 'f2', sectionId: 's', rowId: 'r1', columnId: 'c2', lifecycle: 'failed' },
+        ],
+        outcomes: validOutcomes,
+      }),
+    );
+    const failedLegendHtml = /data-status-matrix-legend=""[\s\S]*?<\/ul>/.exec(failedTerminalHtml)?.[0] ?? '';
+    assert.ok(failedLegendHtml.includes('Failed'));
+    assert.ok(!failedLegendHtml.includes('Running'));
+    assert.ok(!failedLegendHtml.includes('Queued'));
+
+    // Per-row diverging numeric scale tints positive/negative relative to baseline and guards non-finite values
+    const divergingHtml = renderToStaticMarkup(
+      createElement(StatusMatrix, {
+        title: 'Diverging numeric matrix',
+        locale: 'en-US',
+        density: 'compact',
+        sections: [
+          {
+            id: 'num',
+            columns: [
+              { id: 'c1', label: 'Above' },
+              { id: 'c2', label: 'Baseline' },
+              { id: 'c3', label: 'Below' },
+              { id: 'c4', label: 'Bad' },
+            ],
+            rows: [
+              {
+                id: 'task-a',
+                label: 'Task A',
+                numericScale: { baseline: 0.7, min: 0.5, max: 0.9, palette: 'diverging' },
+              },
+            ],
+            valueFormat: { style: 'percent', maximumFractionDigits: 1 },
+          },
+        ],
+        cells: [
+          {
+            id: 'd1',
+            sectionId: 'num',
+            rowId: 'task-a',
+            columnId: 'c1',
+            lifecycle: 'complete',
+            result: { kind: 'numeric', value: 0.9 },
+          },
+          {
+            id: 'd2',
+            sectionId: 'num',
+            rowId: 'task-a',
+            columnId: 'c2',
+            lifecycle: 'complete',
+            result: { kind: 'numeric', value: 0.7 },
+          },
+          {
+            id: 'd3',
+            sectionId: 'num',
+            rowId: 'task-a',
+            columnId: 'c3',
+            lifecycle: 'complete',
+            result: { kind: 'numeric', value: 0.5 },
+          },
+          {
+            id: 'd4',
+            sectionId: 'num',
+            rowId: 'task-a',
+            columnId: 'c4',
+            lifecycle: 'complete',
+            result: { kind: 'numeric', value: Number.NaN },
+          },
+        ],
+      }),
+    );
+
+    assert.match(
+      divergingHtml,
+      /data-cell-id="d1"[^>]*data-cell-kind="numeric"[^>]*data-numeric-tone="diverging-positive"/,
+    );
+    assert.match(
+      divergingHtml,
+      /data-cell-id="d2"[^>]*data-cell-kind="numeric"[^>]*data-numeric-tone="diverging-neutral"/,
+    );
+    assert.match(
+      divergingHtml,
+      /data-cell-id="d3"[^>]*data-cell-kind="numeric"[^>]*data-numeric-tone="diverging-negative"/,
+    );
+    assert.match(divergingHtml, /data-cell-id="d4"[^>]*data-cell-kind="muted"/);
+    assert.doesNotMatch(divergingHtml, /NaN|Infinity/);
+    assert.ok(divergingHtml.includes('Above baseline'));
+    assert.ok(divergingHtml.includes('Below baseline'));
+  });
 });

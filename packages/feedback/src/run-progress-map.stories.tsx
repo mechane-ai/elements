@@ -159,3 +159,67 @@ export const PackedGridRegime: Story = {
 export const CohortStripsRegime: Story = {
   args: { title: 'Full evaluation sweep', plannedTotal: 1000, cohorts: largeCohorts },
 };
+
+export const SwimLanes: Story = {
+  args: {
+    title: 'Evaluation lanes',
+    plannedTotal: 20,
+    completeSummary: 'All 20 matches complete',
+    lanes: [
+      {
+        id: 'h2h',
+        title: 'Head-to-head',
+        summary: '14–6 overall',
+        plannedTotal: 12,
+        href: '#matrix',
+        hrefLabel: 'Open matrix →',
+        subjects: [
+          {
+            id: 'alpha',
+            label: 'Alpha',
+            secondary: '1640 Elo',
+            summary: '5–1',
+            href: '#opponents/alpha',
+            items: Array.from({ length: 6 }, (_, idx) => ({
+              id: `a-${idx + 1}`,
+              label: `Seed ${idx + 1}`,
+              state: idx === 4 ? 'negative' : 'positive',
+              shortLabel: idx === 4 ? 'L' : 'W',
+              href: `#matches/a-${idx + 1}`,
+            })),
+            benchmark: { value: 0.83, min: 0.4, max: 0.9, baseline: 0.68, deltaLabel: '+15.0 pp', rankLabel: '#1/6' },
+          },
+          {
+            id: 'beta',
+            label: 'Beta',
+            secondary: '1580 Elo',
+            summary: '3–3',
+            href: '#opponents/beta',
+            items: Array.from({ length: 6 }, (_, idx) => ({
+              id: `b-${idx + 1}`,
+              label: `Seed ${idx + 1}`,
+              state: idx % 2 === 0 ? 'positive' : 'negative',
+              shortLabel: idx % 2 === 0 ? 'W' : 'L',
+              href: `#matches/b-${idx + 1}`,
+            })),
+            benchmark: { value: 0.5, min: 0.4, max: 0.9, baseline: 0.68, deltaLabel: '-18.0 pp', rankLabel: '#5/6' },
+          },
+        ],
+      },
+      {
+        id: 'solo',
+        title: 'Solo tasks',
+        summary: '8 / 8 complete',
+        plannedTotal: 8,
+        href: '#solo',
+        hrefLabel: 'Inspect solo →',
+        items: Array.from({ length: 8 }, (_, idx) => ({
+          id: `solo-${idx + 1}`,
+          label: `Task ${idx + 1}`,
+          state: 'complete',
+          href: `#jobs/solo-${idx + 1}`,
+        })),
+      },
+    ],
+  },
+};
