@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 export type ElementsReleaseAsset = {
@@ -127,4 +138,48 @@ export function buildElementsPackage(
 
   writeFileSync(join(output, 'elements-release.json'), `${JSON.stringify(release, null, 2)}\n`);
   return release;
+}
+
+/** Builds and packs a local `@mechane-ai/elements` tarball for testing in consumer repositories. */
+export function packLocalElementsPackage(
+  source: string,
+  destination: string,
+  options: { readonly skipBuild?: boolean } = {},
+): ElementsReleaseAsset {
+  const root = resolve(source);
+  const target = resolve(destination);
+  const workspace = mkdtempSync(join(tmpdir(), 'elements-pack-local-'));
+  try {
+    const release = buildElementsPackage(root, workspace, { allowDirty: true, ...options });
+    const [asset] = release.assets;
+    assert.ok(asset, 'Local package build must emit a tarball asset');
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(asset.path, target);
+    return { ...asset, path: target };
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.filename) {
+  const args = process.argv.slice(2);
+  assert.equal(args[0], '--local', 'Usage: elements-package.mts --local [DESTINATION_TGZ] [--skip-build]');
+  let skipBuild = false;
+  let destinationArg: string | undefined;
+  for (const arg of args.slice(1)) {
+    if (arg === '--skip-build') {
+      skipBuild = true;
+      continue;
+    }
+    assert.ok(!arg.startsWith('-'), `Unknown flag: ${arg}`);
+    assert.equal(destinationArg, undefined, 'Usage: elements-package.mts --local [DESTINATION_TGZ] [--skip-build]');
+    destinationArg = arg;
+  }
+
+  const root = resolve(import.meta.dirname, '..');
+  const destination = destinationArg
+    ? resolve(process.cwd(), destinationArg)
+    : resolve(root, '.tmp/mechane-elements-local.tgz');
+  const asset = packLocalElementsPackage(root, destination, { skipBuild });
+  console.log(`Packed ${asset.path} (${Math.round(asset.bytes / 1024)} KB, sha256:${asset.sha256})`);
 }

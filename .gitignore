@@ -3,5 +3,6 @@ dist/
 storybook-static/
 .elements-release/
 .elements-consumer/
+.tmp/
 *.tgz
 .DS_Store

@@ -97,6 +97,7 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "lint": "oxlint -c .oxlintrc.json .",
+    "pack:local": "node scripts/elements-package.mts --local",
     "storybook": "storybook dev -p 6006 --no-open",
     "test": "node --test tests/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
