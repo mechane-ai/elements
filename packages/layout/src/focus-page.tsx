@@ -7,7 +7,7 @@ import { AsyncRegion } from '../../feedback/src/async-region.tsx';
 import { EmptyState } from '../../feedback/src/feedback.tsx';
 import type { PageRead, ReadFailureKind } from '../../feedback/src/read-view.tsx';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
-import { resolveValue } from '../../foundations/src/page-types.ts';
+import { resolveFacts, resolveValue } from '../../foundations/src/page-types.ts';
 import type {
   AlertSpec,
   BoundedPageActions,
@@ -20,7 +20,12 @@ import { resolveSurfaceRecord } from '../../foundations/src/surface-descriptor.t
 import type { SurfaceHostContext } from '../../foundations/src/surface-descriptor.ts';
 import { colors, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { useMechaneAppContext } from './mechane-app.tsx';
-import { DEFAULT_READ_ERROR_TITLES, renderCanonicalAlertAction, renderCanonicalPageActions } from './page-host.tsx';
+import {
+  DEFAULT_READ_ERROR_TITLES,
+  renderCanonicalAlertAction,
+  renderCanonicalPageActions,
+  renderFactList,
+} from './page-host.tsx';
 import type { PageReadInput } from './workspace-page.tsx';
 
 const styles = stylex.create({
@@ -49,25 +54,6 @@ const styles = stylex.create({
   header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minWidth: 0 },
   bodyStack: { display: 'flex', flexDirection: 'column', gap: spacing.md, minWidth: 0 },
   identityBand: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, minWidth: 0 },
-  factList: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    gap: spacing.md,
-    margin: 0,
-    padding: 0,
-    minWidth: 0,
-  },
-  factItem: { display: 'inline-flex', alignItems: 'baseline', gap: spacing.xs, minWidth: 0 },
-  factLabel: { fontSize: typography.captionSize, lineHeight: typography.captionLineHeight, color: colors.muted },
-  factValue: {
-    margin: 0,
-    fontSize: typography.bodySize,
-    lineHeight: typography.bodyLineHeight,
-    fontWeight: typography.mediumWeight,
-    fontVariantNumeric: 'tabular-nums',
-    color: colors.ink,
-  },
   propertiesSection: {
     paddingBlockStart: spacing.md,
     borderTopWidth: 1,
@@ -195,9 +181,7 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
       (!isStaleOrFailed || resolvedStatus.tone === 'negative' || resolvedStatus.tone === 'warning')
         ? resolvedStatus
         : null;
-    const resolvedFacts = (body?.facts ?? [])
-      .map((fact) => ({ label: fact.label, value: resolveValue(fact.value, readyData) }))
-      .filter((fact) => fact.value !== null && fact.value !== undefined && String(fact.value).trim().length > 0);
+    const resolvedFacts = resolveFacts(body?.facts, readyData);
 
     const staleFailure = typedRead !== undefined && canRenderReady && typedRead.status === 'failed' ? typedRead : null;
     const isStaleRetryable = staleFailure !== null && (staleFailure.kind ?? 'retryable') === 'retryable';
@@ -220,16 +204,7 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
         {visibleStatus !== null || resolvedFacts.length > 0 ? (
           <div data-mechane-identity-band="" {...stylex.props(styles.identityBand)}>
             {visibleStatus !== null ? <Status tone={visibleStatus.tone}>{visibleStatus.label}</Status> : null}
-            {resolvedFacts.length > 0 ? (
-              <dl data-mechane-fact-list="" {...stylex.props(styles.factList)}>
-                {resolvedFacts.map((fact) => (
-                  <div key={fact.label} {...stylex.props(styles.factItem)}>
-                    <dt {...stylex.props(styles.factLabel)}>{fact.label}</dt>
-                    <dd {...stylex.props(styles.factValue)}>{fact.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
+            {renderFactList(resolvedFacts)}
           </div>
         ) : null}
         {resolvedAlert !== undefined && resolvedAlert !== null ? (

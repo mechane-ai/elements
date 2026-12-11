@@ -358,7 +358,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
     .map((): VerifyViolation => ({
       code: 'tab-bar-not-top-level',
       message:
-        'Tablist is rendered inside the scrolling page body instead of the top-level [data-mechane-tab-bar="top"] band. Use WorkspacePage or RecordPage.View tabs.',
+        'Tablist is rendered inside the scrolling page body instead of the top-level [data-mechane-tab-bar="top"] band. Use WorkspacePage or RecordPage tabs.',
       selector: '[data-page-viewport] [role="tablist"]',
     }));
 
@@ -1095,7 +1095,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
       ? []
       : (() => {
           const findings: VerifyViolation[] = [];
-          const validOwners = new Set(['page', 'tab', 'workbench', 'inspector', 'read-view']);
+          const validOwners = new Set(['page', 'tab', 'section', 'workbench', 'inspector', 'read-view']);
           const validNestedPairs = new Set([
             'workbench:viewport',
             'workbench:chart',
@@ -1103,6 +1103,17 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
             'workbench:reading',
             'workbench:detail',
             'workbench:conversation',
+            'workbench:content',
+            'sections:collection',
+            'sections:chart',
+            'sections:detail',
+            'sections:metrics',
+            'sections:progress',
+            'sections:form',
+            'sections:reading',
+            'sections:calendar',
+            'sections:viewport',
+            'sections:content',
           ]);
 
           const surfaceBlocks = Array.from(scopeRoot.querySelectorAll('[data-mechane-block="surface"]')).filter(

@@ -1,6 +1,6 @@
 /**
  * Slim elements family layering & cycle rules.
- * Mirrors the 15-family dependency DAG without a code-generating meta-framework.
+ * Mirrors the 16-family dependency DAG without a code-generating meta-framework.
  */
 const MODULES = [
   { name: 'foundations', dependencies: [] },

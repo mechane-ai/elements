@@ -52,11 +52,18 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
       canonicalRecipe: 'consequential-form',
     },
     workbenchSurface: {
-      task: 'Pair a primary viewportSurface, chartSurface, collectionSurface, or readingSurface with an optional closed-by-default resizable inspector rail.',
+      task: 'Pair a primary viewportSurface, chartSurface, collectionSurface, readingSurface, or contentSurface with an optional closed-by-default resizable inspector rail.',
       ownerHost: 'WorkbenchPage',
       preferredImport: '@mechane-ai/elements/layout',
       safetyTier: 'safe',
       canonicalRecipe: 'session-timeline',
+    },
+    sectionsSurface: {
+      task: 'Compose 2-3 closed leaf document surfaces vertically inside one WorkspacePage, RecordPage, or tab with automatic dividers and geometry-matched cold-start placeholders.',
+      ownerHost: 'WorkspacePage',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
     },
   },
   '@mechane-ai/elements/collections': {
@@ -120,6 +127,13 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
     },
   },
   '@mechane-ai/elements/content': {
+    contentSurface: {
+      task: 'Create a closed opaque content Surface wrapping first-party /content viewers (code, diff, log, markdown, json, media) with geometry-matched cold-start placeholders.',
+      ownerHost: 'RecordPage',
+      preferredImport: '@mechane-ai/elements/content',
+      safetyTier: 'safe',
+      canonicalRecipe: 'workspace-report',
+    },
     viewportSurface: {
       task: 'Create a bounded full-bleed viewport Surface for canvas, WebGL, media, or replay stages with ResizeObserver measurement, intrinsic flow, height-matched theater rail, below slot, and integrated playback controls.',
       ownerHost: 'WorkbenchPage',

@@ -6,6 +6,7 @@ import { Button } from '../../core/src/index.ts';
 import type { FreshnessState } from '../../feedback/src/freshness.tsx';
 import type { PageRead } from '../../feedback/src/read-view.tsx';
 import type { SyncVoid } from '../../foundations/src/action.ts';
+import { resolveFacts } from '../../foundations/src/page-types.ts';
 import type {
   AlertSpec,
   BoundedPageActions,
@@ -22,7 +23,7 @@ import { colors, controls, pageGeometry, spacing, typography } from '../../found
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
 import { Tabs } from '../../navigation/src/tabs.tsx';
 import { frameConditions } from './frame.stylex.ts';
-import { PageHost, wrapSurfaceBleed } from './page-host.tsx';
+import { PageHost, renderFactList, wrapSurfaceBleed } from './page-host.tsx';
 import type { PageBack } from './page-host.tsx';
 import { Resizable } from './resizable.tsx';
 import type { PageReadInput } from './workspace-page.tsx';
@@ -129,6 +130,31 @@ const styles = stylex.create({
   inspectorTabs: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0 },
   inspectorTabList: { flexShrink: 0 },
   inspectorTabPanel: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, overflow: 'auto' },
+  inspectorFactsBand: {
+    paddingBlock: spacing.sm,
+    paddingInline: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: colors.line,
+    backgroundColor: colors.surface,
+    minWidth: 0,
+  },
+  inspectorSummaryBand: {
+    paddingBlock: spacing.sm,
+    paddingInline: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: colors.line,
+    backgroundColor: colors.surface,
+    minWidth: 0,
+  },
+  inspectorPropertiesSection: {
+    padding: spacing.md,
+    borderTopWidth: 1,
+    borderTopStyle: 'solid',
+    borderTopColor: colors.line,
+    minWidth: 0,
+  },
   mainPaneContent: { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 },
   toggleContent: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
 });
@@ -150,13 +176,13 @@ type UncontrolledDisclosureState = {
 /** Controlled or uncontrolled disclosure state for the workbench inspector rail (defaults to closed). */
 export type DisclosureState = ControlledDisclosureState | UncontrolledDisclosureState;
 
-export type InspectorSurfaceKind = 'detail' | 'conversation' | 'collection' | 'reading';
+export type InspectorSurfaceKind = 'detail' | 'conversation' | 'collection' | 'reading' | 'content';
 
 export type InspectorBody<Data = void> =
   | SingleBody<Data, InspectorSurfaceKind>
   | TabbedBody<Data, InspectorSurfaceKind>;
 
-export type WorkbenchPrimaryKind = 'viewport' | 'chart' | 'collection' | 'reading';
+export type WorkbenchPrimaryKind = 'viewport' | 'chart' | 'collection' | 'reading' | 'content';
 
 export type WorkbenchInspectorSpec<Data = void> = (
   | (ControlledDisclosureState & {
@@ -181,6 +207,82 @@ type InternalWorkbenchHostProps<Data> = {
   readonly host: SurfaceHostContext;
 };
 
+function renderInspectorSingleBody<Data>({
+  single,
+  data,
+  isPlaceholder,
+  surfaceId,
+  isTab,
+}: {
+  readonly single: SingleBody<Data, InspectorSurfaceKind>;
+  readonly data: Data | undefined;
+  readonly isPlaceholder: boolean;
+  readonly surfaceId: string;
+  readonly isTab: boolean;
+}): ReactNode {
+  const record = resolveSurfaceRecord(single.surface);
+  const summaryRecord = single.summary !== undefined ? resolveSurfaceRecord(single.summary) : null;
+  const propertiesRecord = single.properties !== undefined ? resolveSurfaceRecord(single.properties) : null;
+  const resolvedFacts = !isPlaceholder ? resolveFacts(single.facts, data as Data) : [];
+  const hasFacts = single.facts !== undefined && single.facts.length > 0;
+  const isTabSoleSurface = isTab && !hasFacts && summaryRecord === null && propertiesRecord === null;
+
+  const inspectorHost: SurfaceHostContext = { surfaceId, owner: 'inspector', isTabSoleSurface, isInspectorRail: true };
+  const summaryHost: SurfaceHostContext = {
+    surfaceId: `${surfaceId}-summary`,
+    owner: 'inspector',
+    isTabSoleSurface: false,
+    isInspectorRail: true,
+  };
+  const propertiesHost: SurfaceHostContext = {
+    surfaceId: `${surfaceId}-properties`,
+    owner: 'inspector',
+    isTabSoleSurface: false,
+    isInspectorRail: true,
+  };
+
+  return (
+    <div {...stylex.props(styles.mainPaneContent)}>
+      {resolvedFacts.length > 0 ? (
+        <div data-mechane-identity-band="" {...stylex.props(styles.inspectorFactsBand)}>
+          {renderFactList(resolvedFacts)}
+        </div>
+      ) : null}
+      {summaryRecord !== null ? (
+        <div
+          data-mechane-block={isPlaceholder ? 'surface' : 'summary'}
+          data-mechane-surface-owner="inspector"
+          data-mechane-surface-kind={summaryRecord.kind}
+          {...stylex.props(styles.inspectorSummaryBand)}
+        >
+          {isPlaceholder
+            ? summaryRecord.renderPlaceholder(summaryHost)
+            : summaryRecord.render(data as Data, summaryHost)}
+        </div>
+      ) : null}
+      <div
+        data-mechane-surface-owner="inspector"
+        data-mechane-surface-kind={record.kind}
+        {...stylex.props(styles.mainPaneContent)}
+      >
+        {isPlaceholder ? record.renderPlaceholder(inspectorHost) : record.render(data as Data, inspectorHost)}
+      </div>
+      {propertiesRecord !== null ? (
+        <aside
+          aria-label="Properties"
+          data-mechane-surface-owner="inspector"
+          data-mechane-surface-kind={propertiesRecord.kind}
+          {...stylex.props(styles.inspectorPropertiesSection)}
+        >
+          {isPlaceholder
+            ? propertiesRecord.renderPlaceholder(propertiesHost)
+            : propertiesRecord.render(data as Data, propertiesHost)}
+        </aside>
+      ) : null}
+    </div>
+  );
+}
+
 function InspectorBodyView<Data>({
   body,
   data,
@@ -196,23 +298,13 @@ function InspectorBodyView<Data>({
   const [uncontrolledTabId, setUncontrolledTabId] = useState<string | undefined>(initialTabId);
 
   if (body.kind === 'single') {
-    const record = resolveSurfaceRecord(body.surface);
-    const inspectorHost: SurfaceHostContext = {
+    return renderInspectorSingleBody({
+      single: body,
+      data,
+      isPlaceholder,
       surfaceId: `${baseId}-inspector`,
-      owner: 'inspector',
-      isTabSoleSurface: false,
-      isInspectorRail: true,
-    };
-
-    return (
-      <div
-        data-mechane-surface-owner="inspector"
-        data-mechane-surface-kind={record.kind}
-        {...stylex.props(styles.mainPaneContent)}
-      >
-        {isPlaceholder ? record.renderPlaceholder(inspectorHost) : record.render(data as Data, inspectorHost)}
-      </div>
-    );
+      isTab: false,
+    });
   }
 
   const requestedTabId = body.selectedId ?? uncontrolledTabId ?? body.tabs[0].id;
@@ -243,25 +335,18 @@ function InspectorBodyView<Data>({
       </Tabs.List>
       {body.tabs.map((tab) => {
         const isSelected = tab.id === activeTab.id;
-        const record = resolveSurfaceRecord(tab.body.surface);
-        const inspectorHost: SurfaceHostContext = {
-          surfaceId: `${baseId}-inspector-${tab.id}`,
-          owner: 'inspector',
-          isTabSoleSurface: true,
-          isInspectorRail: true,
-        };
 
         return (
           <Tabs.Panel key={tab.id} value={tab.id} {...stylex.props(styles.inspectorTabPanel)}>
-            {isSelected ? (
-              <div
-                data-mechane-surface-owner="inspector"
-                data-mechane-surface-kind={record.kind}
-                {...stylex.props(styles.mainPaneContent)}
-              >
-                {isPlaceholder ? record.renderPlaceholder(inspectorHost) : record.render(data as Data, inspectorHost)}
-              </div>
-            ) : null}
+            {isSelected
+              ? renderInspectorSingleBody({
+                  single: tab.body,
+                  data,
+                  isPlaceholder,
+                  surfaceId: `${baseId}-inspector-${tab.id}`,
+                  isTab: true,
+                })
+              : null}
           </Tabs.Panel>
         );
       })}
@@ -421,8 +506,8 @@ export function workbenchSurface<Data = unknown>(spec: WorkbenchSurfaceSpec<Data
   });
 }
 
-/** Allowed body surfaces inside `WorkbenchPage` (workbench primary view, plus optional collection/detail tabs). */
-export type WorkbenchPageSurfaceKind = 'workbench' | 'collection' | 'detail';
+/** Allowed body surfaces inside `WorkbenchPage` (workbench primary view, plus optional collection/detail/content/sections tabs). */
+export type WorkbenchPageSurfaceKind = 'workbench' | 'collection' | 'detail' | 'content' | 'sections';
 
 export type WorkbenchPageProps<
   Data = void,

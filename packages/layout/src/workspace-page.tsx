@@ -41,10 +41,12 @@ export type {
   SingleBody,
   StatusSpec,
   TabSelectionControl as TabSelectionProps,
+  TwoOrThree,
   Value,
 } from '../../foundations/src/page-types.ts';
 export type {
   DocumentSurfaceKind,
+  LeafDocumentSurfaceKind,
   Surface,
   SurfaceBleed,
   SurfaceDescriptor,

@@ -219,7 +219,8 @@ await describe('mechane-elements-check facade wrapper, forbidden packages, and a
       `Expected clean authoring widget to pass, got: ${JSON.stringify(cleanReport.errors)}`,
     );
 
-    // Violating widget inside authoring root STILL enforces raw hex colors, inline style, className, xstyle, and reserved markers
+    // Violating widget inside authoring root STILL enforces raw hex colors, className, xstyle, and reserved markers,
+    // while exempting data-driven inline style and raw HTML controls for /extend component authoring.
     const badReport = checkElementsPaths(['packages/toolbox-ui/src/custom/ViolatingWidget.tsx'], {
       cwd: directory,
       authoringRoots: ['packages/toolbox-ui/src/custom'],
@@ -231,8 +232,8 @@ await describe('mechane-elements-check facade wrapper, forbidden packages, and a
       `Expected no-raw-hex-color, got: ${JSON.stringify(badReport.errors)}`,
     );
     assert.ok(
-      rules.has('mechane/no-inline-style'),
-      `Expected no-inline-style, got: ${JSON.stringify(badReport.errors)}`,
+      !rules.has('mechane/no-inline-style'),
+      `Authoring roots must exempt data-driven inline style, got: ${JSON.stringify(badReport.errors)}`,
     );
     assert.ok(
       rules.has('mechane/no-style-override'),

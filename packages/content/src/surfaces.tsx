@@ -3,13 +3,24 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Status } from '../../core/src/index.ts';
 import type { SyncVoid } from '../../foundations/src/action.ts';
-import { resolveValue } from '../../foundations/src/page-types.ts';
-import type { Fact, UpToFour, Value } from '../../foundations/src/page-types.ts';
-import { createSurface } from '../../foundations/src/surface-descriptor.ts';
-import type { Surface } from '../../foundations/src/surface-descriptor.ts';
+import { resolveFacts, resolveValue } from '../../foundations/src/page-types.ts';
+import type { Fact, SemanticTone, UpToFour, Value } from '../../foundations/src/page-types.ts';
+import { createSurface, isSurface, resolveSurfaceRecord } from '../../foundations/src/surface-descriptor.ts';
+import type { LeafDocumentSurfaceKind, Surface, SurfaceHostContext } from '../../foundations/src/surface-descriptor.ts';
 import { colors, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
+import { CodeBlock } from './code/code-block.tsx';
+import type { CodeAnnotation, CodeSelection } from './code/code-block.tsx';
+import type { DiffAnnotation, DiffSource } from './diff/diff-source.ts';
+import { DiffViewer } from './diff/diff-viewer.tsx';
 import { hasRenderableNode } from './has-renderable-node.ts';
+import { JsonViewer } from './json-viewer.tsx';
+import type { JsonValue } from './json-viewer.tsx';
+import { LogViewer } from './log-viewer.tsx';
+import { Markdown } from './markdown/markdown.tsx';
+import type { MarkdownProps } from './markdown/markdown.tsx';
+import { MediaViewer, MediaViewerPlaceholder } from './media-viewer.tsx';
+import type { MediaViewerProps } from './media-viewer.tsx';
 import { PlaybackBar } from './playback-bar.tsx';
 import { TimelineScrubber } from './timeline-scrubber.tsx';
 import type { TimelineMarker } from './timeline-scrubber.tsx';
@@ -62,8 +73,14 @@ export type ViewportSurfaceSpec<Data = void> = {
    * and let the stage span full width.
    */
   readonly rail?: Value<Data, ViewportRailSpec | null | undefined> | undefined;
-  /** Optional full-width section rendered cleanly below the stage (and optional rail) without clipping. */
-  readonly below?: Value<Data, ReactNode> | undefined;
+  /**
+   * Optional full-width section rendered cleanly below the stage (and optional rail) without clipping.
+   * Prefer composing sibling views with `sectionsSurface` or passing a closed `Surface` descriptor.
+   *
+   * @deprecated Passing raw `ReactNode` (or `(data) => ReactNode`) to `below` is deprecated; use `sectionsSurface` or
+   * pass a closed `Surface` descriptor instead.
+   */
+  readonly below?: Surface<LeafDocumentSurfaceKind, Data> | Value<Data, ReactNode> | undefined;
 };
 
 const COMPACT_THEATER = '@media (max-width: 1023px)';
@@ -175,8 +192,39 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
     color: colors.ink,
   },
+  factToneNeutral: { color: colors.ink },
+  factTonePositive: { color: colors.accent },
+  factToneWarning: { color: colors.warning },
+  factToneNegative: { color: colors.danger },
   defaultOverlay: { display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  contentRoot: { display: 'flex', flexDirection: 'column', minWidth: 0, width: '100%' },
+  viewerPlaceholderHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBlock: spacing.sm,
+    paddingInline: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomStyle: 'solid',
+    borderBottomColor: colors.line,
+    backgroundColor: colors.canvas,
+  },
+  viewerPlaceholderBody: { display: 'flex', flexDirection: 'column', gap: spacing.sm, padding: spacing.md },
+  markdownPlaceholder: { display: 'flex', flexDirection: 'column', gap: spacing.md, minWidth: 0 },
+  skeletonLine: { display: 'block', height: 12, borderRadius: radii.sm, backgroundColor: colors.line },
+  skeletonTitle: { display: 'block', height: 18, width: '36%', borderRadius: radii.sm, backgroundColor: colors.line },
+  skeletonWide: { width: '92%' },
+  skeletonMedium: { width: '74%' },
+  skeletonShort: { width: '48%' },
+  skeletonHeaderLabel: { width: '22%' },
 });
+
+const factToneStyles = {
+  neutral: styles.factToneNeutral,
+  positive: styles.factTonePositive,
+  warning: styles.factToneWarning,
+  negative: styles.factToneNegative,
+} satisfies Record<SemanticTone, stylex.StyleXStyles>;
 
 const theaterGridStyles = {
   sm: styles.theaterGridSm,
@@ -219,10 +267,12 @@ function MeasuredViewportHost<Data>({
   spec,
   data,
   isPlaceholder,
+  host,
 }: {
   readonly spec: ViewportSurfaceSpec<Data>;
   readonly data: Data | undefined;
   readonly isPlaceholder: boolean;
+  readonly host: SurfaceHostContext;
 }): ReactNode {
   const hostRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<ViewportSize>(() => ({
@@ -262,13 +312,23 @@ function MeasuredViewportHost<Data>({
       ? resolveValue(spec.state, data as Data)
       : 'ready';
   const playback = !isPlaceholder && spec.playback !== undefined ? resolveValue(spec.playback, data as Data) : null;
-  const resolvedFacts = !isPlaceholder
-    ? (spec.facts ?? [])
-        .map((fact) => ({ label: fact.label, value: resolveValue(fact.value, data as Data) }))
-        .filter((fact) => fact.value !== null && fact.value !== undefined && String(fact.value).trim().length > 0)
-    : [];
+  const resolvedFacts = !isPlaceholder ? resolveFacts(spec.facts, data as Data) : [];
   const resolvedRail = !isPlaceholder && spec.rail !== undefined ? resolveValue(spec.rail, data as Data) : null;
-  const resolvedBelow = !isPlaceholder && spec.below !== undefined ? resolveValue(spec.below, data as Data) : null;
+  const belowSurfaceRecord = isSurface(spec.below) ? resolveSurfaceRecord(spec.below) : null;
+  const belowHost: SurfaceHostContext = {
+    surfaceId: `${host.surfaceId}-below`,
+    owner: 'section',
+    isTabSoleSurface: false,
+    ...(host.isInspectorRail !== undefined && { isInspectorRail: host.isInspectorRail }),
+  };
+  const resolvedBelow: ReactNode =
+    belowSurfaceRecord !== null
+      ? isPlaceholder
+        ? belowSurfaceRecord.renderPlaceholder(belowHost)
+        : belowSurfaceRecord.render(data as Data, belowHost)
+      : !isPlaceholder && spec.below !== undefined
+        ? resolveValue(spec.below as Value<Data, ReactNode>, data as Data)
+        : null;
 
   const hasTheaterSlots = spec.rail !== undefined || spec.below !== undefined;
   const resolvedAspectRatio: ViewportAspectRatio = spec.aspectRatio ?? (hasTheaterSlots ? 'intrinsic' : 'fill');
@@ -323,11 +383,16 @@ function MeasuredViewportHost<Data>({
         </div>
       ) : null}
       {resolvedFacts.length > 0 ? (
-        <dl {...stylex.props(styles.factRow)}>
+        <dl data-mechane-fact-list="" {...stylex.props(styles.factRow)}>
           {resolvedFacts.map((fact) => (
             <div key={fact.label} {...stylex.props(styles.factItem)}>
               <dt {...stylex.props(styles.factLabel)}>{fact.label}</dt>
-              <dd {...stylex.props(styles.factValue)}>{fact.value}</dd>
+              <dd
+                {...(fact.tone !== undefined && { 'data-mechane-fact-tone': fact.tone })}
+                {...stylex.props(styles.factValue, fact.tone !== undefined && factToneStyles[fact.tone])}
+              >
+                {fact.value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -382,7 +447,284 @@ export function viewportSurface<Data = unknown>(spec: ViewportSurfaceSpec<Data>)
     kind: 'viewport',
     bleed: 'full',
     title: spec.label,
-    render: (data) => <MeasuredViewportHost spec={spec} data={data} isPlaceholder={false} />,
-    renderPlaceholder: () => <MeasuredViewportHost spec={spec} data={undefined} isPlaceholder={true} />,
+    render: (data, host) => <MeasuredViewportHost spec={spec} data={data} isPlaceholder={false} host={host} />,
+    renderPlaceholder: (host) => <MeasuredViewportHost spec={spec} data={undefined} isPlaceholder={true} host={host} />,
+  });
+}
+
+/** Supported first-party content viewer kinds for `contentSurface`. */
+export type ContentSurfaceKind = 'code' | 'diff' | 'log' | 'markdown' | 'json' | 'media';
+
+export type CodeContentSurfaceSpec<Data = unknown> = {
+  readonly kind: 'code';
+  readonly code: Value<Data, string>;
+  readonly language?: Value<Data, string | undefined> | undefined;
+  readonly filename?: Value<Data, string | undefined> | undefined;
+  readonly variant?: 'default' | 'embedded' | undefined;
+  readonly isStreaming?: Value<Data, boolean | undefined> | undefined;
+  readonly shouldWrap?: boolean | undefined;
+  readonly showLineNumbers?: boolean | undefined;
+  readonly selectedLines?: Value<Data, CodeSelection | undefined> | undefined;
+  readonly annotations?: Value<Data, ReadonlyArray<CodeAnnotation> | undefined> | undefined;
+  readonly maxHeight?: number | undefined;
+  readonly maxLines?: number | undefined;
+};
+
+export type DiffContentSurfaceSpec<Data = unknown> = {
+  readonly kind: 'diff';
+  readonly label: Value<Data, string>;
+  readonly source: Value<Data, DiffSource>;
+  readonly layout?: 'unified' | 'split' | undefined;
+  readonly shouldWrap?: boolean | undefined;
+  readonly annotations?: Value<Data, ReadonlyArray<DiffAnnotation> | undefined> | undefined;
+  readonly maxHeight?: number | undefined;
+};
+
+export type LogContentSurfaceSpec<Data = unknown> = {
+  readonly kind: 'log';
+  readonly label: Value<Data, string>;
+  readonly output: Value<Data, string>;
+  readonly variant?: 'default' | 'embedded' | undefined;
+  readonly maxLines?: number | undefined;
+  readonly maxHeight?: number | undefined;
+  readonly isRunning?: Value<Data, boolean | undefined> | undefined;
+};
+
+export type MarkdownContentSurfaceSpec<Data = unknown> = {
+  readonly kind: 'markdown';
+  readonly content: Value<Data, string>;
+  readonly label?: Value<Data, string | undefined> | undefined;
+  readonly isStreaming?: Value<Data, boolean | undefined> | undefined;
+  readonly headingLevel?: MarkdownProps['headingLevel'];
+  readonly tone?: MarkdownProps['tone'];
+  readonly weight?: MarkdownProps['weight'];
+  readonly renderLink?: MarkdownProps['renderLink'];
+  readonly remarkPlugins?: MarkdownProps['remarkPlugins'];
+};
+
+export type JsonContentSurfaceSpec<Data = unknown> = {
+  readonly kind: 'json';
+  readonly label: Value<Data, string>;
+  readonly value: Value<Data, JsonValue>;
+  readonly title?: Value<Data, string | undefined> | undefined;
+  readonly variant?: 'default' | 'embedded' | undefined;
+  readonly defaultExpandedDepth?: number | undefined;
+  readonly maxDepth?: number | undefined;
+  readonly maxEntries?: number | undefined;
+  readonly maxHeight?: number | 'none' | undefined;
+  readonly allowRawToggle?: boolean | undefined;
+  readonly defaultView?: 'tree' | 'code' | undefined;
+};
+
+export type MediaContentSurfaceSpec<Data = unknown> = {
+  readonly kind: 'media';
+  readonly mediaKind: Value<Data, MediaViewerProps['kind']>;
+  readonly src: Value<Data, string>;
+  readonly label: Value<Data, string>;
+  readonly widthPixels: Value<Data, number>;
+  readonly heightPixels: Value<Data, number>;
+  readonly onError?: (() => void) | undefined;
+};
+
+export type ContentSurfaceSpec<Data = unknown> =
+  | CodeContentSurfaceSpec<Data>
+  | DiffContentSurfaceSpec<Data>
+  | LogContentSurfaceSpec<Data>
+  | MarkdownContentSurfaceSpec<Data>
+  | JsonContentSurfaceSpec<Data>
+  | MediaContentSurfaceSpec<Data>;
+
+function renderContentPlaceholder(kind: ContentSurfaceKind): ReactNode {
+  if (kind === 'media') {
+    return (
+      <div data-mechane-placeholder="" data-mechane-content-placeholder="media" {...stylex.props(styles.contentRoot)}>
+        <MediaViewerPlaceholder />
+      </div>
+    );
+  }
+
+  if (kind === 'markdown') {
+    return (
+      <div
+        aria-hidden
+        data-mechane-placeholder=""
+        data-mechane-content-placeholder="markdown"
+        {...stylex.props(styles.markdownPlaceholder)}
+      >
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonTitle)} />
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonLine, styles.skeletonWide)} />
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonLine, styles.skeletonMedium)} />
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonLine, styles.skeletonShort)} />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      aria-hidden
+      data-mechane-placeholder=""
+      data-mechane-content-placeholder={kind}
+      {...stylex.props(viewerStyles.root, styles.contentRoot)}
+    >
+      <div {...stylex.props(styles.viewerPlaceholderHeader)}>
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonLine, styles.skeletonHeaderLabel)} />
+      </div>
+      <div {...stylex.props(styles.viewerPlaceholderBody)}>
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonLine, styles.skeletonWide)} />
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonLine, styles.skeletonMedium)} />
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonLine, styles.skeletonWide)} />
+        <span data-mechane-skeleton="" {...stylex.props(styles.skeletonLine, styles.skeletonShort)} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Creates a closed opaque `Surface<'content', Data>` wrapping first-party `/content` viewers (`CodeBlock`,
+ * `DiffViewer`, `LogViewer`, `Markdown`, `JsonViewer`, `MediaViewer`) with geometry-matched cold-start placeholders.
+ */
+export function contentSurface<Data = unknown>(spec: ContentSurfaceSpec<Data>): Surface<'content', Data> {
+  return createSurface({
+    kind: 'content',
+    bleed: spec.kind === 'markdown' ? 'reading' : 'inset',
+    render: (data) => {
+      switch (spec.kind) {
+        case 'code': {
+          const code = resolveValue(spec.code, data);
+          const language = spec.language !== undefined ? resolveValue(spec.language, data) : undefined;
+          const filename = spec.filename !== undefined ? resolveValue(spec.filename, data) : undefined;
+          const isStreaming = spec.isStreaming !== undefined ? resolveValue(spec.isStreaming, data) : undefined;
+          const selectedLines = spec.selectedLines !== undefined ? resolveValue(spec.selectedLines, data) : undefined;
+          const annotations = spec.annotations !== undefined ? resolveValue(spec.annotations, data) : undefined;
+
+          return (
+            <div data-mechane-surface="content" data-mechane-content-kind="code" {...stylex.props(styles.contentRoot)}>
+              <CodeBlock
+                code={code}
+                {...(language !== undefined && { language })}
+                {...(filename !== undefined && { filename })}
+                {...(spec.variant !== undefined && { variant: spec.variant })}
+                {...(isStreaming !== undefined && { isStreaming })}
+                {...(spec.shouldWrap !== undefined && { shouldWrap: spec.shouldWrap })}
+                {...(spec.showLineNumbers !== undefined && { showLineNumbers: spec.showLineNumbers })}
+                {...(selectedLines !== undefined && { selectedLines })}
+                {...(annotations !== undefined && { annotations })}
+                {...(spec.maxHeight !== undefined && { maxHeight: spec.maxHeight })}
+                {...(spec.maxLines !== undefined && { maxLines: spec.maxLines })}
+              />
+            </div>
+          );
+        }
+
+        case 'diff': {
+          const label = resolveValue(spec.label, data);
+          const source = resolveValue(spec.source, data);
+          const annotations = spec.annotations !== undefined ? resolveValue(spec.annotations, data) : undefined;
+
+          return (
+            <div data-mechane-surface="content" data-mechane-content-kind="diff" {...stylex.props(styles.contentRoot)}>
+              <DiffViewer
+                {...source}
+                label={label}
+                {...(spec.layout !== undefined && { layout: spec.layout })}
+                {...(spec.shouldWrap !== undefined && { shouldWrap: spec.shouldWrap })}
+                {...(annotations !== undefined && { annotations })}
+                {...(spec.maxHeight !== undefined && { maxHeight: spec.maxHeight })}
+              />
+            </div>
+          );
+        }
+
+        case 'log': {
+          const label = resolveValue(spec.label, data);
+          const output = resolveValue(spec.output, data);
+          const isRunning = spec.isRunning !== undefined ? resolveValue(spec.isRunning, data) : undefined;
+
+          return (
+            <div data-mechane-surface="content" data-mechane-content-kind="log" {...stylex.props(styles.contentRoot)}>
+              <LogViewer
+                label={label}
+                output={output}
+                {...(spec.variant !== undefined && { variant: spec.variant })}
+                {...(spec.maxLines !== undefined && { maxLines: spec.maxLines })}
+                {...(spec.maxHeight !== undefined && { maxHeight: spec.maxHeight })}
+                {...(isRunning !== undefined && { isRunning })}
+              />
+            </div>
+          );
+        }
+
+        case 'markdown': {
+          const content = resolveValue(spec.content, data);
+          const label = spec.label !== undefined ? resolveValue(spec.label, data) : undefined;
+          const isStreaming = spec.isStreaming !== undefined ? resolveValue(spec.isStreaming, data) : undefined;
+
+          return (
+            <div
+              data-mechane-surface="content"
+              data-mechane-content-kind="markdown"
+              {...stylex.props(styles.contentRoot)}
+            >
+              <Markdown
+                {...(label !== undefined && { label })}
+                {...(isStreaming !== undefined && { isStreaming })}
+                {...(spec.headingLevel !== undefined && { headingLevel: spec.headingLevel })}
+                {...(spec.tone !== undefined && { tone: spec.tone })}
+                {...(spec.weight !== undefined && { weight: spec.weight })}
+                {...(spec.renderLink !== undefined && { renderLink: spec.renderLink })}
+                {...(spec.remarkPlugins !== undefined && { remarkPlugins: spec.remarkPlugins })}
+              >
+                {content}
+              </Markdown>
+            </div>
+          );
+        }
+
+        case 'json': {
+          const label = resolveValue(spec.label, data);
+          const value = resolveValue(spec.value, data);
+          const title = spec.title !== undefined ? resolveValue(spec.title, data) : undefined;
+
+          return (
+            <div data-mechane-surface="content" data-mechane-content-kind="json" {...stylex.props(styles.contentRoot)}>
+              <JsonViewer
+                label={label}
+                value={value}
+                {...(title !== undefined && { title })}
+                {...(spec.variant !== undefined && { variant: spec.variant })}
+                {...(spec.defaultExpandedDepth !== undefined && { defaultExpandedDepth: spec.defaultExpandedDepth })}
+                {...(spec.maxDepth !== undefined && { maxDepth: spec.maxDepth })}
+                {...(spec.maxEntries !== undefined && { maxEntries: spec.maxEntries })}
+                {...(spec.maxHeight !== undefined && { maxHeight: spec.maxHeight })}
+                {...(spec.allowRawToggle !== undefined && { allowRawToggle: spec.allowRawToggle })}
+                {...(spec.defaultView !== undefined && { defaultView: spec.defaultView })}
+              />
+            </div>
+          );
+        }
+
+        case 'media': {
+          const mediaKind = resolveValue(spec.mediaKind, data);
+          const src = resolveValue(spec.src, data);
+          const label = resolveValue(spec.label, data);
+          const widthPixels = resolveValue(spec.widthPixels, data);
+          const heightPixels = resolveValue(spec.heightPixels, data);
+
+          return (
+            <div data-mechane-surface="content" data-mechane-content-kind="media" {...stylex.props(styles.contentRoot)}>
+              <MediaViewer
+                kind={mediaKind}
+                src={src}
+                label={label}
+                widthPixels={widthPixels}
+                heightPixels={heightPixels}
+                {...(spec.onError !== undefined && { onError: spec.onError })}
+              />
+            </div>
+          );
+        }
+      }
+    },
+    renderPlaceholder: () => renderContentPlaceholder(spec.kind),
   });
 }

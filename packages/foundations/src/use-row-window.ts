@@ -20,6 +20,25 @@ type RowWindowOptions = {
 type MeasureRef = (element: HTMLElement | null) => () => void;
 
 const noItems: ReadonlyArray<VirtualItem> = [];
+const SSR_INITIAL_ROW_LIMIT = 25;
+
+function createServerSnapshot(options: RowWindowOptions): ReadonlyArray<VirtualItem> {
+  if (!options.isEnabled || options.count <= 0) {
+    return noItems;
+  }
+
+  const visibleCount = Math.min(options.count, SSR_INITIAL_ROW_LIMIT);
+  const items: VirtualItem[] = [];
+
+  for (let index = 0; index < visibleCount; index += 1) {
+    const start = index * options.estimate;
+    const size = options.estimate;
+
+    items.push({ index, key: options.keyOf(index), start, size });
+  }
+
+  return items;
+}
 
 /** Renders only the rows in view, on the UI SDK virtualizer. Each item's `start` is measured from the first row. */
 export function useRowWindow(options: RowWindowOptions) {
@@ -66,7 +85,7 @@ export function useRowWindow(options: RowWindowOptions) {
     return rows.connect(element);
   }, [isEnabled, rows, viewport]);
 
-  const items = useSyncExternalStore(subscribe, readItems, () => noItems);
+  const items = useSyncExternalStore(subscribe, readItems, () => createServerSnapshot(options));
 
   return {
     items,

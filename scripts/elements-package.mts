@@ -109,7 +109,10 @@ export function buildElementsPackage(
     'elements needs its canonical build and compiler',
   );
 
-  for (const [dependency, range] of Object.entries(manifest.dependencies)) {
+  for (const [dependency, range] of [
+    ...Object.entries(manifest.dependencies),
+    ...Object.entries(manifest.optionalDependencies ?? {}),
+  ]) {
     assert.equal(typeof range, 'string');
     assert.doesNotMatch(String(range), /^(workspace|file|link):/, `Publish ${dependency} with a registry version`);
   }

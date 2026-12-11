@@ -118,6 +118,7 @@ export const PackageManifestSchema = Schema.Struct({
   sideEffects: Schema.optional(Schema.Union([Schema.Boolean, Schema.Array(Schema.NonEmptyString)])),
   scripts: Schema.Record(Schema.String, Schema.String),
   dependencies: Schema.Record(Schema.String, Schema.String),
+  optionalDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   devDependencies: Schema.Record(Schema.String, Schema.String),
   peerDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   publishConfig: Schema.Struct({ access: Schema.Literals(['public', 'restricted']) }),

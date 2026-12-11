@@ -16,6 +16,9 @@ export type UpToFour<T> = readonly [] | readonly [T] | readonly [T, T] | readonl
 /** Bounded tuple of 1 to 4 items (used for explicit metric summaries). */
 export type OneToFour<T> = readonly [T] | readonly [T, T] | readonly [T, T, T] | readonly [T, T, T, T];
 
+/** Bounded tuple of 2 or 3 items (used for stacked `sectionsSurface` compositions). */
+export type TwoOrThree<T> = readonly [T, T] | readonly [T, T, T];
+
 /** Tuple requiring at least 2 items (used for tabs and multi-area navigation). */
 export type TwoOrMore<T> = readonly [T, T, ...ReadonlyArray<T>];
 
@@ -28,6 +31,39 @@ export type Fact<Data = void> = {
   readonly value: Value<Data, string | number | null | undefined>;
   readonly tone?: Value<Data, SemanticTone | undefined> | undefined;
 };
+
+/** Resolved fact item with non-empty value and optional semantic tone. */
+export type ResolvedFact = {
+  readonly label: string;
+  readonly value: string | number;
+  readonly tone?: SemanticTone | undefined;
+};
+
+/** Resolves a list of `Fact<Data>` descriptors against ready data, omitting null/blank values while preserving `tone`. */
+export function resolveFacts<Data>(
+  facts: ReadonlyArray<Fact<Data>> | undefined,
+  data: Data,
+): ReadonlyArray<ResolvedFact> {
+  if (facts === undefined || facts.length === 0) {
+    return [];
+  }
+
+  const resolved: ResolvedFact[] = [];
+
+  for (const fact of facts) {
+    const value = resolveValue(fact.value, data);
+
+    if (value === null || value === undefined || String(value).trim().length === 0) {
+      continue;
+    }
+
+    const tone = fact.tone !== undefined ? resolveValue(fact.tone, data) : undefined;
+
+    resolved.push({ label: fact.label, value, ...(tone !== undefined && { tone }) });
+  }
+
+  return resolved;
+}
 
 /** Domain status rendered in the page body's identity row (never in the 48px toolbar). */
 export type StatusSpec = { readonly label: string; readonly tone: SemanticTone };

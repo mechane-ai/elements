@@ -9,6 +9,7 @@ export type {
   DocumentSurfaceKind,
   Fact,
   ItemAction,
+  LeafDocumentSurfaceKind,
   LocalAction,
   MutateAction,
   NavigationAction,
@@ -25,6 +26,7 @@ export type {
   SurfaceDescriptor,
   SyncVoid,
   TabSelectionProps,
+  TwoOrThree,
   Value,
   WorkspaceBreadcrumb,
   WorkspacePagePlaceholderProps,
@@ -68,8 +70,8 @@ export type {
   WorkbenchPrimaryKind,
   WorkbenchSurfaceSpec,
 } from './workbench.tsx';
-export { readingSurface } from './surfaces.tsx';
-export type { ReadingSection, ReadingSurfaceSpec } from './surfaces.tsx';
+export { readingSurface, sectionsSurface } from './surfaces.tsx';
+export type { ReadingSection, ReadingSurfaceSpec, SectionsSurfaceSpec } from './surfaces.tsx';
 export { RecordPage } from './record-page.tsx';
 export type { RecordBack, RecordPageProps } from './record-page.tsx';
 export type {

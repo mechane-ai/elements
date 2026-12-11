@@ -135,7 +135,7 @@ export function collectionSurface<
         ...(resolvedSelectionActions !== undefined && { selectionActions: resolvedSelectionActions }),
         ...(spec.bulkActions !== undefined && { bulkActions: spec.bulkActions }),
         ...(spec.placeholderRows !== undefined && { placeholderRows: spec.placeholderRows }),
-        layout: host.owner === 'page' ? 'fill' : 'flow',
+        layout: host.owner === 'page' || (host.isTabSoleSurface && host.isInspectorRail !== true) ? 'fill' : 'flow',
       };
 
       const Section = CollectionSection as unknown as (

@@ -13,13 +13,15 @@ import type { PageRead, ReadFailureKind } from '../../feedback/src/read-view.tsx
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
 import type { Action } from '../../foundations/src/action.ts';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
-import { resolveValue } from '../../foundations/src/page-types.ts';
+import { resolveFacts, resolveValue } from '../../foundations/src/page-types.ts';
 import type {
   AlertSpec,
   BoundedPageActions,
   CanonicalPageAction,
   Fact,
   PageBody,
+  ResolvedFact,
+  SemanticTone,
   SingleBody,
   StatusSpec,
   Value,
@@ -106,6 +108,10 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
     color: colors.ink,
   },
+  factToneNeutral: { color: colors.ink },
+  factTonePositive: { color: colors.accent },
+  factToneWarning: { color: colors.warning },
+  factToneNegative: { color: colors.danger },
   alertBand: { paddingBlock: spacing.md, paddingInline: pageGeometry.inset },
   summaryBand: {
     paddingBlock: spacing.md,
@@ -426,6 +432,36 @@ export type PageHostProps<Data, Kind extends SurfaceKind, TabId extends string =
   readonly scrollRestorationId?: string | undefined;
 };
 
+const factToneStyles = {
+  neutral: styles.factToneNeutral,
+  positive: styles.factTonePositive,
+  warning: styles.factToneWarning,
+  negative: styles.factToneNegative,
+} satisfies Record<SemanticTone, stylex.StyleXStyles>;
+
+/** Renders a semantic definition list of resolved inline facts with optional tone coloring. */
+export function renderFactList(facts: ReadonlyArray<ResolvedFact>): ReactNode {
+  if (facts.length === 0) {
+    return null;
+  }
+
+  return (
+    <dl data-mechane-fact-list="" {...stylex.props(styles.factList)}>
+      {facts.map((fact) => (
+        <div key={fact.label} {...stylex.props(styles.factItem)}>
+          <dt {...stylex.props(styles.factLabel)}>{fact.label}</dt>
+          <dd
+            {...(fact.tone !== undefined && { 'data-mechane-fact-tone': fact.tone })}
+            {...stylex.props(styles.factValue, fact.tone !== undefined && factToneStyles[fact.tone])}
+          >
+            {fact.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function renderIdentityBand<Data>(
   status: StatusSpec | null | undefined,
   facts: ReadonlyArray<Fact<Data>> | undefined,
@@ -440,9 +476,7 @@ function renderIdentityBand<Data>(
       ? status
       : null;
 
-  const resolvedFacts = (facts ?? [])
-    .map((fact) => ({ label: fact.label, value: resolveValue(fact.value, data) }))
-    .filter((fact) => fact.value !== null && fact.value !== undefined && String(fact.value).trim().length > 0);
+  const resolvedFacts = resolveFacts(facts, data);
 
   if (visibleStatus === null && resolvedFacts.length === 0) {
     return null;
@@ -451,16 +485,7 @@ function renderIdentityBand<Data>(
   return (
     <div data-mechane-identity-band="" {...stylex.props(styles.identityBand)}>
       {visibleStatus !== null ? <Status tone={visibleStatus.tone}>{visibleStatus.label}</Status> : null}
-      {resolvedFacts.length > 0 ? (
-        <dl data-mechane-fact-list="" {...stylex.props(styles.factList)}>
-          {resolvedFacts.map((fact) => (
-            <div key={fact.label} {...stylex.props(styles.factItem)}>
-              <dt {...stylex.props(styles.factLabel)}>{fact.label}</dt>
-              <dd {...stylex.props(styles.factValue)}>{fact.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      {renderFactList(resolvedFacts)}
     </div>
   );
 }

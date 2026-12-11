@@ -22,10 +22,18 @@ export { Trace } from './trace.tsx';
 export type { ViewportAspectRatio, ViewportFrameProps, ViewportFrameState } from './viewport-frame.tsx';
 export { ViewportFrame } from './viewport-frame.tsx';
 export type {
+  CodeContentSurfaceSpec,
+  ContentSurfaceKind,
+  ContentSurfaceSpec,
+  DiffContentSurfaceSpec,
+  JsonContentSurfaceSpec,
+  LogContentSurfaceSpec,
+  MarkdownContentSurfaceSpec,
+  MediaContentSurfaceSpec,
   PlaybackBinding,
   ViewportRailSpec,
   ViewportRailWidth,
   ViewportSize,
   ViewportSurfaceSpec,
 } from './surfaces.tsx';
-export { viewportSurface } from './surfaces.tsx';
+export { contentSurface, viewportSurface } from './surfaces.tsx';

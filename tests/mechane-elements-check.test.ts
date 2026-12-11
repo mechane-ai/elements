@@ -632,12 +632,18 @@ await describe('mechane-elements-check AST checker', async () => {
 
     const report = checkElementsPaths(['sidebar-labels.tsx'], { cwd: directory });
     const conciseErrors = report.errors.filter((finding) => finding.rule === 'mechane/concise-ui-labels');
-    const EXPECTED_FIVE_SIDEBAR_FINDINGS = 5;
+    const closedBodyErrors = report.errors.filter((finding) => finding.rule === 'mechane/closed-page-body');
+    const EXPECTED_FOUR_SIDEBAR_FINDINGS = 4;
 
     assert.equal(
       conciseErrors.length,
-      EXPECTED_FIVE_SIDEBAR_FINDINGS,
-      `Expected 5 concise-ui-labels errors (title >28, hex subtitle, uuid subtitle, switcher eyebrow >28, switcher title >28), got: ${JSON.stringify(conciseErrors)}`,
+      EXPECTED_FOUR_SIDEBAR_FINDINGS,
+      `Expected 4 concise-ui-labels errors (title >28, hex subtitle, uuid subtitle, switcher title >28; eyebrow is owned by closed-page-body), got: ${JSON.stringify(conciseErrors)}`,
+    );
+    assert.equal(
+      closedBodyErrors.length,
+      1,
+      `Expected SidebarSwitcher.eyebrow to report closed-page-body once without double-firing concise-ui-labels, got: ${JSON.stringify(closedBodyErrors)}`,
     );
   });
 
