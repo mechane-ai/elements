@@ -51,10 +51,6 @@ export function TabbedWorkspace({
           currentView === 'overview'
             ? {
                 kind: 'single',
-                facts: [
-                  { label: 'Owner', value: owner },
-                  { label: 'Events', value: events.length },
-                ],
                 surface: detailsSurface({
                   fields: [
                     detailItems.text('Summary', summary),

@@ -19,8 +19,10 @@ Lead with the action the reader came to take. Every route uses one of five unifi
 - **`TabbedBody` / `RouteTabsBody`**: `>= 2` full-width sticky top tabs (`{ id, label, body }`). Forbids `facts` and
   `properties` above the tab bar.
 - **Toolbar restraint:** Keep the `48px` top navbar single-row and completely free of `<Badge>`, `<Status>`, or `meta`
-  pills (domain `status` renders in the body identity row). `PageAction` bans `appearance: 'link'`, `trailingIcon`, and
-  toolbar `variant`/`tone` overrides.
+  pills (use plain muted `identityStatus` for one document lifecycle label, or body `status` for record identity). Keep
+  reading controls quiet (`emphasis: 'quiet'`, icon-only `presentation: 'icon'` for `⋯`/`◫`) and reserve
+  `emphasis: 'primary'` strictly for active commits (`Done` / `Save` / `Create`), never for toggling an inspector rail.
+  Host active-tab controls in `SingleBody.tools` (see `references/workspace.md#double-bar-document-workbenches-01410`).
 
 Separate dashboards (`WorkspacePage` with `metricsSurface` / `chartSurface`) from full collection lists
 (`CollectionPage` with `collectionSurface`) so each route owns one job. Full-page `RecordPage` drill-down is mandatory

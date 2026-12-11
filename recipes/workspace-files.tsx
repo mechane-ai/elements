@@ -69,10 +69,6 @@ export function WorkspaceFiles({ read, fileHref, folderHref, selectedFile }: Fil
         actions={[{ kind: 'copy', label: 'Copy path', value: selectedFile.path }]}
         body={{
           kind: 'single',
-          facts: [
-            { label: 'Type', value: selectedFile.kind },
-            { label: 'Size', value: selectedFile.size },
-          ],
           surface: detailsSurface({
             fields: [
               detailItems.copyId('Path', selectedFile.path),

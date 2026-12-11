@@ -263,7 +263,9 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
 
   const toolbarActionCountViolations: ReadonlyArray<VerifyViolation> = visibleToolbars.flatMap(
     (toolbar): ReadonlyArray<VerifyViolation> => {
-      const actions = Array.from(toolbar.querySelectorAll('[data-mechane-page-action]')).filter(isVisible);
+      const actions = Array.from(toolbar.querySelectorAll('[data-mechane-page-action]')).filter(
+        (node) => isVisible(node) && node.closest('[data-mechane-view-tools]') === null,
+      );
 
       if (actions.length <= args.maxToolbarActions) {
         return [];

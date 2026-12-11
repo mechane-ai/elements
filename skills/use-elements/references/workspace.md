@@ -55,13 +55,33 @@ manual `placeholder` JSX):
 
 ## Body shapes & closed surfaces
 
-- **`SingleBody`**: `{ kind: 'single', surface, facts?, properties? }`
+- **`SingleBody`**: `{ kind: 'single', surface, facts?, properties?, tools? }`
   - `surface`: one opaque `Surface` (`collectionSurface`, `detailsSurface`, `metricsSurface`, `chartSurface`,
     `matrixSurface`, `formSurface`, `readingSurface`, `viewportSurface`, `conversationSurface`, or `workbenchSurface`).
   - `facts`: optional `0–4` inline facts (`UpToFour<Fact<Data>>`) rendered in the body identity strip (e.g., Completed,
-    Elapsed).
+    Elapsed). Do not repeat fields already shown in a sole `detailsSurface` directly below.
   - `properties`: optional `detailsSurface` rendered as a quiet properties rail beside the primary surface (supports
     collapsed `rawPayload` JSON).
+  - `tools`: optional `0–4` active-view controls (`BoundedViewTools`: canonical actions or quiet `{ kind: 'note', label }`
+    status text such as `"Saved"`). On tabbed pages (`TabbedBody` / `RouteTabsBody`), `PageHost` portals `tools`
+    automatically to the trailing edge of Bar 2 (`PageTabBar`) and collapses non-pinned text tools into a single quiet
+    `⋯` overflow menu at `@container tab-bar (max-width: 560px)` so Bar 2 stays a single `48px` row. On untabbed pages,
+    `tools` render cleanly beside Bar 1 actions without inventing fake tabs.
+
+## Double-bar document workbenches (`0.141.0+`)
+
+When building a tabbed document or editorial workbench on `WorkbenchPage`:
+
+- **Bar 1 (Artifact identity, `48px`):** Short breadcrumb (`back` + concise `title`), `titleOwnership="document"` so the
+  document sheet owns the single semantic `<h1>`, optional plain muted `identityStatus` (one lifecycle label like
+  `Draft` or `Published` — never pill/badge soup), and quiet artifact-wide `actions` (`emphasis: 'quiet'`, icon-only
+  `MenuAction` with `presentation: 'icon'` for `⋯`).
+- **Bar 2 (Tabs + active-view tools, `48px`):** Tabs on the left; `SingleBody.tools` on the right (`Rev N ▾` menu with
+  `isSelected` checkmarks, `meta`, `separatorBefore`, and Compare inside; quiet `Edit` or primary `Done`; icon-only `◫`
+  inspector toggle last with `presentation: 'icon'`, `isPressed`, and `hasIndicator`).
+- **Single-header inspector rail:** Pass `hideToggle: true` and `navigationStyle: 'menu'` on `WorkbenchInspectorSpec` so
+  narrow multi-section rails render one `48px` `Section ▾  ×` header instead of a cramped nested tab strip. Reserve
+  `emphasis: 'primary'` for active commits (`Done` / `Save`), never for toggling an inspector panel.
 - **`TabbedBody`**: `{ kind: 'tabs', label, tabs: TwoOrMore<{ id, label, body }>, selectedId?, onSelect?, defaultSelectedId? }`
   - Renders full-width sticky top tabs (`data-mechane-tab-bar="top"`). Forbids `facts` and `properties` above the tab
     bar. Controlled `selectedId` requires `onSelect`.

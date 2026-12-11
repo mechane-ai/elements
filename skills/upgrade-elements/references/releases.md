@@ -2,6 +2,14 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.141.2
+
+No breaking changes for application code. elements `0.141.2` fixes `verifyMechaneDocument` / `verifyMechanePage` to count `SingleBody.tools` (`[data-mechane-view-tools]`) separately from Bar 1 artifact actions (`maxToolbarActions`), adds `identityStatus` to `VISIBLE_LOADING_PROPS` in `mechane-elements-check`, documents the `0.141.0` double-bar document workbench primitives in `use-elements/references/workspace.md`, and removes redundant repeated `facts` from reference recipes.
+
+## 0.141.0
+
+No breaking changes for application code. elements `0.141.0` adds quiet double-bar document workbench primitives: `emphasis?: 'quiet' | 'outline' | 'primary'` and icon-only `presentation: 'icon'` (`⋯` / `◫` with `isPressed` and `hasIndicator`) on page actions, menu item `isSelected`/`meta`/`separatorBefore`, `SingleBody.tools` (hosted in Bar 2's trailing slot with automatic `<= 560px` `⋯` collapse when tabbed, or Bar 1 when untabbed), plain `identityStatus` and `titleOwnership?: 'toolbar' | 'document'` on `WorkbenchPage`, and single-header `navigationStyle?: 'menu'` on `WorkbenchInspectorSpec`.
+
 ## 0.139.1
 
 No breaking changes for application code. elements `0.139.1` adds optional `hideToggle?: boolean` to `WorkbenchInspectorSpec` so pages whose top toolbar already owns the inspector toggle can omit the built-in workbench toggle row while keeping controlled inspector opening, closing, and focus restoration.

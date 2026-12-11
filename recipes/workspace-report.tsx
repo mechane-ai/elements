@@ -79,15 +79,8 @@ export function WorkspaceReport({ days, selectedDay, dayHref, reportHref, freshn
         }
         body={{
           kind: 'single',
-          facts: [
-            { label: 'Completed runs', value: selectedDay.runs },
-            { label: 'Failed runs', value: selectedDay.failed },
-            { label: 'Median queue', value: duration(selectedDay.queueSeconds) },
-            { label: 'Median execution', value: duration(selectedDay.executionSeconds) },
-          ],
           surface: detailsSurface({
             fields: [
-              detailItems.status('Status', statusLabel, statusTone),
               detailItems.text('Completed runs', selectedDay.runs),
               detailItems.text('Failed runs', selectedDay.failed),
               detailItems.text('Median queue', duration(selectedDay.queueSeconds)),

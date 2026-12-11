@@ -644,12 +644,25 @@ export function renderCanonicalPageActions({
     return undefined;
   }
 
+  if (toolList.length === 0) {
+    return (
+      <div {...stylex.props(styles.actions)}>
+        {freshness !== undefined && <Freshness state={freshness} />}
+        {list.map((item, index) => (
+          <Fragment key={`${item.kind}-${index}`}>{renderSingleAction(item)}</Fragment>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div {...stylex.props(styles.actions)}>
       {freshness !== undefined && <Freshness state={freshness} />}
-      {toolList.map((item, index) => (
-        <Fragment key={`tool-${item.kind}-${index}`}>{renderViewTool(item)}</Fragment>
-      ))}
+      <span data-mechane-view-tools="" {...stylex.props(styles.actions)}>
+        {toolList.map((item, index) => (
+          <Fragment key={`tool-${item.kind}-${index}`}>{renderViewTool(item)}</Fragment>
+        ))}
+      </span>
       {list.map((item, index) => (
         <Fragment key={`${item.kind}-${index}`}>{renderSingleAction(item)}</Fragment>
       ))}

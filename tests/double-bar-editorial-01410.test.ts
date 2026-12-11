@@ -40,11 +40,17 @@ await describe('0.141.0 double-bar editorial workbench primitives', async () => 
     );
 
     assert.match(html, /data-mechane-identity-status=""[^>]*>Draft</);
+    assert.match(html, /data-mechane-view-tools=""/);
     assert.match(html, /aria-label="More actions"/);
     assert.match(html, />Share</);
     assert.match(html, />Saved</);
     assert.match(html, />Edit</);
     assert.doesNotMatch(html, /<h1[^>]*>Dec 11<\/h1>/);
+
+    const constantsSource = readFileSync(resolve(REPO_ROOT, 'bin/check/constants.mjs'), 'utf8');
+    assert.match(constantsSource, /'identityStatus'/);
+    const verifySource = readFileSync(resolve(REPO_ROOT, 'packages/verify/src/verify-page.ts'), 'utf8');
+    assert.match(verifySource, /closest\('\[data-mechane-view-tools\]'\)\s*===\s*null/);
   });
 
   await test('WorkbenchPage supports menu-navigated inspector rail with single header and responsive tab-bar container query', () => {

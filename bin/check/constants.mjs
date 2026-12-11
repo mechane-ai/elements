@@ -90,6 +90,7 @@ export const NARRATING_UI_COPY_RE =
   /\b(?:(?:click|select|tap|hover(?:\s+over)?)\s+(?:any|a)\s+(?:row|cell|bar|point|item|card|column|tab|node|entry)|auto-(?:revalidating|updating|refreshing|polling|syncing)|updates?\s+automatically\s+every|use\s+the\s+(?:filters?|search|controls?|buttons?|dropdown|tabs?)\s+(?:above|below|to))\b/i;
 export const VISIBLE_LOADING_PROPS = new Set([
   'title',
+  'identityStatus',
   'heading',
   'description',
   'detail',
