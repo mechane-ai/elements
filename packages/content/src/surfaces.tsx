@@ -86,6 +86,13 @@ const styles = stylex.create({
     minWidth: 0,
     padding: spacing.md,
   },
+  theaterSingle: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    gap: spacing.md,
+    alignItems: 'stretch',
+    minWidth: 0,
+  },
   theaterGridSm: {
     display: 'grid',
     gridTemplateColumns: { default: 'minmax(0, 1fr) 300px', [COMPACT_THEATER]: 'minmax(0, 1fr)' },
@@ -328,8 +335,9 @@ function MeasuredViewportHost<Data>({
     </>
   );
 
-  if (resolvedRail !== null && resolvedRail !== undefined) {
-    const railWidth = resolvedRail.width ?? 'md';
+  if (hasTheaterSlots) {
+    const hasRail = resolvedRail !== null && resolvedRail !== undefined;
+    const railWidth = resolvedRail?.width ?? 'md';
 
     return (
       <div
@@ -338,12 +346,11 @@ function MeasuredViewportHost<Data>({
         {...stylex.props(isFlowLayout ? styles.rootFlow : styles.root)}
       >
         <div
-          data-mechane-viewport-theater=""
-          data-rail-width={railWidth}
-          {...stylex.props(theaterGridStyles[railWidth])}
+          {...(hasRail ? { 'data-mechane-viewport-theater': '', 'data-rail-width': railWidth } : {})}
+          {...stylex.props(hasRail ? theaterGridStyles[railWidth] : styles.theaterSingle)}
         >
           <div {...stylex.props(styles.stageColumn)}>{stageItems}</div>
-          <ViewportRailPanel rail={resolvedRail} />
+          {hasRail ? <ViewportRailPanel rail={resolvedRail} /> : null}
         </div>
         {hasBelow && (
           <div data-mechane-viewport-below="" {...stylex.props(styles.below)}>
@@ -361,11 +368,6 @@ function MeasuredViewportHost<Data>({
       {...stylex.props(isFlowLayout ? styles.rootFlow : styles.root)}
     >
       {stageItems}
-      {hasBelow && (
-        <div data-mechane-viewport-below="" {...stylex.props(styles.below)}>
-          {resolvedBelow}
-        </div>
-      )}
     </div>
   );
 }

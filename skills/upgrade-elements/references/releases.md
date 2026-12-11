@@ -2,6 +2,10 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.136.1
+
+No breaking changes for application code. elements `0.136.1` keeps the `viewportSurface` stage at a single stable React tree position when toggling `rail` between a `ViewportRailSpec` and `null`, preventing iframe or canvas remounts when hiding or showing the side rail.
+
 ## 0.136.0
 
 No breaking changes for application code. elements `0.136.0` adds first-class theater layout composition to `viewportSurface` (`aspectRatio: 'intrinsic'`, height-matched scrollable `rail`, and full-width `below` slots) so replay and media pages can pair a stage, an activity/chat feed rail, and a scoreboard underneath cleanly under `--max-unsafe=0` with zero consumer CSS.

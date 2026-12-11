@@ -138,6 +138,14 @@ await describe('0.136.0 viewportSurface theater layout (intrinsic, rail, below)'
       record.render(sampleReplay, { surfaceId: 'vp-visible', owner: 'page', isTabSoleSurface: false }),
     );
 
+    // Verify stable React wrapper depth between visible rail and hidden rail so stage iframes never unmount on toggle.
+    const countOpenDivsBeforeStage = (markup: string): number => {
+      const stageIdx = markup.indexOf('data-mechane-viewport-stage=""');
+      assert.ok(stageIdx > 0, 'stage marker should be present');
+      return (markup.slice(0, stageIdx).match(/<div\b/g) ?? []).length;
+    };
+    assert.equal(countOpenDivsBeforeStage(hiddenRailHtml), countOpenDivsBeforeStage(visibleDefaultWidthHtml));
+
     assert.match(visibleDefaultWidthHtml, /data-rail-width="md"/);
     assert.match(visibleDefaultWidthHtml, /<aside[^>]*aria-label="Activity"/);
     assert.doesNotMatch(visibleDefaultWidthHtml, /data-mechane-viewport-rail-header=""/);
