@@ -281,6 +281,7 @@ function CurveChartContent(props: CurveChartDirectProps): ReactNode {
     ),
   );
 
+  const takenMarkerBoxes: ReturnType<typeof labelBox>[] = [];
   const markerLabels = markers.map((marker) => {
     const at = plot.x.position(marker.x);
     const top = box.top + LABEL_HEIGHT;
@@ -299,11 +300,18 @@ function CurveChartContent(props: CurveChartDirectProps): ReactNode {
       return covered.left >= box.left && covered.right <= box.right;
     });
 
-    return {
-      key: `${marker.x}:${marker.label}`,
-      x: at,
-      spot: freeLabelSpot({ spots: inside.length > 0 ? inside : spots, lines: obstacles }),
-    };
+    const spot = freeLabelSpot({
+      spots: inside.length > 0 ? inside : spots,
+      lines: obstacles,
+      taken: takenMarkerBoxes,
+      allowCollision: false,
+    });
+
+    if (spot !== undefined) {
+      takenMarkerBoxes.push(labelBox(spot));
+    }
+
+    return { key: `${marker.x}:${marker.label}`, x: at, spot };
   });
 
   return (

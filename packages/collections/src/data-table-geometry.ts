@@ -21,7 +21,7 @@ export const DEFAULT_METRIC_MIN_WIDTH = 128;
 export const columnGeometry = {
   primary: { minimumWidth: 240, isFlexible: true, shouldTruncate: true },
   text: { minimumWidth: 160, isFlexible: false, shouldTruncate: true },
-  status: { minimumWidth: 128, isFlexible: false, shouldTruncate: false },
+  status: { minimumWidth: 144, isFlexible: false, shouldTruncate: false },
   number: { minimumWidth: 88, isFlexible: false, shouldTruncate: false },
   timestamp: { minimumWidth: 148, isFlexible: false, shouldTruncate: false },
   actions: { minimumWidth: 96, isFlexible: false, shouldTruncate: false },

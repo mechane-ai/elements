@@ -89,6 +89,7 @@ const styles = stylex.create({
     maxWidth: '100%',
   },
   label: { minWidth: 0, overflowWrap: 'anywhere' },
+  badgeLabel: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', overflowWrap: 'anywhere' },
   statusIcon: { flexShrink: 0 },
   neutralIcon: { color: colors.muted },
   positiveIcon: { color: colors.accent },
@@ -172,7 +173,7 @@ export function Badge({ children, tone = 'neutral', ...props }: BadgeProps): Rea
   return (
     <span data-mechane-badge="" {...mergeProps(stylex.props(styles.badge, badgeTones[tone]), props)}>
       <Circle size={5} fill="currentColor" aria-hidden {...stylex.props(styles.statusIcon)} />
-      <span {...stylex.props(styles.label)}>{children}</span>
+      <span {...stylex.props(styles.badgeLabel)}>{children}</span>
     </span>
   );
 }

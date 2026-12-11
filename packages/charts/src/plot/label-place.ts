@@ -70,13 +70,21 @@ export type FreeLabelSpotInput = {
   readonly lines: ReadonlyArray<ReadonlyArray<LabelObstacle>>;
   /** Boxes already taken, such as other labels. */
   readonly taken?: ReadonlyArray<LabelBox> | undefined;
+  /** When false, omit the label if every candidate spot collides with a line or taken box. Defaults to true. */
+  readonly allowCollision?: boolean | undefined;
 };
 
 /**
- * The first spot where a label touches no line and no taken box, or else the spot it touches least. Use it for a
- * reference or marker label that may sit at either end of its line, so it never covers a series.
+ * The first spot where a label touches no line and no taken box, or else the spot it touches least (or `undefined`
+ * when `allowCollision` is false). Use it for a reference or marker label that may sit at either end of its line, so
+ * it never covers a series or another label.
  */
-export function freeLabelSpot({ spots, lines, taken = [] }: FreeLabelSpotInput): LabelSpot | undefined {
+export function freeLabelSpot({
+  spots,
+  lines,
+  taken = [],
+  allowCollision = true,
+}: FreeLabelSpotInput): LabelSpot | undefined {
   const scored = spots.map((spot) => {
     const box = labelBox(spot);
 
@@ -90,8 +98,11 @@ export function freeLabelSpot({ spots, lines, taken = [] }: FreeLabelSpotInput):
     return { spot, score: crossings(box, lines) + overlaps };
   });
 
-  return (
-    scored.find((item) => item.score === 0)?.spot ??
-    scored.toSorted((first, second) => first.score - second.score)[0]?.spot
-  );
+  const clean = scored.find((item) => item.score === 0)?.spot;
+
+  if (clean !== undefined || !allowCollision) {
+    return clean;
+  }
+
+  return scored.toSorted((first, second) => first.score - second.score)[0]?.spot;
 }

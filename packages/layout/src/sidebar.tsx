@@ -648,7 +648,7 @@ export function SidebarSwitcher<Value extends string = string>({
             }}
           >
             {options.map((option) => (
-              <Menu.RadioItem key={option.value} value={option.value}>
+              <Menu.RadioItem key={option.value} value={option.value} closeOnSelect>
                 <span {...stylex.props(styles.switcherOption)}>
                   {option.icon !== undefined && option.icon !== null && (
                     <span aria-hidden {...stylex.props(styles.icon)}>
