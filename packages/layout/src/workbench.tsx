@@ -135,14 +135,20 @@ const styles = stylex.create({
 
 export type WorkbenchBack = PageBack;
 
+type ControlledDisclosureState = {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => SyncVoid;
+  readonly defaultOpen?: never;
+};
+
+type UncontrolledDisclosureState = {
+  readonly open?: never;
+  readonly onOpenChange?: ((open: boolean) => SyncVoid) | undefined;
+  readonly defaultOpen?: boolean | undefined;
+};
+
 /** Controlled or uncontrolled disclosure state for the workbench inspector rail (defaults to closed). */
-export type DisclosureState =
-  | { readonly open: boolean; readonly onOpenChange: (open: boolean) => SyncVoid; readonly defaultOpen?: never }
-  | {
-      readonly open?: never;
-      readonly onOpenChange?: ((open: boolean) => SyncVoid) | undefined;
-      readonly defaultOpen?: boolean | undefined;
-    };
+export type DisclosureState = ControlledDisclosureState | UncontrolledDisclosureState;
 
 export type InspectorSurfaceKind = 'detail' | 'conversation' | 'collection' | 'reading';
 
@@ -152,11 +158,16 @@ export type InspectorBody<Data = void> =
 
 export type WorkbenchPrimaryKind = 'viewport' | 'chart' | 'collection' | 'reading';
 
-export type WorkbenchInspectorSpec<Data = void> = DisclosureState & {
-  readonly label: string;
-  readonly backLabel?: string | undefined;
-  readonly body: InspectorBody<Data>;
-};
+export type WorkbenchInspectorSpec<Data = void> = (
+  | (ControlledDisclosureState & {
+      /** Suppresses the built-in toolbar row toggle button when the hosting page toolbar already owns the inspector toggle. */
+      readonly hideToggle?: boolean | undefined;
+    })
+  | (UncontrolledDisclosureState & {
+      /** Suppressing the built-in toggle requires controlled `open` and `onOpenChange` state. */
+      readonly hideToggle?: false | undefined;
+    })
+) & { readonly label: string; readonly backLabel?: string | undefined; readonly body: InspectorBody<Data> };
 
 export type WorkbenchSurfaceSpec<Data = void> = {
   readonly surface: Surface<WorkbenchPrimaryKind, Data>;
@@ -316,7 +327,7 @@ function WorkbenchSurfaceHost<Data>({ spec, data, isPlaceholder, host }: Interna
 
   return (
     <div data-mechane-workbench="" {...stylex.props(styles.root)}>
-      {inspectorSpec !== undefined ? (
+      {inspectorSpec !== undefined && !inspectorSpec.hideToggle ? (
         <div {...stylex.props(styles.toolbarRow)}>
           <Button
             ref={toggleButtonRef}

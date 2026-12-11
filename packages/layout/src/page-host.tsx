@@ -377,7 +377,7 @@ export function renderCanonicalPageActions({
     <div {...stylex.props(styles.actions)}>
       {freshness !== undefined && <Freshness state={freshness} />}
       {list.map((item, index) => (
-        <Fragment key={`${item.kind}-${item.label}-${index}`}>{renderSingleAction(item)}</Fragment>
+        <Fragment key={`${item.kind}-${index}`}>{renderSingleAction(item)}</Fragment>
       ))}
     </div>
   );

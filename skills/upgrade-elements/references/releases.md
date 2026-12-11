@@ -2,6 +2,10 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.139.1
+
+No breaking changes for application code. elements `0.139.1` adds optional `hideToggle?: boolean` to `WorkbenchInspectorSpec` so pages whose top toolbar already owns the inspector toggle can omit the built-in workbench toggle row while keeping controlled inspector opening, closing, and focus restoration.
+
 ## 0.139.0
 
 No breaking changes for application code. elements `0.139.0` aligns `OutcomeStripCell` and `StatusMatrix` with mechane's sharp architectural `Matrix` / `MatrixStrip` grid geometry—removing rounded pill corners and hover dead zones in favor of `0px` corners, ultra-tight `1px` surface seams, and crisp `colors.ink` hover framing.

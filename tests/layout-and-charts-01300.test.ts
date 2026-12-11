@@ -255,6 +255,14 @@ const validWorkbenchInspector: WorkbenchInspectorSpec = {
   open: true,
   onOpenChange: () => undefined,
   backLabel: 'Back to runs',
+  hideToggle: true,
+  body: { kind: 'single', surface: sampleReadingSurface },
+};
+
+// @ts-expect-error hideToggle: true requires controlled open and onOpenChange state
+const invalidUncontrolledHiddenToggleInspector: WorkbenchInspectorSpec = {
+  label: 'Details',
+  hideToggle: true,
   body: { kind: 'single', surface: sampleReadingSurface },
 };
 
@@ -284,6 +292,7 @@ export type Stage2B3TypeContracts = readonly [
   typeof validReadScatterPlot,
   typeof validReadSparkline,
   typeof validWorkbenchInspector,
+  typeof invalidUncontrolledHiddenToggleInspector,
   WorkbenchPageProps,
 ];
 
@@ -567,6 +576,59 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
     assert.match(workbenchSource, /invokerRef\.current = active/);
     assert.match(workbenchSource, /if \(wasOpen && !isInspectorOpen\)/);
     assert.match(workbenchSource, /target\?\.focus\(\)/);
+  });
+
+  await test('WorkbenchPage hides the built-in toggle row when inspector hideToggle is true while keeping controlled rail open/close', async () => {
+    const { WorkbenchPage, workbenchSurface } = await import('../packages/layout/src/workbench.tsx');
+    const { readingSurface } = await import('../packages/layout/src/surfaces.tsx');
+
+    const primarySurface = readingSurface({ sections: [{ body: 'Main pane' }] });
+    const inspectorSurface = readingSurface({ sections: [{ body: 'Run 42 details' }] });
+
+    const renderControlled = (open: boolean) =>
+      renderToStaticMarkup(
+        createElement(WorkbenchPage<void>, {
+          title: 'Runs workbench',
+          body: {
+            kind: 'single',
+            surface: workbenchSurface({
+              surface: primarySurface,
+              inspector: {
+                label: 'Inspector',
+                open,
+                onOpenChange: () => undefined,
+                hideToggle: true,
+                body: { kind: 'single', surface: inspectorSurface },
+              },
+            }),
+          },
+        }),
+      );
+
+    const closedHtml = renderControlled(false);
+    assert.doesNotMatch(closedHtml, /data-mechane-inspector-toggle=""/);
+    assert.doesNotMatch(closedHtml, /data-mechane-inspector="open"/);
+
+    const openHtml = renderControlled(true);
+    assert.doesNotMatch(openHtml, /data-mechane-inspector-toggle=""/);
+    assert.match(openHtml, /data-mechane-inspector="open"/);
+    assert.match(openHtml, /data-mechane-inspector-header=""/);
+    assert.match(openHtml, /data-mechane-inspector-close=""/);
+    assert.match(openHtml, /Run 42 details/);
+
+    // Page toolbar action keys stay stable when a toggle action's label flips, keeping the focused button mounted
+    // for WorkbenchSurfaceHost invoker capture and focus restoration.
+    const { renderCanonicalPageActions } = await import('../packages/layout/src/page-host.tsx');
+    const closedToolbar = renderCanonicalPageActions({
+      actions: [{ kind: 'local', label: 'Inspect run', onAction: () => undefined }],
+    }) as { readonly props: { readonly children: ReadonlyArray<unknown> } };
+    const openToolbar = renderCanonicalPageActions({
+      actions: [{ kind: 'local', label: 'Close inspector', onAction: () => undefined }],
+    }) as { readonly props: { readonly children: ReadonlyArray<unknown> } };
+    const closedActionNodes = closedToolbar.props.children[1] as ReadonlyArray<{ readonly key: string | null }>;
+    const openActionNodes = openToolbar.props.children[1] as ReadonlyArray<{ readonly key: string | null }>;
+
+    assert.equal(closedActionNodes[0]?.key, openActionNodes[0]?.key);
   });
 
   await test('CurveChart native read prop handles pending placeholder, failed retry, retained refresh, and ready states', async () => {
