@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 type EndReachedOptions = {
@@ -9,15 +9,19 @@ type EndReachedOptions = {
 };
 
 export function useEndReached({ end, viewport, onEndReached, content }: EndReachedOptions): void {
+  const callbackRef = useRef(onEndReached);
+  callbackRef.current = onEndReached;
+  const isEnabled = onEndReached !== undefined;
+
   useEffect(() => {
-    if (onEndReached === undefined || end.current === null) {
+    if (!isEnabled || end.current === null) {
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          onEndReached();
+          callbackRef.current?.();
         }
       },
       { root: viewport?.current ?? null },
@@ -26,5 +30,5 @@ export function useEndReached({ end, viewport, onEndReached, content }: EndReach
     observer.observe(end.current);
 
     return () => observer.disconnect();
-  }, [end, viewport, onEndReached, content]);
+  }, [end, viewport, isEnabled, content]);
 }

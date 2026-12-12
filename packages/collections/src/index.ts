@@ -8,7 +8,8 @@ export type {
   CollectionSectionProps,
 } from './collection-page.tsx';
 export { CollectionPage, CollectionSection } from './collection-page.tsx';
-export type { BenchmarkColumnSpec, OutcomeStripColumnSpec } from './columns.tsx';
+export type { CollectionEndProps } from './collection-scroll.tsx';
+export type { BenchmarkColumnSpec, LinkColumnSpec, OutcomeStripColumnSpec } from './columns.tsx';
 export { tableColumns } from './columns.tsx';
 export type {
   DataTableColumn,
@@ -91,6 +92,7 @@ export type {
   SurfaceDescriptorOptions,
   TableSectionAction,
   TableSectionEntry,
+  TableSectionSource,
   TableSectionSpec,
   TableSectionsSurfaceSpec,
 } from './surfaces.tsx';

@@ -102,11 +102,12 @@ type QueryAndSortProps<Row, Filters extends CollectionQueryFilters = CollectionQ
       readonly query: LocalTableQuery<Row>;
       readonly pagination?: never;
       readonly onEndReached?: never;
+      readonly loadMore?: never;
     } & FlexibleSortProperties<Row>)
   | ({ readonly query: AtomicTableQuery<Filters> } & FlexibleSortProperties<Row> &
-      Pick<TableRowsProps<Row>, 'pagination' | 'onEndReached'>)
+      Pick<TableRowsProps<Row>, 'pagination' | 'onEndReached' | 'loadMore'>)
   | ({ readonly query: ControlledTableQuery } & SortProperties<Row> &
-      Pick<TableRowsProps<Row>, 'pagination' | 'onEndReached'>);
+      Pick<TableRowsProps<Row>, 'pagination' | 'onEndReached' | 'loadMore'>);
 
 type CollectionBaseProps<
   Row,
@@ -143,6 +144,8 @@ type CollectionBaseProps<
     readonly selectionActions?: PageActions | undefined;
     /** Scoped bulk mutation actions receiving an immutable `SelectionSnapshot` captured at action/confirm open time. */
     readonly bulkActions?: ReadonlyArray<CollectionBulkAction> | undefined;
+    /** Custom heading for the default filtered-empty state while preserving the built-in Clear filters action. */
+    readonly filteredEmptyTitle?: string | undefined;
     /** Approximate the initial page size when reserving the cold read's row geometry. */
     readonly placeholderRows?: number;
   };
@@ -371,6 +374,7 @@ function CollectionFrame<Row extends object>({
     placeholderRows,
     empty,
     filteredEmpty,
+    filteredEmptyTitle,
     query,
     window: suppliedWindow,
     columns: suppliedColumns,
@@ -456,13 +460,14 @@ function CollectionFrame<Row extends object>({
       {...(table.hideHeaders !== undefined && { hideHeaders: table.hideHeaders })}
       {...(placeholderRows !== undefined && { rows: placeholderRows })}
       {...(table.rowSizing !== undefined && { rowSizing: table.rowSizing })}
+      {...(table.density !== undefined && { density: table.density })}
       {...viewport}
     />
   );
 
   const defaultFilteredEmpty = (
     <EmptyState
-      title="No matching items"
+      title={filteredEmptyTitle ?? 'No matching items'}
       action={
         <Button variant="outline" density="compact" onClick={collectionControls.clearAll}>
           Clear filters

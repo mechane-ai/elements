@@ -73,6 +73,10 @@ type BarChartBaseProps = SeriesFigureProps &
     readonly valueFormat: ValueFormat;
     /** How the value axis writes its ticks. Absent uses the compact form of `valueFormat`. */
     readonly tickFormat?: ValueFormat | undefined;
+    /** Forces whole-number ticks (minimum step 1) on the value axis for count charts. */
+    readonly integerTicks?: boolean | undefined;
+    /** Optional minimum tick step on the value axis. */
+    readonly minTickStep?: number | undefined;
     /**
      * The value axis title, with its unit: "Cost (USD)". With a title the ticks leave a `unit` style out, so the unit
      * is written once. Absent draws no title.
@@ -322,6 +326,8 @@ function BarChartContent({
   mode = 'grouped',
   valueFormat,
   tickFormat,
+  integerTicks,
+  minTickStep,
   valueLabel,
   highlighted,
   selected,
@@ -347,11 +353,13 @@ function BarChartContent({
     return <BarChartPlaceholder {...frame} series={series} height={plotHeight} />;
   }
 
+  const valueMinStep = Math.max(minTickStep ?? 0, integerTicks === true ? 1 : 0) || undefined;
   const valueDomain =
     domain ??
     fitDomain({
       values: drawnValues({ categories, series, mode, composition, referenceLines, markers }),
       isZeroBased: true,
+      minStep: valueMinStep,
     });
 
   const focusIssue =
@@ -477,7 +485,7 @@ function BarChartContent({
     height,
     direction: 'columns',
     categories: categories.map((category) => ({ id: category.id, label: category.axisLabel ?? category.label })),
-    value: { label: valueLabel ?? '', format: valueFormat, tickFormat },
+    value: { label: valueLabel ?? '', format: valueFormat, tickFormat, integerTicks, minTickStep },
     valueDomain,
     locale,
     topInset: hasNotes ? ANNOTATION_INSET : 0,

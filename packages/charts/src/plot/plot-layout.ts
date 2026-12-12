@@ -41,6 +41,10 @@ export type PlotAxis = {
   /** How readouts and tables write a value on this axis. Ticks use its compact form unless `tickFormat` is set. */
   readonly format: ValueFormat;
   readonly tickFormat?: ValueFormat | undefined;
+  /** Forces whole-number ticks (minimum step 1) on linear count axes. */
+  readonly integerTicks?: boolean | undefined;
+  /** Optional minimum tick step on linear axes (for example `1` for count charts). */
+  readonly minTickStep?: number | undefined;
 };
 
 export type PlotCategory = { readonly id: string; readonly label: string };
@@ -94,13 +98,15 @@ export type FitDomainInput = {
   /** True for marks whose length carries the amount, such as bars: their axis always starts at zero. */
   readonly isZeroBased?: boolean | undefined;
   readonly scale?: ScaleType | undefined;
+  /** Optional minimum step for fitted linear bounds (for example `1` for count charts). */
+  readonly minStep?: number | undefined;
 };
 
 /**
  * The domain a chart uses when its caller declares none: the finite values, widened to round bounds. A linear axis with
  * no spread gets one unit on each side; a log axis rounds out to powers of ten.
  */
-export function fitDomain({ values, isZeroBased = false, scale = 'linear' }: FitDomainInput): NumericDomain {
+export function fitDomain({ values, isZeroBased = false, scale = 'linear', minStep }: FitDomainInput): NumericDomain {
   const finite = values.flatMap((value) => (value !== null && Number.isFinite(value) ? [value] : []));
   const observed = isZeroBased && scale !== 'log' ? [...finite, 0] : finite;
 
@@ -126,7 +132,7 @@ export function fitDomain({ values, isZeroBased = false, scale = 'linear' }: Fit
     return [low, high];
   }
 
-  const [first, second] = linearTicks([low, high], FIT_TICKS);
+  const [first, second] = linearTicks([low, high], FIT_TICKS, { minStep });
   const step = first === undefined || second === undefined ? high - low : second - first;
 
   return [Math.floor(low / step) * step, Math.ceil(high / step) * step];
@@ -271,9 +277,17 @@ export function ticksMinimum(length: number): number {
  * an axis of its own calls it too.
  */
 function wantsIntegerTicks(axis: PlotAxis): boolean {
+  if (axis.scale === 'log') {
+    return false;
+  }
+
+  if (axis.integerTicks === true) {
+    return true;
+  }
+
   const fmt = axis.tickFormat ?? axis.format;
 
-  if (typeof fmt === 'function' || axis.scale === 'log') {
+  if (typeof fmt === 'function') {
     return false;
   }
 
@@ -283,16 +297,28 @@ function wantsIntegerTicks(axis: PlotAxis): boolean {
 export function axisTicks({ axis, domain, length, spacing, locale, hasTitle }: AxisTicksInput): AxisTicks {
   const minimum = ticksMinimum(length);
   const count = Math.max(minimum, Math.round(length / spacing));
+  const isExplicitMinStep = axis.integerTicks === true || axis.minTickStep !== undefined;
+  const minStep = Math.max(axis.minTickStep ?? 0, wantsIntegerTicks(axis) ? 1 : 0);
 
-  const attempts = Array.from({ length: TICK_ATTEMPTS }, (_, index) =>
-    scaleTicks({ domain, type: axis.scale, count: count + index }),
-  ).filter((ticks, index) => index === 0 || ticks.length * spacing * TICK_CROWDING <= length);
+  function chooseTicks(stepFloor: number | undefined): ReadonlyArray<number> {
+    const attempts = Array.from({ length: TICK_ATTEMPTS }, (_, index) =>
+      scaleTicks({ domain, type: axis.scale, count: count + index, minStep: stepFloor }),
+    ).filter((ticks, index) => index === 0 || ticks.length * spacing * TICK_CROWDING <= length);
 
-  const enough = attempts.filter((ticks) => ticks.length >= minimum);
+    const enough = attempts.filter((ticks) => ticks.length >= minimum);
+    const spanning = enough.find((ticks) => ticks[0] === domain[0] && ticks.at(-1) === domain[1]);
+    const fallback = enough[0] ?? attempts[0] ?? [];
 
-  const spanning = enough.find((ticks) => ticks[0] === domain[0] && ticks.at(-1) === domain[1]);
-  const fallback = enough[0] ?? attempts[0] ?? [];
-  const rawValues = spanning ?? fallback;
+    return spanning ?? fallback;
+  }
+
+  const constrained = minStep > 0 ? chooseTicks(minStep) : undefined;
+
+  if (constrained !== undefined && (constrained.length >= TICKS_MIN || (isExplicitMinStep && constrained.length > 0))) {
+    return { values: constrained, labels: tickTexts({ values: constrained, axis, locale, hasTitle }) };
+  }
+
+  const rawValues = chooseTicks(undefined);
 
   if (wantsIntegerTicks(axis)) {
     const ints = rawValues.filter((value) => Number.isInteger(value));

@@ -2,6 +2,29 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.143.0
+
+No breaking changes for application code. elements `0.143.0` ships six backwards-compatible Lego-block upgrades across collections, forms, and charts: native incremental pagination recovery (`loadMore`), richer `tableColumns.link` cells, independent `ReadState` per `tableSectionsSurface` section, `Clear filters` recovery on custom `filteredEmptyTitle`, a narrow `onLifecycleChange` observer on `Form` / `FormDialog` / `formSurface`, and integer Y-axis ticks on count `BarChart` figures.
+
+### Adopt
+
+- **Native incremental pagination recovery (`@mechane-ai/elements/collections`):**
+  - Exported `CollectionEndProps` and added optional `loadMore?: CollectionEndProps` to `DataTable`, `CollectionSection`, and `collectionSurface` (accepting either a direct value or `(parentData) => CollectionEndProps | undefined`).
+  - `ready` enables automatic scroll-end loading (automatically suspended during first-page refreshes when `read.status === 'pending'`) with an accessible `Load more` action; `loading` disables auto-loading and renders a quiet busy indicator while preserving rows; `error` disables auto-loading (never auto-retried on scroll) and renders the local failure message with an accessible `Retry` button; `complete` disables auto-loading and renders nothing unless an optional `message` is provided.
+- **Enhanced `tableColumns.link` (`@mechane-ai/elements/collections`):**
+  - Added per-row `isExternal?: boolean | ((row: Row) => boolean)`, `role?: 'primary' | 'text'` (preserving primary-column geometry and placeholder layout), internal `onNavigate?: (row: Row, href: string) => void` (delegating to `StyledRouteLink` modifier-click and middle-click semantics), and `missingHref?: 'dash' | 'text'` (default `'dash'`; `'text'` renders the plain label instead of `—` when `href` is null or empty).
+- **Independent `ReadState` for `tableSectionsSurface` / `defineTableSection` (`@mechane-ai/elements/collections`):**
+  - `TableSectionSpec<Row>` now accepts either `data: ReadonlyArray<Row>` or `read: ReadState<ReadonlyArray<Row>>` (mutually exclusive), plus optional `resourceKey`, `errorTitle`, `retryLabel`, and `placeholderRows`.
+  - Section headings, metadata, and `View all` actions remain mounted across pending, refresh, and failed states while the table body renders inside an independent `ReadView` boundary using the section's real `columns`, `density`, and `hideHeaders`.
+  - Refined `alignSectionColumns` so standalone single sections and multi-section tables without flexible trailing tracks keep flexible primary columns instead of forcing a fixed `200px` width.
+- **Preserved `Clear filters` recovery & placeholder density (`@mechane-ai/elements/collections`):**
+  - Supplying `filteredEmptyTitle` on `collectionSurface` or `CollectionSection` customizes the default filtered-empty heading while preserving its built-in `Clear filters` recovery button.
+  - `CollectionSection`'s `<DataTablePlaceholder>` now forwards `density` so compact tables match placeholder row height on first paint.
+- **Narrow form lifecycle observer (`@mechane-ai/elements/forms`):**
+  - Exported `FormLifecycleState` (`{ readonly isDirty: boolean; readonly isSubmitting: boolean }`) and exposed optional `onLifecycleChange` on `Form`, `FormDialog` (composed with internal discard confirmation), and `formSurface`, reporting state changes without re-triggering on inline callbacks and resetting to `{ isDirty: false, isSubmitting: false }` on unmount.
+- **Integer Y-axis ticks on count `BarChart` (`@mechane-ai/elements/charts/cartesian`):**
+  - Added optional `integerTicks?: boolean` and `minTickStep?: number` to `BarChart` (and `PlotAxis` / `linearTicks`) so small-count bar charts (such as `domain: [0, 2]`) render whole-number ticks `[0, 1, 2]` instead of fractional ticks.
+
 ## 0.142.4
 
 No breaking changes for application code. elements `0.142.4` removes the duplicate `aria-label` from the outer `<section data-mechane-table-section>` wrapper in `tableSectionsSurface` so it no longer collides with the inner `<DataTable>` `role="region"` landmark of the same accessible name under axe-core `landmark-unique`.

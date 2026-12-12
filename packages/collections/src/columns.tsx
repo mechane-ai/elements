@@ -27,6 +27,14 @@ import { Timestamp } from './timestamp.tsx';
 const styles = stylex.create({
   copyRow: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs, maxWidth: '100%', minWidth: 0 },
   copyText: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  linkWrap: {
+    display: 'block',
+    minWidth: 0,
+    maxWidth: '100%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
   endAlignedCell: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: '100%', minWidth: 0 },
 });
 
@@ -152,10 +160,13 @@ type TimestampColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<
   readonly nowMs?: number | undefined;
 };
 
-type LinkColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
+export type LinkColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
   readonly text: (row: Row) => string | null | undefined;
   readonly href: (row: Row) => string | null | undefined;
-  readonly isExternal?: boolean | undefined;
+  readonly isExternal?: boolean | ((row: Row) => boolean) | undefined;
+  readonly role?: 'primary' | 'text' | undefined;
+  readonly onNavigate?: ((row: Row, href: string) => void) | undefined;
+  readonly missingHref?: 'dash' | 'text' | undefined;
 };
 
 type BarColumnSpec<Row, CanSort extends boolean = false> = BaseColumnSpec<CanSort> & {
@@ -733,27 +744,47 @@ export const tableColumns = {
   },
 
   link<Row, CanSort extends boolean = false>(spec: LinkColumnSpec<Row, CanSort>): BrandedColumn<Row, CanSort> {
+    const missingHref = spec.missingHref ?? 'dash';
+
     return createInternalTableColumn({
       id: spec.id,
       label: spec.label,
-      role: 'text',
+      role: spec.role ?? 'text',
       ...baseColumnProps(spec),
       sortValue: (row) => spec.text(row),
       cell: (row): ReactNode => {
         const href = spec.href(row);
         const text = spec.text(row);
 
-        const hasHref = href !== null && href !== undefined;
-        const hasText = text !== null && text !== undefined;
+        const hasText = text !== null && text !== undefined && text.length > 0;
+        const hasHref = href !== null && href !== undefined && href.trim().length > 0;
 
-        if (!hasHref || !hasText) {
+        if (!hasText) {
           return <DataTableText>—</DataTableText>;
         }
 
+        if (!hasHref) {
+          return <DataTableText>{missingHref === 'text' ? text : '—'}</DataTableText>;
+        }
+
+        const isExternal = typeof spec.isExternal === 'function' ? spec.isExternal(row) : spec.isExternal === true;
+
         return (
-          <TextLink href={href} {...(spec.isExternal === true && { target: '_blank', rel: 'noreferrer' })}>
-            {text}
-          </TextLink>
+          <span {...stylex.props(styles.linkWrap)}>
+            <TextLink
+              href={href}
+              title={text}
+              {...(isExternal && { target: '_blank', rel: 'noreferrer' })}
+              {...(!isExternal &&
+                spec.onNavigate !== undefined && {
+                  onNavigate: () => {
+                    spec.onNavigate?.(row, href);
+                  },
+                })}
+            >
+              {text}
+            </TextLink>
+          </span>
         );
       },
     }) as BrandedColumn<Row, CanSort>;

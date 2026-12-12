@@ -11,6 +11,8 @@ import { useRowWindow } from '../../foundations/src/use-row-window.ts';
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
 import { CollectionPagination } from './collection-controls.tsx';
 import type { CollectionPaginationProps } from './collection-controls.tsx';
+import { CollectionEnd } from './collection-scroll.tsx';
+import type { CollectionEndProps } from './collection-scroll.tsx';
 import {
   cellSizingStyles,
   ColumnGroup,
@@ -123,6 +125,7 @@ export type TableRowsProps<Row> = SortProperties<Row> &
     readonly window?: DataTableWindow;
     readonly endContent?: ReactNode;
     readonly onEndReached?: () => void;
+    readonly loadMore?: CollectionEndProps | undefined;
     readonly footer?: ReactNode;
     readonly pagination?: CollectionPaginationProps;
     readonly resultStatus?: TableResultStatus;
@@ -187,6 +190,7 @@ export function TableRows<Row extends object>({
   window,
   endContent,
   onEndReached,
+  loadMore,
   footer,
   pagination,
   resultStatus = 'ready',
@@ -242,9 +246,24 @@ export function TableRows<Row extends object>({
   const rovingTabStopIndex =
     tabStopIndex !== -1 && actionableRows[tabStopIndex] === true ? tabStopIndex : Math.max(0, firstActionableIndex);
 
+  const resolvedOnEndReached =
+    loadMore !== undefined
+      ? loadMore.status === 'ready' && resultStatus !== 'pending'
+        ? loadMore.onLoadMore
+        : undefined
+      : onEndReached;
+  const resolvedEndContent =
+    loadMore !== undefined ? (
+      loadMore.status === 'complete' && loadMore.message === undefined ? undefined : (
+        <CollectionEnd {...loadMore} />
+      )
+    ) : (
+      endContent
+    );
+
   useEndReached({
     end: endElement,
-    onEndReached: window === undefined ? onEndReached : undefined,
+    onEndReached: window === undefined ? resolvedOnEndReached : undefined,
     content: rows.length,
   });
 
@@ -275,15 +294,19 @@ export function TableRows<Row extends object>({
     margin: headerHeight,
     // The Tab stop's row, and the focused row with its neighbors, stay rendered so Tab continues from them.
     keep: () => [rovingTabStopIndex, focusedIndex - 1, focusedIndex, focusedIndex + 1],
-    onEnd: onEndReached,
+    onEnd: resolvedOnEndReached,
   });
+
+  const emptyWindowEndRef = useRef(resolvedOnEndReached);
+  emptyWindowEndRef.current = resolvedOnEndReached;
+  const hasEndReached = resolvedOnEndReached !== undefined;
 
   // The window reports its end once per row count, and an empty window has no last row to reach.
   useEffect(() => {
-    if (window !== undefined && rows.length === 0) {
-      onEndReached?.();
+    if (window !== undefined && rows.length === 0 && hasEndReached) {
+      emptyWindowEndRef.current?.();
     }
-  }, [window, rows.length, onEndReached]);
+  }, [window, rows.length, hasEndReached]);
 
   function findTrigger(id: string): HTMLElement | null {
     return viewport.current?.querySelector(`[data-row-id="${CSS.escape(id)}"] [data-row-action]`) ?? null;
@@ -658,8 +681,12 @@ export function TableRows<Row extends object>({
       >
         {tableElement}
         {window !== undefined && <div aria-hidden {...stylex.props(styles.sizer(headerHeight + rowWindow.size))} />}
-        <div ref={endElement} {...stylex.props(endContent !== undefined && styles.endContent)}>
-          {endContent}
+        <div
+          ref={endElement}
+          data-mechane-collection-end={loadMore?.status}
+          {...stylex.props(resolvedEndContent !== undefined && styles.endContent)}
+        >
+          {resolvedEndContent}
         </div>
       </div>
       {hasFooter && (

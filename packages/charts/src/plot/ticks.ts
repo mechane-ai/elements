@@ -24,24 +24,39 @@ function stepFactor(error: number): number {
   return error >= TWO_STEP_ERROR ? DOUBLE : 1;
 }
 
+export type LinearTicksOptions = {
+  /** Optional minimum tick step (for example `1` for integer count axes). */
+  readonly minStep?: number | undefined;
+};
+
 /**
  * Round values between two bounds, about `count` of them, on steps of 1, 2 or 5 times a power of ten. The bounds
  * themselves appear only when they are round.
  */
-export function linearTicks(domain: NumericDomain, count: number): ReadonlyArray<number> {
+export function linearTicks(domain: NumericDomain, count: number, options?: LinearTicksOptions): ReadonlyArray<number> {
   const [start, stop] = domain;
 
   if (!(count > 0) || !(stop > start)) {
     return [];
   }
 
-  const rawStep = (stop - start) / count;
+  const minStep =
+    options?.minStep !== undefined && Number.isFinite(options.minStep) && options.minStep > 0 ? options.minStep : 0;
+  const rawStep = Math.max((stop - start) / count, minStep);
   const power = Math.floor(Math.log10(rawStep));
-  const factor = stepFactor(rawStep / DECADE ** power);
+  let factor = stepFactor(rawStep / DECADE ** power);
+
+  if (minStep > 0 && DECADE ** power * factor < minStep) {
+    const scaled = minStep / DECADE ** power;
+    factor = scaled <= 1 ? 1 : scaled <= DOUBLE ? DOUBLE : scaled <= HALF_DECADE ? HALF_DECADE : DECADE;
+  }
+
+  const effectivePower = factor === DECADE ? power + 1 : power;
+  const effectiveFactor = factor === DECADE ? 1 : factor;
 
   // A step below one is kept as its inverse, so 0.1 steps count in whole numbers and print without float noise.
-  const isFraction = power < 0;
-  const unit = isFraction ? DECADE ** -power / factor : DECADE ** power * factor;
+  const isFraction = effectivePower < 0;
+  const unit = isFraction ? DECADE ** -effectivePower / effectiveFactor : DECADE ** effectivePower * effectiveFactor;
   const startIndex = isFraction ? start * unit : start / unit;
   const stopIndex = isFraction ? stop * unit : stop / unit;
   const first = Math.ceil(startIndex - Number.EPSILON * Math.abs(startIndex));
@@ -97,15 +112,17 @@ export type TickInput = {
   readonly type?: ScaleType | undefined;
   /** About how many ticks to return. The round steps decide the exact number. */
   readonly count: number;
+  /** Optional minimum step for linear axes (for example `1` for count charts). */
+  readonly minStep?: number | undefined;
 };
 
 /** Tick values for a measured axis of any scale type. */
-export function scaleTicks({ domain, type = 'linear', count }: TickInput): ReadonlyArray<number> {
+export function scaleTicks({ domain, type = 'linear', count, minStep }: TickInput): ReadonlyArray<number> {
   if (type === 'log') {
     return logTicks(domain, count);
   }
 
-  return type === 'symlog' ? symlogTicks(domain, count) : linearTicks(domain, count);
+  return type === 'symlog' ? symlogTicks(domain, count) : linearTicks(domain, count, { minStep });
 }
 
 const MILLISECONDS_PER_SECOND = 1000;

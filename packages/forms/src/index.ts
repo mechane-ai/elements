@@ -20,6 +20,7 @@ export type {
   FormFieldSwitchProps,
   FormFieldTextareaProps,
   FormFieldTextProps,
+  FormLifecycleState,
   FormProps,
   FormStatusBanner,
   FormSubmitResult,

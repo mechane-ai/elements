@@ -34,8 +34,8 @@ const styles = stylex.create({
 });
 
 export type CollectionEndProps =
-  | { readonly status: 'ready' | 'error'; readonly onLoadMore: () => void; readonly message?: string }
-  | { readonly status: 'loading' | 'complete'; readonly onLoadMore?: never; readonly message?: string };
+  | { readonly status: 'ready' | 'error'; readonly onLoadMore: () => void; readonly message?: string | undefined }
+  | { readonly status: 'loading' | 'complete'; readonly onLoadMore?: never; readonly message?: string | undefined };
 
 export function CollectionEnd(props: CollectionEndProps): ReactNode {
   switch (props.status) {
@@ -52,14 +52,20 @@ export function CollectionEnd(props: CollectionEndProps): ReactNode {
         </Text>
       );
     case 'ready':
-      return <Button onClick={props.onLoadMore}>{props.message ?? 'Load more'}</Button>;
+      return (
+        <Button variant="outline" density="compact" onClick={props.onLoadMore}>
+          {props.message ?? 'Load more'}
+        </Button>
+      );
     case 'error':
       return (
         <Row role="status">
           <Text variant="caption" tone="muted">
             {props.message ?? 'More records could not be loaded.'}
           </Text>
-          <Button onClick={props.onLoadMore}>Retry</Button>
+          <Button variant="outline" density="compact" onClick={props.onLoadMore}>
+            Retry
+          </Button>
         </Row>
       );
   }

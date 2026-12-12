@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import type { MouseEvent, ReactNode } from 'react';
 import type { JsonValue } from '../../content/src/json-viewer.tsx';
 import { EmptyState } from '../../feedback/src/feedback.tsx';
+import { InternalReadView as ReadView } from '../../feedback/src/read-view.tsx';
 import type { ReadState } from '../../feedback/src/read-view.tsx';
 import type { SyncVoid } from '../../foundations/src/action.ts';
 import { isCurrentPageClick } from '../../foundations/src/current-page-click.ts';
@@ -11,6 +12,7 @@ import { createSurface } from '../../foundations/src/surface-descriptor.ts';
 import type { Surface } from '../../foundations/src/surface-descriptor.ts';
 import { colors, controls, pageGeometry, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { CollectionSection } from './collection-page.tsx';
+import type { CollectionEndProps } from './collection-scroll.tsx';
 import { resolveTableColumn, withColumnWidth } from './data-table-layout.tsx';
 import type { DataTableColumn, DataTableDensity } from './data-table-layout.tsx';
 import type { OptionalSelection, RowInteraction, TableRowsProps } from './data-table-rows.tsx';
@@ -23,7 +25,7 @@ import type { MetricChange } from './metrics.tsx';
 import type { AtomicTableQuery, CollectionQueryFilters } from './query-codec.ts';
 import type { CollectionBulkAction } from './selection.ts';
 import type { ControlledTableQuery, LocalTableQuery } from './table-query.tsx';
-import type { DataTableSortDetails } from './table-results.tsx';
+import type { DataTableSortDetails, TableResultStatus } from './table-results.tsx';
 import type { DataTableSort } from './table-sort.ts';
 
 export type CollectionSurfaceSource<ParentData, Row> =
@@ -64,6 +66,7 @@ export type CollectionSurfaceSpec<
     readonly emptyTitle?: string | undefined;
     readonly emptyMessage?: string | undefined;
     readonly filteredEmptyTitle?: string | undefined;
+    readonly loadMore?: Value<ParentData, CollectionEndProps | undefined> | undefined;
     readonly actions?: Value<ParentData, BoundedPageActions | undefined> | undefined;
     readonly selectionActions?: Value<ParentData, BoundedPageActions | undefined> | undefined;
     readonly bulkActions?: ReadonlyArray<CollectionBulkAction> | undefined;
@@ -101,6 +104,7 @@ export function collectionSurface<
       const resolvedActions = spec.actions !== undefined ? resolveValue(spec.actions, parentData) : undefined;
       const resolvedSelectionActions =
         spec.selectionActions !== undefined ? resolveValue(spec.selectionActions, parentData) : undefined;
+      const resolvedLoadMore = spec.loadMore !== undefined ? resolveValue(spec.loadMore, parentData) : undefined;
 
       const sectionProps: Record<string, unknown> = {
         ...(host.isTabSoleSurface ? {} : spec.title !== undefined ? { title: spec.title } : {}),
@@ -111,7 +115,7 @@ export function collectionSurface<
         read,
         query,
         empty: defaultEmpty,
-        ...(spec.filteredEmptyTitle !== undefined && { filteredEmpty: <EmptyState title={spec.filteredEmptyTitle} /> }),
+        ...(spec.filteredEmptyTitle !== undefined && { filteredEmptyTitle: spec.filteredEmptyTitle }),
         ...(spec.sort !== undefined && { sort: spec.sort }),
         ...(spec.onSortChange !== undefined && { onSortChange: spec.onSortChange }),
         ...(spec.selectedIds !== undefined && {
@@ -131,6 +135,7 @@ export function collectionSurface<
         ...(spec.window !== undefined && { window: spec.window }),
         ...(spec.pagination !== undefined && { pagination: spec.pagination }),
         ...(spec.onEndReached !== undefined && { onEndReached: spec.onEndReached }),
+        ...(resolvedLoadMore !== undefined && { loadMore: resolvedLoadMore }),
         ...(resolvedActions !== undefined && { actions: resolvedActions }),
         ...(resolvedSelectionActions !== undefined && { selectionActions: resolvedSelectionActions }),
         ...(spec.bulkActions !== undefined && { bulkActions: spec.bulkActions }),
@@ -232,19 +237,29 @@ export interface TableSectionAction {
   readonly onNavigate?: (() => SyncVoid) | undefined;
 }
 
-export interface TableSectionSpec<Row extends object = Record<string, unknown>> {
+export type TableSectionSource<Row> =
+  | { readonly data: ReadonlyArray<Row>; readonly read?: never }
+  | { readonly read: ReadState<ReadonlyArray<Row>>; readonly data?: never };
+
+type TableSectionBase<Row extends object> = {
   readonly id: string;
   readonly title: string;
   readonly meta?: string | undefined;
   readonly action?: TableSectionAction | undefined;
-  readonly data: ReadonlyArray<Row>;
   readonly columns: ReadonlyArray<DataTableColumn<Row>>;
   readonly getRowId: (row: Row) => string;
   readonly rowAction: RowInteraction<Row>;
   readonly hideHeaders?: boolean | undefined;
   readonly density?: DataTableDensity | undefined;
   readonly emptyLabel?: string | undefined;
-}
+  readonly resourceKey?: string | undefined;
+  readonly errorTitle?: string | undefined;
+  readonly retryLabel?: string | undefined;
+  readonly placeholderRows?: number | undefined;
+};
+
+export type TableSectionSpec<Row extends object = Record<string, unknown>> = TableSectionBase<Row> &
+  TableSectionSource<Row>;
 
 /** Heterogeneous erased table section produced by `defineTableSection(...)`. */
 export type ErasedTableSection = {
@@ -253,14 +268,17 @@ export type ErasedTableSection = {
   readonly title: string;
   readonly meta?: string | undefined;
   readonly action?: TableSectionAction | undefined;
-  readonly data: ReadonlyArray<object>;
   readonly columns: ReadonlyArray<DataTableColumn<never>>;
   readonly getRowId: (row: never) => string;
   readonly rowAction: RowInteraction<never>;
   readonly hideHeaders?: boolean | undefined;
   readonly density?: DataTableDensity | undefined;
   readonly emptyLabel?: string | undefined;
-};
+  readonly resourceKey?: string | undefined;
+  readonly errorTitle?: string | undefined;
+  readonly retryLabel?: string | undefined;
+  readonly placeholderRows?: number | undefined;
+} & TableSectionSource<object>;
 
 export type TableSectionEntry<Row extends object = Record<string, unknown>> =
   | TableSectionSpec<Row>
@@ -293,14 +311,23 @@ const STATIC_SECTION_QUERY = {
 
 function alignSectionColumns<Row extends object>(
   columns: ReadonlyArray<DataTableColumn<Row>>,
+  sectionCount: number,
 ): ReadonlyArray<DataTableColumn<Row>> {
-  if (columns.length < 2) {
+  if (sectionCount < 2 || columns.length < 2) {
     return columns;
   }
 
   const first = columns[0];
 
   if (first === undefined || resolveTableColumn(first).role !== 'primary') {
+    return columns;
+  }
+
+  const hasFlexibleTrailingTrack = columns
+    .slice(1)
+    .some((column) => resolveTableColumn(column).isFlexibleTrack === true);
+
+  if (!hasFlexibleTrailingTrack) {
     return columns;
   }
 
@@ -321,10 +348,64 @@ function handleSectionActionClick(event: MouseEvent<HTMLAnchorElement>, onNaviga
 function renderTableSection<Row extends object>(
   rawSection: TableSectionEntry<Row>,
   index: number,
+  sectionCount: number,
   surfaceEmptyLabel: string | undefined,
 ): ReactNode {
   const section = rawSection as unknown as TableSectionSpec<object>;
-  const alignedColumns = alignSectionColumns(section.columns);
+  const alignedColumns = alignSectionColumns(section.columns, sectionCount);
+  const hideHeaders = section.hideHeaders ?? true;
+  const density = section.density ?? 'compact';
+  const empty = <EmptyState title={section.emptyLabel ?? surfaceEmptyLabel ?? 'No items yet'} />;
+
+  function renderTable(rows: ReadonlyArray<object>, resultStatus: TableResultStatus = 'ready'): ReactNode {
+    return (
+      <DataTable
+        caption={section.title}
+        hideCaption
+        hideHeaders={hideHeaders}
+        density={density}
+        query={STATIC_SECTION_QUERY}
+        rows={rows}
+        columns={alignedColumns}
+        getRowId={section.getRowId}
+        rowAction={section.rowAction}
+        resultStatus={resultStatus}
+        empty={empty}
+      />
+    );
+  }
+
+  const sectionRead = section.read;
+  const sectionErrorTitle =
+    sectionRead !== undefined
+      ? (section.errorTitle ??
+        (sectionRead.status === 'failed' && (sectionRead.kind ?? 'retryable') !== 'retryable'
+          ? undefined
+          : `Could not load ${section.title.toLowerCase()}`))
+      : undefined;
+
+  const body =
+    sectionRead !== undefined ? (
+      <ReadView<ReadonlyArray<object>>
+        label={`Loading ${section.title}`}
+        read={sectionRead}
+        {...(section.resourceKey !== undefined && { resourceKey: section.resourceKey })}
+        {...(sectionErrorTitle !== undefined && { errorTitle: sectionErrorTitle })}
+        {...(section.retryLabel !== undefined && { retryLabel: section.retryLabel })}
+        placeholder={
+          <DataTablePlaceholder
+            caption={section.title}
+            columns={alignedColumns}
+            hideHeaders={hideHeaders}
+            density={density}
+            rows={section.placeholderRows ?? 3}
+          />
+        }
+        render={(rows) => renderTable(rows, sectionRead.status)}
+      />
+    ) : (
+      renderTable(section.data ?? [])
+    );
 
   return (
     <section
@@ -352,30 +433,21 @@ function renderTableSection<Row extends object>(
           </a>
         )}
       </div>
-      <DataTable
-        caption={section.title}
-        hideCaption
-        hideHeaders={section.hideHeaders ?? true}
-        density={section.density ?? 'compact'}
-        query={STATIC_SECTION_QUERY}
-        rows={section.data}
-        columns={alignedColumns}
-        getRowId={section.getRowId}
-        rowAction={section.rowAction}
-        empty={<EmptyState title={section.emptyLabel ?? surfaceEmptyLabel ?? 'No items yet'} />}
-      />
+      {body}
     </section>
   );
 }
 
 /**
  * Creates a full-bleed opaque `Surface<'collection', ParentData>` rendering one or more titled, divider-separated
- * `<DataTable />` sections (defaulting to compact 38px rows and hidden column headers) with aligned primary columns
- * across stacked sections and an automatic cold-start `<DataTablePlaceholder />`.
+ * `<DataTable />` sections (defaulting to compact 38px rows and hidden column headers) with optional independent
+ * `ReadState` boundaries per section, aligned primary columns across multi-section track tables, and an automatic
+ * cold-start `<DataTablePlaceholder />`.
  */
 export function tableSectionsSurface<ParentData = unknown, Row extends object = Record<string, unknown>>(
   spec: TableSectionsSurfaceSpec<ParentData, Row>,
 ): Surface<'collection', ParentData> {
+  const staticSectionCount = Array.isArray(spec.sections) ? spec.sections.length : 0;
   const staticFirstSection = Array.isArray(spec.sections)
     ? (spec.sections[0] as TableSectionSpec<object> | undefined)
     : undefined;
@@ -397,7 +469,7 @@ export function tableSectionsSurface<ParentData = unknown, Row extends object = 
 
       return (
         <div data-mechane-surface="table-sections" {...stylex.props(sectionStyles.root)}>
-          {sections.map((section, index) => renderTableSection(section, index, spec.emptyLabel))}
+          {sections.map((section, index) => renderTableSection(section, index, sections.length, spec.emptyLabel))}
         </div>
       );
     },
@@ -406,12 +478,12 @@ export function tableSectionsSurface<ParentData = unknown, Row extends object = 
         caption={staticFirstSection?.title ?? spec.title ?? 'Items'}
         columns={
           staticFirstSection !== undefined
-            ? alignSectionColumns(staticFirstSection.columns)
+            ? alignSectionColumns(staticFirstSection.columns, staticSectionCount)
             : DEFAULT_SECTION_PLACEHOLDER_COLUMNS
         }
         hideHeaders={staticFirstSection?.hideHeaders ?? true}
         density={staticFirstSection?.density ?? 'compact'}
-        rows={4}
+        rows={staticFirstSection?.placeholderRows ?? 4}
       />
     ),
   });

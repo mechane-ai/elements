@@ -128,6 +128,7 @@ export type DataTableProps<Row> = OptionalSelection<Row> &
     | 'window'
     | 'endContent'
     | 'onEndReached'
+    | 'loadMore'
     | 'footer'
     | 'pagination'
     | 'resultStatus'
@@ -193,7 +194,12 @@ export function DataTable<Row extends object>({
 /** Queried DataTable props retained for `@mechane-ai/elements/unsafe` (`UnsafeDataTable`). */
 export type QueriedDataTableProps<Row> = TableRowsProps<Row> &
   (
-    | { readonly query: TableQuery<Row>; readonly onEndReached?: never; readonly pagination?: never }
+    | {
+        readonly query: TableQuery<Row>;
+        readonly onEndReached?: never;
+        readonly loadMore?: never;
+        readonly pagination?: never;
+      }
     | { readonly query: Exclude<TableQuery<Row>, LocalTableQuery<Row>> }
   );
 
@@ -201,7 +207,7 @@ export type QueriedDataTableProps<Row> = TableRowsProps<Row> &
 export function QueriedDataTable<Row extends object>({ query, ...table }: QueriedDataTableProps<Row>): ReactNode {
   switch (query.mode) {
     case 'local':
-      if (table.onEndReached !== undefined || table.pagination !== undefined) {
+      if (table.onEndReached !== undefined || table.loadMore !== undefined || table.pagination !== undefined) {
         throw new Error('Local table queries require all rows. Use a controlled or frame query for a paged source.');
       }
 

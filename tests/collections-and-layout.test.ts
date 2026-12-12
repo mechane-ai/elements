@@ -418,7 +418,7 @@ await describe('v0.120 host-stamped ergonomics', async () => {
 
     assert.match(themeSource, /export function useOptionalTheme\(\): ThemeContextValue \| null/);
 
-    assert.match(collectionPageSource, /title="No matching items"/);
+    assert.match(collectionPageSource, /title=\{filteredEmptyTitle \?\? 'No matching items'\}/);
     assert.match(collectionPageSource, /Clear filters/);
     assert.match(
       collectionControlsSource,

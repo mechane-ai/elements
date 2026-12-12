@@ -66,6 +66,8 @@ export type FormContextValue<Values extends FormValues = FormValues> = {
   readonly registerField: (name: keyof Values, element: HTMLElement | null) => void;
 };
 
+export type FormLifecycleState = { readonly isDirty: boolean; readonly isSubmitting: boolean };
+
 type FormSuccessResult<Values extends FormValues> = Extract<FormSubmitResult<Values>, { readonly status: 'ok' }>;
 
 type FormBaseProps<Values extends FormValues> = {
@@ -79,6 +81,8 @@ type FormBaseProps<Values extends FormValues> = {
   readonly cancelLabel?: string | undefined;
   readonly onCancel?: (() => void) | undefined;
   readonly onSuccess?: ((values: Values, result: FormSuccessResult<Values>) => void) | undefined;
+  /** Narrow observer invoked when dirty or submitting state changes, and reset to clean/idle on unmount. */
+  readonly onLifecycleChange?: ((state: FormLifecycleState) => void) | undefined;
   readonly restoreFocusTo?: RefObject<HTMLElement | null> | undefined;
   readonly successToast?: string | undefined;
   readonly isDisabled?: boolean | undefined;
@@ -106,9 +110,6 @@ export type FormSurfaceProps<Values extends FormValues> = FormBaseProps<Values> 
 } & MutationConsequenceProps;
 
 type FormLifecycleObserver = {
-  readonly onLifecycleChange?:
-    | ((state: { readonly isDirty: boolean; readonly isSubmitting: boolean }) => void)
-    | undefined;
   readonly onSubmitSucceeded?: (() => void) | undefined;
   /** When inside `FormDialog`, the dialog's `finalFocus` owns focus return on close. */
   readonly deferFocusRestoreToDialog?: boolean | undefined;
@@ -208,6 +209,9 @@ function FormInner<Values extends FormValues>({
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
 
+  const onLifecycleChangeRef = useRef(onLifecycleChange);
+  onLifecycleChangeRef.current = onLifecycleChange;
+
   const onSubmitSucceededRef = useRef(onSubmitSucceeded);
   onSubmitSucceededRef.current = onSubmitSucceeded;
 
@@ -246,8 +250,15 @@ function FormInner<Values extends FormValues>({
   const isDirty = draft.dirtyFields.size > 0;
 
   useEffect(() => {
-    onLifecycleChange?.({ isDirty, isSubmitting });
-  }, [isDirty, isSubmitting, onLifecycleChange]);
+    onLifecycleChangeRef.current?.({ isDirty, isSubmitting });
+  }, [isDirty, isSubmitting]);
+
+  useEffect(
+    () => () => {
+      onLifecycleChangeRef.current?.({ isDirty: false, isSubmitting: false });
+    },
+    [],
+  );
 
   const registerField = useCallback((name: keyof Values, element: HTMLElement | null) => {
     if (element === null) {
@@ -575,12 +586,21 @@ export function FormDialog<Values extends FormValues>({
   recordKey,
   restoreFocusTo,
   cancelLabel = 'Cancel',
+  onLifecycleChange,
   ...formProps
 }: FormDialogProps<Values>): ReactNode {
   const [prevOpen, setPrevOpen] = useState(isOpen);
   const [openSession, setOpenSession] = useState(0);
-  const [lifecycle, setLifecycle] = useState({ isDirty: false, isSubmitting: false });
+  const [lifecycle, setLifecycle] = useState<FormLifecycleState>({ isDirty: false, isSubmitting: false });
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
+
+  const onLifecycleChangeRef = useRef(onLifecycleChange);
+  onLifecycleChangeRef.current = onLifecycleChange;
+
+  const handleLifecycleChange = useCallback((next: FormLifecycleState) => {
+    setLifecycle((prev) => (prev.isDirty === next.isDirty && prev.isSubmitting === next.isSubmitting ? prev : next));
+    onLifecycleChangeRef.current?.(next);
+  }, []);
 
   if (isOpen !== prevOpen) {
     setPrevOpen(isOpen);
@@ -664,7 +684,7 @@ export function FormDialog<Values extends FormValues>({
               cancelLabel={cancelLabel}
               onCancel={requestClose}
               restoreFocusTo={restoreFocusTo}
-              onLifecycleChange={setLifecycle}
+              onLifecycleChange={handleLifecycleChange}
               onSubmitSucceeded={handleSubmitSucceeded}
               deferFocusRestoreToDialog
             />
