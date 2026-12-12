@@ -2,6 +2,10 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.142.4
+
+No breaking changes for application code. elements `0.142.4` removes the duplicate `aria-label` from the outer `<section data-mechane-table-section>` wrapper in `tableSectionsSurface` so it no longer collides with the inner `<DataTable>` `role="region"` landmark of the same accessible name under axe-core `landmark-unique`.
+
 ## 0.142.3
 
 No breaking changes for application code. elements `0.142.3` fixes duplicate day labels on time-series axes (`timeTicks` accepts an optional `minStep` floor and `timeAxisTicks` steps up to daily boundaries / deduplicates repeated labels for day-only and function formatters without reducing intraday precision) and adds optional `config` to `defineSurface` (`@mechane-ai/elements/extend`) so custom surface factories can pass stable module-level `render` / `placeholder` components without remounting subtrees across rerenders.

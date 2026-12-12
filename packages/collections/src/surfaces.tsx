@@ -329,7 +329,6 @@ function renderTableSection<Row extends object>(
   return (
     <section
       key={section.id}
-      aria-label={section.title}
       data-mechane-table-section={section.id}
       {...stylex.props(sectionStyles.section, index > 0 && sectionStyles.sectionDivider)}
     >

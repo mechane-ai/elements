@@ -314,6 +314,9 @@ await describe('0.138.0 canonical OutcomeStripCell, compact DataTable, and table
     assert.match(pageHtml, /data-mechane-surface="table-sections"/);
     assert.match(pageHtml, /data-mechane-table-section="h2h"/);
     assert.match(pageHtml, /data-mechane-table-section="trials"/);
+    // Outer <section> must not duplicate DataTable's region aria-label (landmark-unique)
+    assert.doesNotMatch(pageHtml, /<section[^>]*aria-label="Head-to-Head"[^>]*data-mechane-table-section="h2h"/);
+    assert.doesNotMatch(pageHtml, /<section[^>]*data-mechane-table-section="h2h"[^>]*aria-label="Head-to-Head"/);
     assert.match(pageHtml, /<a href="\/runs\/run-138\/matrix" data-table-section-action="">Open matrix →<\/a>/);
     assert.match(pageHtml, /data-density="compact"/);
     // Whole-row actions present alongside replay links inside OutcomeStripCell
