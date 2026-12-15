@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Stack } from '../../../core/src/index.ts';
 import { ChartLink } from '../chart-link.tsx';
 import type { NumericDomain } from '../plot/scale.ts';
+import { CurveChart } from '../trend/curve-chart.tsx';
 import type { TraceCategory, TraceLane, TraceLink, TraceSpan } from './trace-timeline-layout.ts';
 import { TraceTimeline } from './trace-timeline.tsx';
 import { Waterfall } from './waterfall.tsx';
@@ -203,3 +204,52 @@ export const Empty: Story = {
     />
   ),
 };
+
+function LinkedAnalysis() {
+  const [cursorX, setCursor] = useState<number | null>(9.5);
+  const [range, setRange] = useState<NumericDomain | null>([6, 12]);
+  const [selected, setSelected] = useState<string | null>('worker-run');
+  const [detail, setDetail] = useState('Drag empty space to compare an interval. Hold Shift while zoomed.');
+  const domain = [0, 22] as const;
+  return (
+    <ChartLink cursorX={cursorX} onCursorChange={setCursor} selectedRange={range} onRangeChange={setRange}>
+      <Stack>
+        <TraceTimeline
+          title="Request trace"
+          description={detail}
+          locale="en-US"
+          domain={domain}
+          lanes={lanes}
+          spans={sampleSpans}
+          selectedSpanId={selected}
+          onSelectedChange={setSelected}
+          onClearSelection={() => setSelected(null)}
+          onSpanActivate={(span) => setDetail(`${span.label} · ${span.detail ?? span.laneId}`)}
+          offsetFormat={seconds}
+        />
+        <CurveChart
+          title="Concurrent operations"
+          locale="en-US"
+          x={{ label: 'Elapsed', domain, format: seconds }}
+          height="compact"
+          y={{ label: 'Operations', format: { maximumFractionDigits: 0 } }}
+          series={[
+            {
+              id: 'running',
+              label: 'Running',
+              points: Array.from({ length: 23 }, (_, x) => ({
+                x,
+                y: sampleSpans.filter((span) => span.start <= x && span.end > x).length,
+              })),
+            },
+          ]}
+          rangeStep={0.5}
+          onPointActivate={(_id, _index, x) =>
+            setSelected(sampleSpans.find((span) => span.start <= x && span.end > x)?.id ?? null)
+          }
+        />
+      </Stack>
+    </ChartLink>
+  );
+}
+export const LinkedAnalysisRange: Story = { render: () => <LinkedAnalysis /> };

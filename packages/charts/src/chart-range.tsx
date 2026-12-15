@@ -1,10 +1,14 @@
 import * as stylex from '@stylexjs/stylex';
-import { createChange, createSpans, definePrimitive } from '@ui-sdk/core';
+import { createChange, createSpans, definePrimitive, dispatch } from '@ui-sdk/core';
 import type { ChangeDetails, Span, SpansDraft, SpansReason } from '@ui-sdk/core';
+import { stepValue } from '@ui-sdk/core/number';
 import { createParts } from '@ui-sdk/react/primitive';
 import type { PartProps } from '@ui-sdk/react/primitive';
 import type { ComponentType, ReactNode } from 'react';
-import { colors, controls } from '../../foundations/src/tokens.stylex.ts';
+import { TextButton } from '../../core/src/index.ts';
+import { colors, controls, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
+import type { PlotBox } from './plot/plot-layout.ts';
+import type { ContinuousScale } from './plot/scale.ts';
 
 /** A range along a plot's axis, in the axis's own units, such as two timestamps. */
 export type ChartRangeValue = readonly [number, number];
@@ -168,6 +172,27 @@ const EDGE_WIDTH = 10;
 const GRIP_HEIGHT = 8;
 
 const styles = stylex.create({
+  status: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minWidth: 0,
+    gap: spacing.sm,
+    color: colors.muted,
+    fontSize: typography.captionSize,
+    lineHeight: typography.captionLineHeight,
+    overflowWrap: 'anywhere',
+  },
+  band: {
+    fill: colors.focus,
+    fillOpacity: 0.1,
+    stroke: colors.focus,
+    strokeWidth: 1,
+    strokeDasharray: '3 3',
+    pointerEvents: 'none',
+    vectorEffect: 'non-scaling-stroke',
+  },
   root: { position: 'relative', minWidth: 0 },
   track: (left: number, width: number, height: number) => ({
     position: 'absolute',
@@ -210,7 +235,44 @@ const styles = stylex.create({
   end: { insetInlineEnd: -EDGE_WIDTH / 2 },
 });
 
+/** The span engine uses evenly spaced stops. On a curved axis drag in pixels and step in data units. */
+function trackOptions(options: ChartRangeOptions, scale?: ContinuousScale): ChartRangeOptions {
+  if (!scale || scale.type === 'linear') return options;
+  const { value, describe, onValueChange } = options;
+  const positions: ChartRangeValue | null = value && [scale.position(value[0]), scale.position(value[1])];
+
+  const snap = (pixel: number) =>
+    stepValue(options.min, Math.round((scale.valueAt(pixel) - options.min) / options.step), options);
+  const toDomain = ([a, b]: ChartRangeValue): ChartRangeValue => {
+    const from = snap(a);
+    const to = snap(b);
+    if (from < to) return [from, to];
+    const next = stepValue(from, 1, options);
+    return next > from ? [from, next] : [stepValue(to, -1, options), to];
+  };
+
+  return {
+    min: scale.range[0],
+    max: scale.range[1],
+    step: 0.001,
+    value: positions,
+    describe: (span) => describe(toDomain(span)),
+    onValueChange: (span, details) => {
+      if (span && value && positions && details.reason === 'move-key') {
+        const direction = span[1] > positions[1] ? 1 : -1;
+        const resize = details.event instanceof KeyboardEvent && details.event.shiftKey;
+        const start = resize ? value[0] : stepValue(value[0], direction, options);
+        const end = stepValue(value[1], direction, options);
+        if (start < end) onValueChange([start, end], details);
+        return;
+      }
+      onValueChange(span && toDomain(span), details);
+    },
+  };
+}
+
 export type ChartRangeProps = ChartRangeOptions & {
+  readonly scale?: ContinuousScale | undefined;
   /** Where the axis sits inside the plot, in CSS pixels from the plot's top left corner. */
   readonly left: number;
   readonly width: number;
@@ -225,10 +287,10 @@ export type ChartRangeProps = ChartRangeOptions & {
  * A range a reader draws along a plot's axis and moves with a drag or the arrow keys. Its edges or Shift and an arrow
  * resize it, and Delete clears it. An agent reads the range and sets or clears it.
  */
-export function ChartRange({ left, width, height, label, children, ...options }: ChartRangeProps): ReactNode {
+export function ChartRange({ left, width, height, label, children, scale, ...options }: ChartRangeProps): ReactNode {
   return (
     <Root
-      {...options}
+      {...trackOptions(options, scale)}
       aria-label={label}
       {...stylex.props(styles.root)}
       render={(root, { spans }) => (
@@ -251,5 +313,66 @@ export function ChartRange({ left, width, height, label, children, ...options }:
         </div>
       )}
     />
+  );
+}
+
+export function ChartRangeBand({
+  range,
+  scale,
+  box,
+}: {
+  readonly range: ChartRangeValue;
+  readonly scale: ContinuousScale;
+  readonly box: PlotBox;
+}): ReactNode {
+  const left = Math.max(range[0], scale.domain[0]);
+  const right = Math.min(range[1], scale.domain[1]);
+  if (!(right > left)) return null;
+  return (
+    <rect
+      data-mechane-selected-range=""
+      x={scale.position(left)}
+      y={box.top}
+      width={scale.position(right) - scale.position(left)}
+      height={box.innerHeight}
+      {...stylex.props(styles.band)}
+    />
+  );
+}
+
+export function ChartRangeStatus({
+  value,
+  onValueChange,
+  min,
+  max,
+  step,
+  describe,
+  unit,
+}: ChartRangeOptions & { readonly unit?: string }): ReactNode {
+  const quarter = Math.max(1, Math.round((max - min) / 4 / step)) * step;
+  const start = Math.min(min + quarter, max - step);
+  const middle: ChartRangeValue = [start, Math.min(max, Math.max(start + step, max - quarter))];
+
+  return (
+    <div {...stylex.props(styles.status)}>
+      <span role="status">
+        {value === null
+          ? unit === undefined
+            ? 'Drag on the plot to select a range.'
+            : `Drag on the plot with a mouse to select a range of ${unit}.`
+          : `Selected range: ${describe(value)}`}
+      </span>
+      <TextButton
+        type="button"
+        onClick={(event) => {
+          dispatch({ options: () => ({ onValueChange }) }, 'onValueChange', value === null ? middle : null, {
+            reason: value === null ? 'trigger-press' : 'clear-press',
+            event: event.nativeEvent,
+          });
+        }}
+      >
+        {value !== null ? 'Clear range' : unit === undefined ? 'Select range' : 'Select a range'}
+      </TextButton>
+    </div>
   );
 }

@@ -20,6 +20,7 @@ export type SurfaceKind =
   | 'content'
   | 'sections'
   | 'conversation'
+  | 'panes'
   | 'workbench';
 
 /** Non-composite document surfaces valid inside `WorkspacePage`, `RecordPage`, and `sectionsSurface`. */
@@ -44,7 +45,7 @@ declare const SURFACE_BRAND: unique symbol;
  * Opaque surface descriptor issued exclusively by family surface factories (`collectionSurface`, `detailsSurface`,
  * `metricsSurface`, `chartSurface`, `matrixSurface`, `statusMatrixSurface`, `runProgressSurface`, `formSurface`,
  * `readingSurface`, `sectionsSurface`, `calendarSurface`, `contentSurface`, `viewportSurface`, `conversationSurface`,
- * `workbenchSurface`).
+ * `paneLayoutSurface`, `workbenchSurface`).
  *
  * Exposes no public `node`, `render`, `children`, `bleed`, or `hideHeader` properties; rendering and placeholder
  * geometry live in an internal `WeakMap` owned by `foundations`.
@@ -56,7 +57,7 @@ export type Surface<Kind extends SurfaceKind = SurfaceKind, Data = unknown> = {
 /** Host context supplied by page/tab/workbench hosts when rendering an opaque `Surface`. */
 export type SurfaceHostContext = {
   readonly surfaceId: string;
-  readonly owner: 'page' | 'tab' | 'section' | 'workbench' | 'inspector' | 'read-view';
+  readonly owner: 'page' | 'tab' | 'section' | 'pane' | 'workbench' | 'inspector' | 'read-view';
   readonly headingId?: string | undefined;
   readonly isTabSoleSurface: boolean;
   readonly isInspectorRail?: boolean | undefined;

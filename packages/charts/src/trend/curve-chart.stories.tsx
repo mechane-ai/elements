@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useState } from 'react';
 import { ChartGrid } from '../chart-grid.tsx';
+import { ChartLink } from '../chart-link.tsx';
+import type { ChartRangeValue } from '../chart-range.tsx';
 import { CurveChart } from './curve-chart.tsx';
 import type { CurveSeries } from './curve-chart.tsx';
 
@@ -166,3 +169,31 @@ export const States: Story = {
     </ChartGrid>
   ),
 };
+
+function ControlledLayers() {
+  const [cursorX, setCursor] = useState<number | null>(4.5);
+  const [range, setRange] = useState<ChartRangeValue | null>([2, 6]);
+  const [sample, setSample] = useState('Activate a sample to pin its value.');
+  const axes = {
+    locale: 'en-US',
+    height: 'compact',
+    x: { label: 'Layer', domain: [0, 11], format: number },
+    y: { label: 'Accuracy', domain: [0, 1], format: { style: 'percent' } },
+  } as const;
+  return (
+    <ChartLink cursorX={cursorX} onCursorChange={setCursor} selectedRange={range} onRangeChange={setRange}>
+      <CurveChart
+        {...axes}
+        title="Probe accuracy"
+        description={sample}
+        series={probes}
+        rangeStep={1}
+        onPointActivate={(id, index, x, y) =>
+          setSample(`${id}, sample ${index + 1} at layer ${x} · ${y === null ? 'Missing' : y.toFixed(3)}`)
+        }
+      />
+      <CurveChart {...axes} title="Semantic accuracy" series={probes.slice(1, 2)} rangeStep={1} />
+    </ChartLink>
+  );
+}
+export const ControlledInspection: Story = { render: () => <ControlledLayers /> };

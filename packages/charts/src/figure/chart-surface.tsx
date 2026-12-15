@@ -33,6 +33,8 @@ import type {
 } from '../matrix/status-matrix.tsx';
 import { StreamTimeline } from '../timeline/stream-timeline.tsx';
 import type { StreamTimelineProps } from '../timeline/stream-timeline.tsx';
+import { TraceTimeline } from '../timeline/trace-timeline.tsx';
+import type { TraceTimelineProps } from '../timeline/trace-timeline.tsx';
 import { Waterfall } from '../timeline/waterfall.tsx';
 import type { WaterfallProps } from '../timeline/waterfall.tsx';
 import { CurveChart } from '../trend/curve-chart.tsx';
@@ -218,6 +220,11 @@ export type ChartSurfaceInput<ParentData = void> =
       readonly props: Value<ParentData, DistributiveOmit<BridgeChartProps, 'title'>>;
     }
   | {
+      readonly chart: 'trace-timeline';
+      readonly title: string;
+      readonly props: Value<ParentData, DistributiveOmit<TraceTimelineProps, 'title'>>;
+    }
+  | {
       readonly chart: 'waterfall';
       readonly title: string;
       readonly props: Value<ParentData, DistributiveOmit<WaterfallProps, 'title'>>;
@@ -293,6 +300,10 @@ export function chartSurface<ParentData = unknown>(input: ChartSurfaceInput<Pare
           const props = resolveValue(input.props, parentData);
 
           return <BridgeChart {...(props as BridgeChartProps)} title={input.title} />;
+        }
+        case 'trace-timeline': {
+          const props = resolveValue(input.props, parentData);
+          return <TraceTimeline {...props} title={input.title} />;
         }
         case 'waterfall': {
           const props = resolveValue(input.props, parentData);

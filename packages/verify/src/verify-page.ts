@@ -1097,8 +1097,20 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
       ? []
       : (() => {
           const findings: VerifyViolation[] = [];
-          const validOwners = new Set(['page', 'tab', 'section', 'workbench', 'inspector', 'read-view']);
+          const validOwners = new Set(['page', 'tab', 'section', 'pane', 'workbench', 'inspector', 'read-view']);
           const validNestedPairs = new Set([
+            'workbench:panes',
+            'panes:viewport',
+            'panes:chart',
+            'panes:collection',
+            'panes:detail',
+            'panes:metrics',
+            'panes:progress',
+            'panes:form',
+            'panes:reading',
+            'panes:calendar',
+            'panes:content',
+            'panes:conversation',
             'workbench:viewport',
             'workbench:chart',
             'workbench:collection',

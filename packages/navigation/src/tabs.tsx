@@ -49,7 +49,10 @@ function TabsTab({ value, ...props }: Omit<ComponentProps<'button'>, 'value'> & 
   return <SdkTab value={value} {...mergeProps(stylex.props(tabStyles.item), props)} />;
 }
 
-function TabsPanel({ value, ...props }: ComponentProps<'div'> & { readonly value: string }): ReactNode {
+function TabsPanel({
+  value,
+  ...props
+}: ComponentProps<'div'> & { readonly value: string; readonly keepMounted?: boolean }): ReactNode {
   return <SdkPanel value={value} {...mergeProps(stylex.props(styles.panel), props)} />;
 }
 

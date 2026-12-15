@@ -1,4 +1,5 @@
 import * as stylex from '@stylexjs/stylex';
+import { dispatch } from '@ui-sdk/core';
 import { X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent, WheelEvent } from 'react';
@@ -10,8 +11,10 @@ import { colors, controls, radii, shadows, spacing, typography } from '../../../
 import { ChartCursor } from '../chart-cursor.tsx';
 import { ChartData } from '../chart-data.tsx';
 import { ChartReadout } from '../chart-frame.tsx';
-import { useLinkedInspection } from '../chart-link.tsx';
-import { ChartRange } from '../chart-range.tsx';
+import type { ChartAxisProps } from '../chart-link.tsx';
+import { useLinkedAxis, useLinkedInspection } from '../chart-link.tsx';
+import type { ChartRangeValue } from '../chart-range.tsx';
+import { ChartRange, ChartRangeBand } from '../chart-range.tsx';
 import { chartStyles } from '../chart-theme.ts';
 import { Chart, inspectedLabel, plotLabel } from '../chart.tsx';
 import type { ChartPoint } from '../chart.tsx';
@@ -48,7 +51,11 @@ import type { TraceAction, TraceCategory, TraceLane, TraceLink, TraceSpan } from
 
 /** Props for an APM-style swimlane span timeline with minimap zoom, panning, and causal highlighting. */
 export type TraceTimelineProps = FigureProps &
-  FigureSelectionProps & {
+  FigureSelectionProps &
+  ChartAxisProps & {
+    /** Takes precedence over selected, including an explicit null. */
+    readonly selectedSpanId?: string | null | undefined;
+    readonly onSpanActivate?: ((span: TraceSpan) => void) | undefined;
     readonly lanes: ReadonlyArray<TraceLane>;
     readonly spans: ReadonlyArray<TraceSpan>;
     /** Optional directed handoff or causal links drawn as orthogonal arrows between spans across lanes. */
@@ -282,7 +289,6 @@ const styles = stylex.create({
 
 type PlacedSpan = {
   readonly span: TraceSpan;
-  readonly rank: number;
   readonly laneIndex: number;
   readonly laneLabel: string;
   readonly rawX1: number;
@@ -300,7 +306,10 @@ type PlacedSpan = {
 type PointerTrack = {
   readonly clientX: number;
   readonly clientY: number;
-  readonly range: NumericDomain | null;
+  readonly pointerId: number;
+  readonly action: 'pan' | 'brush' | 'clear';
+  readonly range: NumericDomain;
+  readonly start: number;
   readonly hasDragged: boolean;
 };
 
@@ -319,42 +328,31 @@ function TraceHoverOverlay({
   const barTop = mark.y - TRACE_BAR_HEIGHT * HALF;
   const barBottom = mark.y + TRACE_BAR_HEIGHT * HALF;
   const isAbove = barTop >= HOVER_CARD_FLIP_THRESHOLD;
-  const minPillLeft = Math.min(box.right, box.left + SCRUB_PILL_HALF_PAD);
-  const maxPillLeft = Math.max(minPillLeft, box.right - SCRUB_PILL_HALF_PAD);
-  const pillLeft = Math.max(minPillLeft, Math.min(maxPillLeft, mark.x1));
   const headerLabel = linkLabel ?? mark.laneLabel;
 
   const hasDistinctDetail =
     mark.span.detail !== undefined && mark.span.detail !== '' && mark.span.detail !== mark.span.label;
 
   return (
-    <>
-      <div
-        aria-hidden
-        {...stylex.props(
-          styles.hoverCard,
-          isAbove
-            ? styles.hoverCardAbove(cardLeft, cardWidth, box.height - barTop + HOVER_CARD_GAP)
-            : styles.hoverCardBelow(cardLeft, cardWidth, barBottom + HOVER_CARD_GAP),
-        )}
-      >
-        <div {...stylex.props(styles.hoverHeader)}>
-          <span {...stylex.props(styles.hoverLane)}>
-            <span {...stylex.props(styles.swatch(chartToneColors[mark.tone]))} />
-            <span {...stylex.props(styles.hoverLaneText)}>{headerLabel}</span>
-          </span>
-          <span {...stylex.props(styles.hoverTiming)}>{`${mark.duration} · +${mark.offset}`}</span>
-        </div>
-        <span {...stylex.props(styles.hoverTitle)}>{mark.span.label}</span>
-        {hasDistinctDetail && <span {...stylex.props(styles.hoverDetail)}>{mark.span.detail}</span>}
+    <div
+      aria-hidden
+      {...stylex.props(
+        styles.hoverCard,
+        isAbove
+          ? styles.hoverCardAbove(cardLeft, cardWidth, box.height - barTop + HOVER_CARD_GAP)
+          : styles.hoverCardBelow(cardLeft, cardWidth, barBottom + HOVER_CARD_GAP),
+      )}
+    >
+      <div {...stylex.props(styles.hoverHeader)}>
+        <span {...stylex.props(styles.hoverLane)}>
+          <span {...stylex.props(styles.swatch(chartToneColors[mark.tone]))} />
+          <span {...stylex.props(styles.hoverLaneText)}>{headerLabel}</span>
+        </span>
+        <span {...stylex.props(styles.hoverTiming)}>{`${mark.duration} · +${mark.offset}`}</span>
       </div>
-      <span
-        aria-hidden
-        {...stylex.props(styles.scrubPill, styles.scrubPillPos(pillLeft, box.bottom + SCRUB_PILL_DROP))}
-      >
-        {`+${mark.offset}`}
-      </span>
-    </>
+      <span {...stylex.props(styles.hoverTitle)}>{mark.span.label}</span>
+      {hasDistinctDetail && <span {...stylex.props(styles.hoverDetail)}>{mark.span.detail}</span>}
+    </div>
   );
 }
 
@@ -372,8 +370,14 @@ export function TraceTimeline({
   onVisibleRangeChange,
   onClearSelection,
   offsetFormat,
-  selected,
+  selected: legacySelected,
+  selectedSpanId,
   onSelectedChange,
+  onSpanActivate,
+  cursorX,
+  onCursorChange,
+  selectedRange,
+  onRangeChange,
   highlightedIds,
   onActivateSpan,
   spanActions,
@@ -387,10 +391,17 @@ export function TraceTimeline({
   const readoutId = useId();
   const tones = useTones();
   const link = useLinkedInspection();
+  const selected = selectedSpanId === undefined ? legacySelected : selectedSpanId;
+  const axis = useLinkedAxis({ cursorX, onCursorChange, selectedRange, onRangeChange });
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [draft, setDraft] = useState<ChartRangeValue | null>(null);
+  const analysisRange = draft ?? axis.selectedRange ?? null;
+  const canActivate = onSpanActivate !== undefined || onActivateSpan !== undefined;
   const [internalRange, setInternalRange] = useState<NumericDomain>(domain);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [isPanning, setIsPanning] = useState(false);
-  const panOriginRef = useRef<PointerTrack | null>(null);
+  const originRef = useRef<PointerTrack | null>(null);
+  const dragged = useRef(false);
 
   if (frame.status === 'loading') {
     return <FigureLoading {...frame} height="regular" />;
@@ -524,7 +535,7 @@ export function TraceTimeline({
     )
     .map((entry) => entry.span);
 
-  const placed: ReadonlyArray<PlacedSpan> = ordered.map((span, rank) => {
+  const placed: ReadonlyArray<PlacedSpan> = ordered.map((span) => {
     const band = bandByLaneId.get(span.laneId);
     const laneIndex = band?.index ?? 0;
     const row = rowBySpanId.get(span.id) ?? 0;
@@ -533,7 +544,7 @@ export function TraceTimeline({
     const rawX2 = Math.max(rawX1 + TRACE_BAR_MIN_WIDTH, scale.position(span.end));
     const x1 = Math.max(box.left, rawX1);
     const x2 = Math.min(box.right, rawX2);
-    const isVisible = rawX2 >= box.left - TRACE_BAR_MIN_WIDTH && rawX1 <= box.right + TRACE_BAR_MIN_WIDTH;
+    const isVisible = span.end >= activeRange[0] && span.start <= activeRange[1];
     const tone = resolveTone(span, laneIndex);
     const duration = formatTimeOffset(span.end - span.start);
     const offset = formatTimeOffset(span.start - domain[0]);
@@ -543,7 +554,6 @@ export function TraceTimeline({
 
     return {
       span,
-      rank,
       laneIndex,
       laneLabel: band?.lane.label ?? span.laneId,
       rawX1,
@@ -561,19 +571,29 @@ export function TraceTimeline({
 
   const placedById = new Map(placed.map((entry) => [entry.span.id, entry]));
 
-  const items = placed.map(({ span, laneLabel, duration, offset }) => ({
+  const allItems = placed.map(({ span, laneLabel, duration, offset }) => ({
     id: span.id,
     label: [laneLabel, span.label, duration, `at +${offset}`, span.badge, span.detail]
       .filter((part) => part !== undefined && part !== '')
       .join(' · '),
   }));
 
-  const selectedPlaced = placed.find((entry) => entry.span.id === selected);
-  const laneStep = 1 / (lanes.length * 2 + 1);
+  const items = allItems.filter((item) => placedById.get(item.id)?.isVisible);
+  const selectedPlaced = selected == null ? undefined : placedById.get(selected);
+
+  function activate(span: TraceSpan): void {
+    onSpanActivate?.(span);
+    onActivateSpan?.(span);
+  }
+
+  function preview(value: number | null, event: PointerEvent): void {
+    const canceled = dispatch({ options: () => axis }, 'onCursorChange', value, { reason: 'item-hover', event });
+    if (!canceled && axis.cursorX === undefined) setScrub(value);
+  }
 
   function locate(point: ChartPoint): string | undefined {
-    const x = (point.x / point.width) * box.width;
-    const y = (point.y / point.height) * box.height;
+    const x = (point.x / (point.width || box.width)) * box.width;
+    const y = (point.y / (point.height || box.height)) * box.height;
 
     let bestId: string | undefined = undefined;
     let bestDist = Number.POSITIVE_INFINITY;
@@ -625,81 +645,78 @@ export function TraceTimeline({
     }
   }
 
-  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>): void {
-    if (event.button !== 0 || event.pointerType === 'touch') {
-      return;
-    }
-
+  function timeAtPointer(event: ReactPointerEvent<HTMLDivElement>, range: NumericDomain = activeRange): number {
     const rect = event.currentTarget.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) * box.width) / (rect.width || box.width);
+    const ratio = Math.max(0, Math.min(1, (x - box.left) / box.innerWidth));
+    return range[0] + ratio * (range[1] - range[0]);
+  }
 
-    const hit = locate({
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-      width: rect.width,
-      height: rect.height,
-    });
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>): void {
+    dragged.current = false;
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const point = { x: event.clientX - rect.left, y: event.clientY - rect.top, width: rect.width, height: rect.height };
+    if (locate(point) !== undefined) return;
 
-    if (hit !== undefined) {
-      panOriginRef.current = null;
-
-      return;
-    }
-
-    panOriginRef.current = {
+    const brush = axis.onRangeChange !== undefined && visibleSpan > 0 && (!isZoomed || event.shiftKey);
+    const action = brush ? 'brush' : isZoomed ? 'pan' : 'clear';
+    originRef.current = {
+      pointerId: event.pointerId,
       clientX: event.clientX,
       clientY: event.clientY,
-      range: isZoomed ? activeRange : null,
+      range: activeRange,
+      start: timeAtPointer(event),
+      action,
       hasDragged: false,
     };
-
-    if (isZoomed) {
-      setIsPanning(true);
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
+    if (action !== 'clear') event.currentTarget.setPointerCapture?.(event.pointerId);
+    setIsPanning(action === 'pan');
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>): void {
-    const origin = panOriginRef.current;
-
-    if (origin === null) {
+    const origin = originRef.current;
+    if (!origin) {
+      preview(timeAtPointer(event), event.nativeEvent);
       return;
     }
-
+    if (event.pointerId !== origin.pointerId) return;
     const dx = event.clientX - origin.clientX;
-    const dy = event.clientY - origin.clientY;
-
-    if (!origin.hasDragged && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
-      panOriginRef.current = { ...origin, hasDragged: true };
+    if (!origin.hasDragged && Math.hypot(dx, event.clientY - origin.clientY) <= DRAG_THRESHOLD_PX) return;
+    dragged.current = true;
+    originRef.current = { ...origin, hasDragged: true };
+    if (origin.action === 'brush') {
+      const end = timeAtPointer(event, origin.range);
+      setDraft([Math.min(origin.start, end), Math.max(origin.start, end)]);
+    } else if (origin.action === 'pan') {
+      const delta = -(dx / Math.max(1, box.innerWidth)) * (origin.range[1] - origin.range[0]);
+      setRange(shiftRange({ visible: origin.range, domain, delta }));
     }
-
-    if (origin.range === null) {
-      return;
-    }
-
-    const originSpan = origin.range[1] - origin.range[0];
-    const delta = -(dx / Math.max(1, box.innerWidth)) * originSpan;
-
-    setRange(shiftRange({ visible: origin.range, domain, delta }));
   }
 
-  function handlePointerUp(): void {
-    const origin = panOriginRef.current;
-
-    panOriginRef.current = null;
-
-    setIsPanning(false);
-
-    const isEmptyClick = origin !== null && !origin.hasDragged;
-    const hasSelection = selected !== null && selected !== undefined;
-
-    if (isEmptyClick && hasSelection) {
-      onClearSelection?.();
+  function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>): void {
+    const origin = originRef.current;
+    if (!origin || event.pointerId !== origin.pointerId) return;
+    handlePointerCancel();
+    dragged.current =
+      origin.hasDragged ||
+      Math.hypot(event.clientX - origin.clientX, event.clientY - origin.clientY) > DRAG_THRESHOLD_PX;
+    if (!dragged.current) {
+      if (selected != null) onClearSelection?.();
+      return;
+    }
+    if (origin.action === 'brush') {
+      const end = timeAtPointer(event, origin.range);
+      if (end !== origin.start) {
+        const range: ChartRangeValue = [Math.min(origin.start, end), Math.max(origin.start, end)];
+        dispatch({ options: () => axis }, 'onRangeChange', range, { reason: 'drag', event: event.nativeEvent });
+      }
     }
   }
 
   function handlePointerCancel(): void {
-    panOriginRef.current = null;
-
+    originRef.current = null;
+    setDraft(null);
     setIsPanning(false);
   }
 
@@ -736,16 +753,15 @@ export function TraceTimeline({
 
         break;
       case 'Escape':
-        if (selected !== null && selected !== undefined && onClearSelection !== undefined) {
+        if (originRef.current) {
           event.preventDefault();
-          onClearSelection();
-        }
-
-        break;
-      case 'Enter':
-        if (selectedPlaced !== undefined && onActivateSpan !== undefined) {
+          handlePointerCancel();
+        } else if (selected != null) {
           event.preventDefault();
-          onActivateSpan(selectedPlaced.span);
+          onClearSelection?.();
+        } else if (analysisRange !== null && axis.onRangeChange) {
+          event.preventDefault();
+          dispatch({ options: () => axis }, 'onRangeChange', null, { reason: 'clear-press', event: event.nativeEvent });
         }
 
         break;
@@ -799,7 +815,7 @@ export function TraceTimeline({
   const actionsForSelected =
     selectedPlaced !== undefined && spanActions !== undefined ? spanActions(selectedPlaced.span) : [];
 
-  const hasDefaultInspect = onActivateSpan !== undefined && actionsForSelected.length === 0;
+  const hasDefaultInspect = canActivate && actionsForSelected.length === 0;
 
   const selectionBar =
     selectedPlaced === undefined ? null : (
@@ -838,7 +854,7 @@ export function TraceTimeline({
             ),
           )}
           {hasDefaultInspect && (
-            <Button variant="solid" density="compact" onClick={() => onActivateSpan(selectedPlaced.span)}>
+            <Button variant="solid" density="compact" onClick={() => activate(selectedPlaced.span)}>
               Inspect span
             </Button>
           )}
@@ -856,36 +872,56 @@ export function TraceTimeline({
 
   return (
     <Chart
-      {...link}
       items={items}
+      inspected={link.inspected}
+      onInspectedChange={(id, details) => {
+        link.onInspectedChange?.(id, details);
+        if (details.canceled || details.reason === 'item-hover' || details.reason === 'item-press') return;
+        const x = id === null ? null : (placedById.get(id)?.span.start ?? null);
+        axis.onCursorChange?.(x, details);
+        if (!details.canceled && axis.cursorX === undefined) setScrub(x);
+      }}
       place={(id) => {
-        const mark = placed.find((candidate) => candidate.span.id === id);
-        const left = mark?.rank ?? 0;
-        const top = (mark?.laneIndex ?? 0) * laneStep;
-
-        return mark === undefined ? undefined : { left, right: left, top, bottom: top };
+        const mark = placedById.get(id);
+        if (!mark) return undefined;
+        return {
+          left: mark.rawX1,
+          right: mark.rawX2,
+          top: mark.y - TRACE_ROW_HEIGHT * HALF,
+          bottom: mark.y + TRACE_ROW_HEIGHT * HALF,
+        };
       }}
       locate={locate}
       selected={selected ?? null}
       onSelect={
-        onSelectedChange === undefined && onClearSelection === undefined
+        onSelectedChange === undefined && onClearSelection === undefined && !canActivate
           ? undefined
           : (id, details) => {
-              const isMultiClick = details.event instanceof MouseEvent && details.event.detail >= 2;
-
-              if (id === selected && !isMultiClick && onClearSelection !== undefined) {
-                onClearSelection();
-
+              const mark = placedById.get(id);
+              if (!mark) return;
+              if (details.event instanceof KeyboardEvent) {
+                if (id !== selected) onSelectedChange?.(id, details);
+                if (!details.canceled) activate(mark.span);
                 return;
               }
-
+              if (dragged.current) return;
+              const isMultiClick = details.event instanceof MouseEvent && details.event.detail >= 2;
+              if (id === selected && !isMultiClick && onClearSelection) {
+                onClearSelection();
+                return;
+              }
               onSelectedChange?.(id, details);
             }
       }
       render={(figureProps, { inspected, cursor }) => {
-        const cursorMark = placed.find((mark) => mark.span.id === cursor);
+        const cursorMark = cursor === null ? undefined : placedById.get(cursor);
         const inspectedMark = inspected === null ? undefined : placedById.get(inspected);
         const isInspectedVisible = inspectedMark !== undefined && inspectedMark.isVisible;
+        const activeCursorX = axis.cursorX === undefined ? (scrub ?? inspectedMark?.span.start) : axis.cursorX;
+        const cursorPosition =
+          activeCursorX != null && activeCursorX >= activeRange[0] && activeCursorX <= activeRange[1]
+            ? scale.position(activeCursorX)
+            : undefined;
 
         return (
           <FigureFrame
@@ -975,19 +1011,51 @@ export function TraceTimeline({
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerCancel}
                   onKeyDown={handleKeyDown}
-                  onDoubleClick={() => {
-                    if (selectedPlaced !== undefined && onActivateSpan !== undefined) {
-                      onActivateSpan(selectedPlaced.span);
-                    }
+                  onPointerLeave={(event) => preview(null, event.nativeEvent)}
+                  onDoubleClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const id = locate({
+                      x: event.clientX - rect.left,
+                      y: event.clientY - rect.top,
+                      width: rect.width,
+                      height: rect.height,
+                    });
+                    const mark = id === undefined ? undefined : placedById.get(id);
+                    if (mark) activate(mark.span);
                   }}
                   {...stylex.props(styles.plotWrap, isZoomed && styles.pannable, isPanning && styles.panning)}
                 >
                   <PlotSurface
                     plotRef={size.ref}
                     box={box}
-                    label={plotLabel({ title, marks: 'spans', isSelectable: onSelectedChange !== undefined })}
+                    label={plotLabel({
+                      title,
+                      marks: 'spans',
+                      isSelectable: onSelectedChange !== undefined || canActivate,
+                    })}
                     readoutId={readoutId}
-                    overlay={isInspectedVisible ? <TraceHoverOverlay mark={inspectedMark} box={box} /> : undefined}
+                    overlay={
+                      <>
+                        {isInspectedVisible && !draft && <TraceHoverOverlay mark={inspectedMark} box={box} />}
+                        {cursorPosition !== undefined && activeCursorX != null && (
+                          <span
+                            aria-hidden
+                            {...stylex.props(
+                              styles.scrubPill,
+                              styles.scrubPillPos(
+                                Math.max(
+                                  box.left + SCRUB_PILL_HALF_PAD,
+                                  Math.min(box.right - SCRUB_PILL_HALF_PAD, cursorPosition),
+                                ),
+                                box.bottom + SCRUB_PILL_DROP,
+                              ),
+                            )}
+                          >
+                            {`+${formatTimeOffset(activeCursorX - domain[0])}`}
+                          </span>
+                        )}
+                      </>
+                    }
                   >
                     {bands.map((band, index) =>
                       index % 2 === 1 ? (
@@ -1031,6 +1099,7 @@ export function TraceTimeline({
                           />
                         )),
                       )}
+                      {analysisRange && <ChartRangeBand range={analysisRange} scale={scale} box={box} />}
                       {placed.map((mark) => {
                         if (!mark.isVisible) {
                           return null;
@@ -1099,10 +1168,11 @@ export function TraceTimeline({
                         );
                       })}
                     </PlotClip>
-                    {isInspectedVisible && (
+                    {cursorPosition !== undefined && (
                       <line
-                        x1={inspectedMark.x1}
-                        x2={inspectedMark.x1}
+                        data-mechane-cursor-x={activeCursorX}
+                        x1={cursorPosition}
+                        x2={cursorPosition}
                         y1={box.top}
                         y2={box.bottom}
                         {...stylex.props(styles.scrubHairline)}
@@ -1119,12 +1189,31 @@ export function TraceTimeline({
                   </PlotSurface>
                 </div>
 
+                {analysisRange && (
+                  <div {...stylex.props(styles.selectionMeta, styles.windowText)}>
+                    <span role="status">{`Selected range: ${formatTimeOffset(analysisRange[0] - domain[0])} to ${formatTimeOffset(analysisRange[1] - domain[0])}`}</span>
+                    {axis.onRangeChange && (
+                      <Button
+                        variant="ghost"
+                        density="compact"
+                        onClick={(event) => {
+                          dispatch({ options: () => axis }, 'onRangeChange', null, {
+                            reason: 'clear-press',
+                            event: event.nativeEvent,
+                          });
+                        }}
+                      >
+                        Clear range
+                      </Button>
+                    )}
+                  </div>
+                )}
                 {selectionBar}
 
                 <ChartData
                   label={`${title} spans`}
                   columns={[{ id: 'span', label: 'Span' }]}
-                  rows={items.map((item) => ({ id: item.id, values: [item.label] }))}
+                  rows={allItems.map((item) => ({ id: item.id, values: [item.label] }))}
                 />
               </div>
             )}

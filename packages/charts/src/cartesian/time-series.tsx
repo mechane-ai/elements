@@ -1,15 +1,13 @@
 import * as stylex from '@stylexjs/stylex';
-import { dispatch } from '@ui-sdk/core';
 import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { TextButton } from '../../../core/src/index.ts';
 import { Skeleton, SkeletonText } from '../../../feedback/src/skeleton.tsx';
 import { colors, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartCursor } from '../chart-cursor.tsx';
 import { ChartData } from '../chart-data.tsx';
 import { hasUniqueIds } from '../chart-input.ts';
 import { ChartInspection, inspectionReadout } from '../chart-inspection.tsx';
-import { ChartRange } from '../chart-range.tsx';
+import { ChartRange, ChartRangeStatus } from '../chart-range.tsx';
 import type { ChartRangeDetails, ChartRangeValue } from '../chart-range.tsx';
 import type { ChartMarkShape } from '../chart-series-marker.tsx';
 import { Chart, plotLabel } from '../chart.tsx';
@@ -144,7 +142,6 @@ const millisecondsPer = { seconds: 1000, milliseconds: 1 } as const satisfies Re
 const TIME_AXIS_PX = 24;
 const CURSOR_WIDTH_PX = 12;
 const ISOLATED_RADIUS_PX = 2.5;
-const QUARTERS = 4;
 
 /** The legend glyph of a series: a line for a line chart, a swatch for a filled area. */
 const seriesShapes = { line: 'line', area: 'swatch' } as const satisfies Record<'line' | 'area', ChartMarkShape>;
@@ -159,17 +156,6 @@ const styles = stylex.create({
     justifyContent: 'space-between',
     columnGap: spacing.md,
     height: TIME_AXIS_PX,
-  },
-  range: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    color: colors.muted,
-    fontSize: typography.captionSize,
-    lineHeight: typography.captionLineHeight,
-    overflowWrap: 'anywhere',
   },
   markerList: {
     display: 'flex',
@@ -842,40 +828,15 @@ function TimeChart({
                   </ChartRange>
                 )}
                 {rangeControl !== undefined && (
-                  <div {...stylex.props(styles.range)}>
-                    <span>
-                      {range === null
-                        ? 'Drag on the plot with a mouse to select a range of time.'
-                        : `Selected range: ${describeRange(range)}`}
-                    </span>
-                    {range === null ? (
-                      <TextButton
-                        type="button"
-                        onClick={(event) => {
-                          dispatch(
-                            { options: () => rangeControl },
-                            'onRangeChange',
-                            middleRange({ first, last, step: rangeControl.rangeStep }),
-                            { reason: 'trigger-press', event: event.nativeEvent },
-                          );
-                        }}
-                      >
-                        Select a range
-                      </TextButton>
-                    ) : (
-                      <TextButton
-                        type="button"
-                        onClick={(event) => {
-                          dispatch({ options: () => rangeControl }, 'onRangeChange', null, {
-                            reason: 'clear-press',
-                            event: event.nativeEvent,
-                          });
-                        }}
-                      >
-                        Clear range
-                      </TextButton>
-                    )}
-                  </div>
+                  <ChartRangeStatus
+                    value={range}
+                    min={first}
+                    max={last}
+                    step={rangeControl.rangeStep}
+                    describe={describeRange}
+                    onValueChange={rangeControl.onRangeChange}
+                    unit="time"
+                  />
                 )}
                 {markers.length + foundCrossings.length > 0 && (
                   <ul {...stylex.props(styles.markerList)}>
@@ -941,20 +902,4 @@ function rangeIssue({
   }
 
   return undefined;
-}
-
-/** The middle half of the observed time, snapped to the step: where a range starts when a reader asks for one. */
-function middleRange({
-  first,
-  last,
-  step,
-}: {
-  readonly first: number;
-  readonly last: number;
-  readonly step: number;
-}): ChartRangeValue {
-  const quarter = Math.max(1, Math.round((last - first) / QUARTERS / step)) * step;
-  const start = Math.min(first + quarter, last - step);
-
-  return [start, Math.min(last, Math.max(start + step, last - quarter))];
 }

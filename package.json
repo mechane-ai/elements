@@ -1,6 +1,6 @@
 {
   "name": "@mechane-ai/elements",
-  "version": "0.143.0",
+  "version": "0.144.0",
   "description": "mechane elements — React components for applications, AI interfaces, and analytical graphics",
   "license": "Apache-2.0",
   "repository": {
@@ -132,6 +132,7 @@
     "@vitejs/plugin-react": "6.2.1",
     "dependency-cruiser": "18.7.0",
     "effect": "4.2.1",
+    "jsdom": "31.0.1",
     "lightningcss": "1.33.0",
     "oxfmt": "0.75.0",
     "oxlint": "1.90.0",

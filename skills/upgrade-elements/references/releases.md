@@ -2,6 +2,17 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.144.0
+
+No breaking changes for application code. elements `0.144.0` adds bounded multi-pane workspace primitives and controlled analytical chart/timeline primitives for synchronized replay and trace workbenches.
+
+### Adopt
+
+- **Bounded `PaneLayout` (`@mechane-ai/elements/layout`):**
+  - Exported `PaneLayout` and `PanePanel` with deterministic `single`, `split`, `pip`, `quad`, and `inspector` presets, keyboard-accessible resize handles (`Separator` role + arrow/Home/End/PageUp/PageDown keys), drag persistence callbacks, and bounded `minSize`/`maxSize` constraints.
+- **Controlled analytical chart & timeline primitives (`@mechane-ai/elements/charts`):**
+  - Added controlled cursor, brush/range selection, event markers, and band highlights across `ChartLinkProvider`, `ChartRange`, `CurveChart`, `TimeSeriesChart`, and `TraceTimeline` so sibling analytical panels scrub in lockstep without re-rendering full figure trees.
+
 ## 0.143.0
 
 No breaking changes for application code. elements `0.143.0` ships six backwards-compatible Lego-block upgrades across collections, forms, and charts: native incremental pagination recovery (`loadMore`), richer `tableColumns.link` cells, independent `ReadState` per `tableSectionsSurface` section, `Clear filters` recovery on custom `filteredEmptyTitle`, a narrow `onLifecycleChange` observer on `Form` / `FormDialog` / `formSurface`, and integer Y-axis ticks on count `BarChart` figures.

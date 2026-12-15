@@ -94,3 +94,22 @@ export {
   SidebarLabel,
   SidebarSwitcher,
 } from './sidebar.tsx';
+export {
+  PaneLayout,
+  paneLayoutSurface,
+  paneLayoutLimits,
+  normalizePaneWeights,
+  collectPaneLeaves,
+  validatePaneLayout,
+} from './pane-layout.tsx';
+export type {
+  PaneLayoutNode,
+  PaneLeafNode,
+  PaneSplitNode,
+  PaneTabsNode,
+  PaneSize,
+  PaneRenderContext,
+  PaneLayoutProps,
+  PaneSurfaceKind,
+  PaneLayoutSurfaceSpec,
+} from './pane-layout.tsx';

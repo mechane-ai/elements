@@ -51,8 +51,20 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
       safetyTier: 'safe',
       canonicalRecipe: 'consequential-form',
     },
+    PaneLayout: {
+      task: 'Arrange up to eight measured panes in nested splits and tab groups with a single tab bar on narrow screens.',
+      ownerHost: 'WorkbenchPage',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+    },
+    paneLayoutSurface: {
+      task: 'Compose closed surfaces inside a WorkbenchPage or workbenchSurface with resizable splits, tabs and automatic placeholders.',
+      ownerHost: 'WorkbenchPage',
+      preferredImport: '@mechane-ai/elements/layout',
+      safetyTier: 'safe',
+    },
     workbenchSurface: {
-      task: 'Pair a primary viewportSurface, chartSurface, collectionSurface, readingSurface, or contentSurface with an optional closed-by-default resizable inspector rail.',
+      task: 'Pair a primary paneLayoutSurface, viewportSurface, chartSurface, collectionSurface, readingSurface, or contentSurface with an optional closed-by-default resizable inspector rail.',
       ownerHost: 'WorkbenchPage',
       preferredImport: '@mechane-ai/elements/layout',
       safetyTier: 'safe',
@@ -105,7 +117,7 @@ const CANONICAL_EXPORT_RECOMMENDATIONS: Readonly<
   },
   '@mechane-ai/elements/charts': {
     chartSurface: {
-      task: 'Create an inset opaque chart Surface for CurveChart, BarChart, LineChart, AreaChart, ScatterPlot, Histogram, BreakdownBar, or Matrix with automatic ChartPlaceholder.',
+      task: 'Create an inset opaque chart Surface for CurveChart, BarChart, LineChart, AreaChart, ScatterPlot, Histogram, BreakdownBar, TraceTimeline, or Matrix with automatic ChartPlaceholder.',
       ownerHost: 'WorkspacePage',
       preferredImport: '@mechane-ai/elements/charts',
       safetyTier: 'safe',

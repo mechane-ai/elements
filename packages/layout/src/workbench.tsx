@@ -196,7 +196,7 @@ export type InspectorBody<Data = void> =
   | SingleBody<Data, InspectorSurfaceKind>
   | TabbedBody<Data, InspectorSurfaceKind>;
 
-export type WorkbenchPrimaryKind = 'viewport' | 'chart' | 'collection' | 'reading' | 'content';
+export type WorkbenchPrimaryKind = 'panes' | 'viewport' | 'chart' | 'collection' | 'reading' | 'content';
 
 export type WorkbenchInspectorSpec<Data = void> = (
   | (ControlledDisclosureState & {
@@ -608,7 +608,7 @@ export function workbenchSurface<Data = unknown>(spec: WorkbenchSurfaceSpec<Data
 }
 
 /** Allowed body surfaces inside `WorkbenchPage` (workbench primary view, plus optional collection/detail/content/sections tabs). */
-export type WorkbenchPageSurfaceKind = 'workbench' | 'collection' | 'detail' | 'content' | 'sections';
+export type WorkbenchPageSurfaceKind = 'panes' | 'workbench' | 'collection' | 'detail' | 'content' | 'sections';
 
 export type WorkbenchPageProps<
   Data = void,
