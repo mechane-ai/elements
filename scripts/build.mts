@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { emitStylexExtendArtifacts } from './stylex-extend-artifacts.mts';
 
 const root = join(import.meta.dirname, '..');
 const bin = join(root, 'node_modules/.bin');
@@ -19,7 +18,6 @@ rmSync(join(root, 'dist'), { recursive: true, force: true });
 // Each producer reads source and writes distinct files. Only this entry point clears dist.
 await Promise.all([
   runCommand('vite', ['build']),
-  // Leave cores for the concurrent Vite and Babel transforms.
+  // Leave cores for the concurrent Vite build.
   runCommand('tsc', ['-p', 'tsconfig.build.json', '--singleThreaded']),
-  emitStylexExtendArtifacts(root),
 ]);

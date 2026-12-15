@@ -1,98 +1,18 @@
+import stylex, { type Rule } from '@stylexjs/babel-plugin';
 import { bundleAsync, transform } from 'lightningcss';
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
+import type { PluginOption } from 'vite';
+import { stylexPlugin } from '../.storybook/catalog/index.ts';
 import { stylexTokenLayers } from '../.storybook/catalog/stylex-token-layers.ts';
+import manifest from '../package.json' with { type: 'json' };
+import type { StylexRulesArtifact } from './schemas.mts';
 
-export type StylexRuleTuple = readonly [string, Readonly<Record<string, unknown>>, number];
-
-export type StylexRulesArtifact = {
-  readonly formatVersion: 1;
-  readonly elementsVersion: string;
-  readonly stylexVersion: string;
-  readonly classNamePrefix: 'x';
-  readonly useCSSLayers: true;
-  readonly rules: ReadonlyArray<StylexRuleTuple>;
+type TransformedFile = {
+  readonly opts: { readonly filename: string };
+  readonly metadata: { readonly stylex?: Rule[] };
 };
-
-export type StylexExtendArtifactsResult = {
-  readonly rulesPath: string;
-  readonly baseCssPath: string;
-  readonly fileCount: number;
-  readonly ruleCount: number;
-};
-
-const STYLEX_IMPORT_RE =
-  /(?:from\s*['"](?:@stylexjs\/)?stylex['"]|import\s*\(\s*['"](?:@stylexjs\/)?stylex['"]\s*\)|require\s*\(\s*['"](?:@stylexjs\/)?stylex['"]\s*\))/;
-
-const IGNORED_SOURCE_RE = /\.(?:stories|test)\.tsx?$|\.d\.tsx?$/;
-const SOURCE_EXT_RE = /\.tsx?$/;
-
-type BabelTransformResult = {
-  readonly code?: string | null;
-  readonly metadata?: { readonly stylex?: ReadonlyArray<StylexRuleTuple> };
-};
-
-type BabelCoreLike = {
-  readonly transformAsync: (
-    code: string,
-    options: Readonly<Record<string, unknown>>,
-  ) => Promise<BabelTransformResult | null>;
-};
-
-type StylexBabelPluginLike = {
-  readonly withOptions: (options: Readonly<Record<string, unknown>>) => unknown;
-  readonly processStylexRules: (
-    rules: ReadonlyArray<StylexRuleTuple>,
-    options: { readonly useLayers?: boolean; readonly enableLTRRTLComments?: boolean },
-  ) => string;
-};
-
-function loadStylexToolchain(root: string): {
-  readonly babel: BabelCoreLike;
-  readonly stylexPlugin: StylexBabelPluginLike;
-  readonly syntaxTypescript: unknown;
-  readonly syntaxJsx: unknown;
-} {
-  const unpluginManifest = realpathSync(join(root, 'node_modules/@stylexjs/unplugin/package.json'));
-  const requireFromUnplugin = createRequire(unpluginManifest);
-  const babel = requireFromUnplugin('@babel/core') as BabelCoreLike;
-  const stylexModule = requireFromUnplugin('@stylexjs/babel-plugin') as
-    | StylexBabelPluginLike
-    | { readonly default: StylexBabelPluginLike };
-  const stylexPlugin = 'default' in stylexModule ? stylexModule.default : stylexModule;
-  const tsModule = requireFromUnplugin('@babel/plugin-syntax-typescript') as { readonly default?: unknown };
-  const jsxModule = requireFromUnplugin('@babel/plugin-syntax-jsx') as { readonly default?: unknown };
-
-  return {
-    babel,
-    stylexPlugin,
-    syntaxTypescript: tsModule.default ?? tsModule,
-    syntaxJsx: jsxModule.default ?? jsxModule,
-  };
-}
-
-function listRuntimePackageSources(dir: string, acc: string[] = []): string[] {
-  const entries = readdirSync(dir, { withFileTypes: true }).toSorted((left, right) =>
-    left.name.localeCompare(right.name),
-  );
-
-  for (const entry of entries) {
-    const fullPath = join(dir, entry.name);
-
-    if (entry.isDirectory()) {
-      listRuntimePackageSources(fullPath, acc);
-      continue;
-    }
-
-    if (SOURCE_EXT_RE.test(entry.name) && !IGNORED_SOURCE_RE.test(entry.name)) {
-      acc.push(fullPath);
-    }
-  }
-
-  return acc;
-}
 
 async function emitBaseCss(root: string): Promise<string> {
   const requireFromRoot = createRequire(join(root, 'package.json'));
@@ -121,62 +41,13 @@ async function emitBaseCss(root: string): Promise<string> {
   return css;
 }
 
-/**
- * Compiles `@mechane-ai/elements` StyleX rule tuples (including `tokens.stylex.ts` and `constants.stylex.ts` metadata)
- * into `dist/extend/stylex-rules.json` and emits the non-StyleX global stylesheet `dist/extend/base.css`.
- */
-export async function emitStylexExtendArtifacts(root: string): Promise<StylexExtendArtifactsResult> {
-  const repoRoot = resolve(root);
-  const manifest = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as {
-    readonly version: string;
-    readonly dependencies: Readonly<Record<string, string>>;
-  };
-  const stylexVersion = manifest.dependencies['@stylexjs/stylex'];
-
-  if (typeof stylexVersion !== 'string') {
-    throw new Error('package.json must declare @stylexjs/stylex');
-  }
-
-  const { babel, stylexPlugin, syntaxTypescript, syntaxJsx } = loadStylexToolchain(repoRoot);
-  const sourceFiles = listRuntimePackageSources(join(repoRoot, 'packages'));
-  const dedupedRules: StylexRuleTuple[] = [];
+function serializeRules(files: ReadonlyMap<string, Rule[]>): string {
+  // Vite may finish modules in any order. Preserve the original source path order for /extend.
+  const dedupedRules: Rule[] = [];
   const seenRules = new Set<string>();
-  let compiledFiles = 0;
-
-  for (const filePath of sourceFiles) {
-    const code = readFileSync(filePath, 'utf8');
-
-    if (!STYLEX_IMPORT_RE.test(code)) {
-      continue;
-    }
-
-    compiledFiles += 1;
-
-    const result = await babel.transformAsync(code, {
-      babelrc: false,
-      filename: filePath,
-      plugins: [
-        [syntaxTypescript, { isTSX: filePath.endsWith('.tsx') }],
-        syntaxJsx,
-        stylexPlugin.withOptions({
-          importSources: ['stylex', '@stylexjs/stylex'],
-          treeshakeCompensation: true,
-          dev: false,
-          classNamePrefix: 'x',
-          unstable_moduleResolution: { type: 'commonJS', rootDir: repoRoot },
-        }),
-      ],
-    });
-
-    const rules = result?.metadata?.stylex;
-
-    if (!Array.isArray(rules)) {
-      continue;
-    }
-
+  for (const [, rules] of [...files].toSorted(([left], [right]) => left.localeCompare(right, 'en'))) {
     for (const rule of rules) {
       const signature = JSON.stringify(rule);
-
       if (!seenRules.has(signature)) {
         seenRules.add(signature);
         dedupedRules.push(rule);
@@ -185,7 +56,7 @@ export async function emitStylexExtendArtifacts(root: string): Promise<StylexExt
   }
 
   // Verify the collected rules compile cleanly with token layers and resolved StyleX constants.
-  const compiledCss = stylexPlugin.processStylexRules(dedupedRules, { useLayers: true });
+  const compiledCss = stylex.processStylexRules(dedupedRules, { useLayers: true });
   const layeredCss = transform({
     filename: 'stylex.css',
     code: Buffer.from(compiledCss),
@@ -199,29 +70,41 @@ export async function emitStylexExtendArtifacts(root: string): Promise<StylexExt
   const artifact: StylexRulesArtifact = {
     formatVersion: 1,
     elementsVersion: manifest.version,
-    stylexVersion,
+    stylexVersion: manifest.dependencies['@stylexjs/stylex'],
     classNamePrefix: 'x',
     useCSSLayers: true,
     rules: dedupedRules,
   };
 
-  const baseCss = await emitBaseCss(repoRoot);
-  const extendDir = join(repoRoot, 'dist/extend');
-  const rulesPath = join(extendDir, 'stylex-rules.json');
-  const baseCssPath = join(extendDir, 'base.css');
-
-  mkdirSync(extendDir, { recursive: true });
-  writeFileSync(rulesPath, `${JSON.stringify(artifact)}\n`, 'utf8');
-  writeFileSync(baseCssPath, baseCss, 'utf8');
-
-  return { rulesPath, baseCssPath, fileCount: compiledFiles, ruleCount: dedupedRules.length };
+  return `${JSON.stringify(artifact)}\n`;
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === import.meta.filename) {
-  const root = resolve(import.meta.dirname, '..');
-  const result = await emitStylexExtendArtifacts(root);
+/** Share Vite's StyleX transformation with the wrapper compiler via the public Babel post hook. */
+export function stylexLibrary(): PluginOption {
+  const files = new Map<string, Rule[]>();
+  const collect = {
+    post({ opts, metadata }: TransformedFile) {
+      assert.ok(Array.isArray(metadata.stylex), `StyleX metadata missing for ${opts.filename}`);
+      files.set(opts.filename, metadata.stylex);
+    },
+  };
 
-  console.log(
-    `Emitted StyleX extend artifacts: ${String(result.ruleCount)} rules from ${String(result.fileCount)} files`,
-  );
+  return [
+    stylexPlugin([collect]),
+    {
+      name: 'elements:extend',
+      apply: 'build',
+      buildStart() {
+        files.clear();
+      },
+      async generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'extend/stylex-rules.json', source: serializeRules(files) });
+        this.emitFile({
+          type: 'asset',
+          fileName: 'extend/base.css',
+          source: await emitBaseCss(this.environment.config.root),
+        });
+      },
+    },
+  ];
 }

@@ -14,6 +14,6 @@ export function catalogConfiguration({
     previewHead: (head = '') => head.replace(/<base target="_parent"\s*\/?>/iu, '<base target="_self" />'),
     addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@storybook/addon-themes'],
     stories: [...stories],
-    viteFinal: (configuration) => ({ ...configuration, plugins: [...(configuration.plugins ?? []), stylexPlugin] }),
+    viteFinal: (configuration) => ({ ...configuration, plugins: [...(configuration.plugins ?? []), stylexPlugin()] }),
   };
 }

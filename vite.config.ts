@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import { stylexPlugin } from './.storybook/catalog/index.ts';
 import manifest from './package.json' with { type: 'json' };
+import { stylexLibrary } from './scripts/stylex-extend-artifacts.mts';
 
 const NON_LIBRARY_EXPORTS: ReadonlySet<string> = new Set([
   './check',
@@ -35,7 +35,7 @@ const runtimeDependencies: ReadonlySet<string> = new Set([
 ]);
 
 export default defineConfig({
-  plugins: [stylexPlugin, react()],
+  plugins: [stylexLibrary(), react()],
   build: {
     emptyOutDir: false,
     reportCompressedSize: false,
