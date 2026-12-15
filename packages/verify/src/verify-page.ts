@@ -1432,9 +1432,8 @@ function hasRenderedRealContent(node: Element): boolean {
 }
 
 /**
- * Inspects a rendered container after navigating back to a previously loaded route to verify zero cold loading flash
- * (`[data-mechane-read-state="cold"]`, `[data-mechane-placeholder]`, skeleton placeholders, or empty `[aria-busy="true"]`
- * regions without retained/ready content).
+ * Call after access is confirmed for a reusable cached result. A required access check may legitimately be cold.
+ * A cold placeholder or busy region without retained content then indicates a navigation flash.
  */
 export function verifyNavigationNoFlash(root?: ParentNode): VerifyReport {
   const container: ParentNode = root ?? globalThis.document;
@@ -1481,7 +1480,7 @@ export function verifyNavigationNoFlash(root?: ParentNode): VerifyReport {
       violations.push({
         code: 'navigation-flash',
         message:
-          'Navigation revisit flashed cold read state [data-mechane-read-state="cold"]. Keep cached route data warm in TanStack DB / Query so revisits render retained or ready content immediately.',
+          'Navigation revisit flashed cold read state [data-mechane-read-state="cold"]. Check for a reusable result after verifying access.',
         selector: '[data-mechane-read-state="cold"]',
       });
       continue;
@@ -1497,7 +1496,7 @@ export function verifyNavigationNoFlash(root?: ParentNode): VerifyReport {
 
       violations.push({
         code: 'navigation-flash',
-        message: `Navigation revisit flashed loading indicator ${indicator}. Keep cached route data warm in TanStack DB / Query so revisits render immediately.`,
+        message: `Navigation revisit flashed loading indicator ${indicator}. Check for a reusable result after verifying access.`,
         selector: NAVIGATION_FLASH_SELECTOR,
       });
       continue;
@@ -1522,7 +1521,7 @@ export function verifyNavigationNoFlash(root?: ParentNode): VerifyReport {
       violations.push({
         code: 'navigation-flash',
         message:
-          'Navigation revisit flashed loading indicator [aria-busy="true"] without retained/ready content. Keep cached route data warm in TanStack DB / Query so revisits render immediately.',
+          'Navigation revisit flashed loading indicator [aria-busy="true"] without retained/ready content. Check for a reusable result after verifying access.',
         selector: NAVIGATION_FLASH_SELECTOR,
       });
     }

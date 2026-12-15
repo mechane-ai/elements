@@ -2,6 +2,12 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.145.2
+
+Page layouts and `ReadView` build placeholders only for a pending read without usable data. No migration is required.
+`readAfter` now propagates a child's `forbidden` result even when the parent refresh also failed. `mapReadState`
+skips the transform for denied data. On Back, check the current viewer's access before reusing a cached result.
+
 ## 0.145.1
 
 Pending page titles have an accessible name before the visual placeholder appears. The read region still owns

@@ -115,22 +115,22 @@ export type AsyncRegionReadState = 'cold' | 'retained' | 'ready' | 'failed';
 export type AsyncRegionProps = {
   readonly placeholderDelayMs?: number;
   readonly label: string;
-  readonly placeholder: ReactNode;
   readonly presentation?: 'content' | 'image';
   /** Explicit read-state marker emitted on `data-mechane-read-state` for navigation no-flash checks. */
   readonly readState?: AsyncRegionReadState | undefined;
   /** Optional route/entity identity emitted on `data-mechane-resource-key`. */
   readonly resourceKey?: string | undefined;
 } & (
-  | { readonly state: 'pending'; readonly children?: never }
+  | { readonly state: 'pending'; readonly placeholder: ReactNode; readonly children?: never }
   | {
       readonly state: 'ready';
+      readonly placeholder?: ReactNode;
       /** Marks the retained content wrapper busy during a background refresh without unmounting children. */
       readonly isRefreshing?: boolean | undefined;
       readonly hasRefreshStatus?: boolean | undefined;
       readonly children: ReactNode;
     }
-  | { readonly state: 'failed'; readonly children: ReactNode }
+  | { readonly state: 'failed'; readonly placeholder?: ReactNode; readonly children: ReactNode }
 );
 
 function useElapsed(startedAt: number, delayMs: number): boolean {

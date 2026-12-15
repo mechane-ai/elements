@@ -425,10 +425,10 @@ Use `ReadView` with `ReadState<T>` from `@mechane-ai/elements/feedback` (or pass
 - **Quiet refresh & inline failure recovery.** Background refreshes keep authorized content, focus, and drafts mounted.
   Failed initial reads render an inline `EmptyState` with `Retry`; failed refreshes over retained content render a
   non-blocking stale-data banner with `Retry`.
-- **Persistent client cache (zero back-navigation flash).** Back page reads with `@tanstack/db` or
-  `@tanstack/query-core` / `@tanstack/react-query` instead of ephemeral `useState` + `useEffect` fetches so revisiting a
-  route renders cached data on the first frame with zero skeleton flash. Wrap routes in `LoadingScope` with the route
-  `identity` so cold dependent reads share one clock.
+- **Returning to a page.** Scope the app's client cache to the viewer and full resource key. Reuse an authorized
+  result immediately while revalidating it. If the resource needs its own access check, keep that region pending
+  until the check succeeds. On denial, remove the result and its actions. Use the route's `LoadingScope` so cold
+  dependent reads share one clock. See [page reads](skills/use-elements/references/reports.md).
 
 ## Verification & static guardrails
 

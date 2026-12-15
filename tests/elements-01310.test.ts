@@ -572,6 +572,14 @@ await describe('0.131.0 runtime surfaces, readAfter, nullable rowAction, and Bar
     assert.equal(forbiddenParentRetained.status, 'failed');
     assert.equal(forbiddenParentRetained.kind, 'forbidden');
     assert.equal(forbiddenParentRetained.data, undefined, 'Forbidden parent must drop child data');
+
+    const revokedChild = readAfter(
+      { status: 'failed', kind: 'retryable', message: 'Refresh failed', data: 'run-42' },
+      () => ({ status: 'failed', kind: 'forbidden', message: 'Access changed', data: 'previous metrics' }),
+    );
+    assert.equal(revokedChild.status, 'failed');
+    assert.equal(revokedChild.kind, 'forbidden');
+    assert.equal(revokedChild.data, undefined);
   });
 
   await test('isRowActionAvailable handles nullable href: (row) => string | null', async () => {

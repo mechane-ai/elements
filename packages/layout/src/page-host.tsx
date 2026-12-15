@@ -1128,7 +1128,6 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
           state="failed"
           readState="failed"
           resourceKey={read.resourceKey}
-          placeholder={renderPlaceholder()}
         >
           <div {...stylex.props(styles.emptyCenter)}>
             <EmptyState
@@ -1156,7 +1155,6 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         hasRefreshStatus={freshness !== undefined}
         readState={read.status === 'ready' ? 'ready' : 'retained'}
         resourceKey={read.resourceKey}
-        placeholder={renderPlaceholder()}
       >
         <div {...stylex.props(styles.pageBody)}>
           {staleBannerNode}

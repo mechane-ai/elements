@@ -24,21 +24,22 @@ Put the pointer away and complete the page's main task.
 
 ## 2. Every read state
 
-Hold a slow read, fail one, and return an empty result.
+Pick one primary action and exercise it in a built application. Check both a phone and a desktop.
 
-- Try an immediate result, then hold a slow first read and release it while the placeholder fades in. Only the slow read
-  needs a visible placeholder. Check for one delayed loading announcement, stable focus and a smooth reveal. Never flash
-  `"None"`, `0`, or `EmptyState` while async data is pending; rely on closed surface descriptors (`collectionSurface`,
-  `detailsSurface`, `metricsSurface`, `chartSurface`, `matrixSurface`, `formSurface`, `readingSurface`,
-  `viewportSurface`, `conversationSurface`, `workbenchSurface`) which derive geometry-matched loading skeletons
-  automatically with zero manual `placeholder` JSX and zero layout shift. Repeat a background reconnect with a row under
-  the pointer.
+- Return the first result immediately, then repeat with the response held. Only the slow read should show the
+  surface's built-in placeholder and announce loading once. Release it during the fade. Compare the heading, first
+  row and primary action positions with the same content and viewport. Check that pending data never reads as empty
+  or zero. Repeat a background reconnect with a row under the pointer.
+- On Back, hold any required access check. Keep the shell usable and protected records out of the changing region.
+  Once access is confirmed, hold the background request. An eligible cached result should already be usable.
+  Run `verifyNavigationNoFlash` on this authorized return. Repeat with access denied and check that neither records
+  nor open actions return, even if a later retry fails.
 - For multi-read pages, verify `useReadAll` retains the last complete group during refreshes (never mixing old and new
   members) and clears immediately when `resourceKey` changes or any read returns `kind: 'forbidden'`. For dependent
-  reads, verify `readAfter` holds downstream verdicts pending until the prerequisite resolves.
+  reads, check that `readAfter` waits for its prerequisite. A child denial still wins if the parent refresh fails.
 - A refresh keeps the last result, its focus and any draft on screen, with quiet status (`Freshness`) or an inline
   failure banner with `Retry` (`ReadView`) beside it.
-- A failed first read shows an `EmptyState` with Retry in place. A successful empty result shows an `EmptyState`.
+- A first read that fails transiently offers Retry. A successful empty result shows an `EmptyState`.
 - A failed refresh keeps usable content in place. In `ReadView`, confirm the non-blocking stale-data failure banner
   renders with an inline `Retry`. For a collection, open the header's failure control and reach the recovery action.
   Check that the same failure is reported once.

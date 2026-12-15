@@ -13,10 +13,11 @@ Use `ReadView` with `ReadState<T>` from `/feedback` for every async surface — 
   `DetailsPlaceholder`, `ConversationPlaceholder`, `PromptInputPlaceholder`, `FieldPlaceholder` from `/feedback`,
   `ChartPlaceholder` with the chart's exact `PlotHeight` and `hasLegend`, `PipelineDiagramPlaceholder`,
   `MediaViewerPlaceholder`, `Metric isLoading`). Never flash `"None"`, `0`, or `EmptyState` while async data is pending.
-- Back page reads with a persistent client cache (`@tanstack/db`, `@tanstack/query-core`, or `@tanstack/react-query`)
-  rather than ephemeral `useState` + `useEffect` fetches so revisiting a route renders cached data on the first frame
-  with zero back-navigation skeleton flash (`mechane/no-ephemeral-page-fetch` and `verifyNavigationNoFlash` /
-  `assertNoNavigationFlash` from `@mechane-ai/elements/verify`).
+- Scope the client cache (`@tanstack/db`, `@tanstack/query-core` or `@tanstack/react-query`) to the viewer and the
+  complete request, including filters and cursor. On Back, a team membership check can cover a team directory.
+  A private report can require a separate grant. Wait for that decision before rendering the report or its actions.
+  Once access is confirmed, render a reusable result immediately, including a successful empty list. Revalidate in
+  place. Run `verifyNavigationNoFlash` from `@mechane-ai/elements/verify` on that authorized return.
 - Renders an inline `EmptyState` with `Retry` on initial failure.
 - Keeps usable data mounted quietly during background refreshes, and when a background refresh fails while stale data is
   visible, displays a non-blocking inline failure banner with `Retry` above the retained content instead of dropping the

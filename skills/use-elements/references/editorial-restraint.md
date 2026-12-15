@@ -64,10 +64,8 @@ quietly while keeping authorized content mounted; `Freshness` stays silent while
 `stale` or `offline`.
 
 Never print visible `"Loading…"`, `"Checking…"`, or `"Fetching…"` text (`NonLoadingLabel`), `"None"`, `0`, or
-`EmptyState` while async data is pending, and never flash skeletons on back-navigation. Back reads with `@tanstack/db`
-or `@tanstack/query-core`, combine multi-read pages atomically with `useReadAll` (retains the last complete group during
-refreshes and clears immediately on `resourceKey` change or `kind: 'forbidden'`), and chain dependent reads with
-`readAfter`. Rely on each surface's built-in geometry-matched skeleton instead of writing manual `placeholder` JSX.
+`EmptyState` while async data is pending. Follow the [page read guidance](reports.md) for cache reuse on Back.
+Use the surface's built-in skeleton to reserve space for known columns and controls.
 
 ## Scope controls
 

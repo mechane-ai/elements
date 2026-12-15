@@ -272,7 +272,6 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
         state="failed"
         readState="failed"
         resourceKey={typedRead.resourceKey}
-        placeholder={renderPlaceholder()}
       >
         <EmptyState
           title={resolvedErrorTitle}
@@ -296,7 +295,6 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
         isRefreshing={typedRead.status === 'pending'}
         readState={typedRead.status === 'ready' ? 'ready' : 'retained'}
         resourceKey={typedRead.resourceKey}
-        placeholder={renderPlaceholder()}
       >
         {renderReadyBody()}
       </AsyncRegion>

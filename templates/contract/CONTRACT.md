@@ -127,8 +127,9 @@ sole-surface tab or article figure suppresses the heading). On `Matrix`, rely on
 
 Stated by mechane elements 0.131.0 on 2026-12-10.
 
-Store reads in a persistent client cache (`@tanstack/db`, `@tanstack/query-core`, or `@tanstack/react-query`) and keep
-raw `fetch(...)` calls out of `pages/` and `components/`. Combine multi-read pages atomically with `useReadAll({
+Scope cached reads to the viewer and full resource address. Show a matching result immediately after verifying
+access. Withhold it while a required grant is unresolved and remove it on denial, even if another read fails.
+Keep raw `fetch(...)` calls out of `pages/` and `components/`. Combine required reads atomically with `useReadAll({
 resourceKey, reads })` (retains the last complete group during refreshes and flushes immediately on `resourceKey` change
 or `kind: 'forbidden'`) and express dependent reads with `readAfter(parent, (data) => childRead)`.
 

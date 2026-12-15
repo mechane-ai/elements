@@ -108,7 +108,7 @@ export function mapReadState<Input, Output>(
     message: read.message,
     ...(read.kind !== undefined && { kind: read.kind }),
     ...(read.onRetry !== undefined && { onRetry: read.onRetry }),
-    ...(read.data !== undefined && { data: transform(read.data) }),
+    ...(read.kind !== 'forbidden' && read.data !== undefined && { data: transform(read.data) }),
     ...(read.resourceKey !== undefined && { resourceKey: read.resourceKey }),
   };
 }
@@ -148,33 +148,7 @@ export function readAfter<Parent, Child>(
   }
 
   const child = selectRead(parent.data);
-  const resourceKey = combineResourceKeys(parent.resourceKey, child.resourceKey);
-
-  if (parent.status === 'failed') {
-    const childRetry = child.status === 'failed' ? child.onRetry : undefined;
-    const parentRetry = parent.onRetry;
-    const hasRetry = parentRetry !== undefined || childRetry !== undefined;
-
-    return {
-      status: 'failed',
-      message: parent.message,
-      ...(parent.kind !== undefined && { kind: parent.kind }),
-      ...(hasRetry && {
-        onRetry: () => {
-          parentRetry?.();
-          childRetry?.();
-        },
-      }),
-      ...(parent.kind !== 'forbidden' && child.data !== undefined && { data: child.data }),
-      ...(resourceKey !== undefined && { resourceKey }),
-    };
-  }
-
-  if (parent.status === 'pending' && child.status === 'ready') {
-    return { status: 'pending', data: child.data, ...(resourceKey !== undefined && { resourceKey }) };
-  }
-
-  return resourceKey !== undefined && child.resourceKey !== resourceKey ? { ...child, resourceKey } : child;
+  return mapReadState(combineReadStates(parent, child), ([, value]) => value);
 }
 
 export type UseReadAllOptions<Reads extends Readonly<Record<string, ReadState<unknown>>>> = {
@@ -371,8 +345,6 @@ export function ReadView<Data, Kind extends SurfaceKind = SurfaceKind>(props: Re
     isTabSoleSurface: false,
   };
 
-  const placeholder = isDescriptor ? descriptorRecord!.renderPlaceholder(surfaceHost) : props.placeholder;
-
   const isResourceMismatch =
     resourceKey !== undefined && read.resourceKey !== undefined && read.resourceKey !== resourceKey;
   const effectiveRead: ReadState<Data> = isResourceMismatch ? { status: 'pending', resourceKey } : read;
@@ -387,7 +359,7 @@ export function ReadView<Data, Kind extends SurfaceKind = SurfaceKind>(props: Re
         state="pending"
         readState="cold"
         {...(resolvedResourceKey !== undefined && { resourceKey: resolvedResourceKey })}
-        placeholder={placeholder}
+        placeholder={isDescriptor ? descriptorRecord!.renderPlaceholder(surfaceHost) : props.placeholder}
       />
     );
   }
@@ -403,7 +375,6 @@ export function ReadView<Data, Kind extends SurfaceKind = SurfaceKind>(props: Re
         state="failed"
         readState="failed"
         {...(resolvedResourceKey !== undefined && { resourceKey: resolvedResourceKey })}
-        placeholder={placeholder}
       >
         <EmptyState
           title={resolvedErrorTitle}
@@ -438,7 +409,6 @@ export function ReadView<Data, Kind extends SurfaceKind = SurfaceKind>(props: Re
       isRefreshing={effectiveRead.status === 'pending'}
       readState={readStateMarker}
       {...(resolvedResourceKey !== undefined && { resourceKey: resolvedResourceKey })}
-      placeholder={placeholder}
     >
       <div {...stylex.props(styles.contentSlot)}>
         {staleFailure !== null ? (

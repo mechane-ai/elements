@@ -57,9 +57,9 @@ callbacks. Do not guess a prop from another library. The same index is at `@mech
   renders a rail-free `240px` sidebar; `>= 2` areas couples the rail and sidebar; `route.areaId === null` renders
   `FocusPage` cleanly without nesting `<main>`). Read/write theme state with `useTheme()` or `useOptionalTheme()` from
   `@mechane-ai/elements/theme`.
-- **Back page reads with a persistent client cache** (`@tanstack/db`, `@tanstack/query-core`, or
-  `@tanstack/react-query`) so back-navigation renders cached data on the first frame with zero skeleton flash. Combine
-  multi-read pages atomically with `useReadAll` and dependent reads with `readAfter` from `@mechane-ai/elements/feedback`.
+- **Reuse authorized results on Back.** Keep [page reads](references/reports.md) in a viewer-scoped cache.
+  Show a matching result as soon as access is confirmed. Start independent reads together. Group only values that
+  must appear together with `useReadAll`. Use `readAfter` for a genuine dependency.
 - **Copy `node_modules/@mechane-ai/elements/templates/contract/CONTRACT.md`** into `.contracts/mechane-elements/CONTRACT.md`
   to adopt the canonical Tenet `0.50.1` UI contract.
 
