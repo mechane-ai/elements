@@ -183,7 +183,10 @@ export function buildElementsPackage(
 
   const name = `mechane-elements-${manifest.version}.tgz`;
   const archive = join(output, name);
-  execFileSync('bun', ['pm', 'pack', '--filename', archive, '--ignore-scripts'], { cwd: staged, stdio: 'inherit' });
+  execFileSync('bun', ['pm', 'pack', '--filename', archive, '--ignore-scripts', '--quiet'], {
+    cwd: staged,
+    stdio: 'inherit',
+  });
 
   const bytes = readFileSync(archive);
   const sha256 = createHash('sha256').update(bytes).digest('hex');

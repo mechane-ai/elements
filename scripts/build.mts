@@ -15,9 +15,15 @@ async function runCommand(command: string, args: ReadonlyArray<string>): Promise
 }
 
 rmSync(join(root, 'dist'), { recursive: true, force: true });
+// The factory checks its other sources against this build's declarations. Force both projects
+// from source even if a previous run left build info in .tmp. The public build is standalone.
+const typeArgs = process.argv.includes('--verify')
+  ? ['-b', 'tsconfig.verify.json', '--force', '--stopBuildOnErrors']
+  : ['-p', 'tsconfig.build.json'];
 // Each producer reads source and writes distinct files. Only this entry point clears dist.
 await Promise.all([
   runCommand('vite', ['build']),
   // Leave cores for the concurrent Vite build.
-  runCommand('tsc', ['-p', 'tsconfig.build.json', '--singleThreaded']),
+  runCommand('tsc', [...typeArgs, '--singleThreaded']),
 ]);
+await import('./build-catalog.mts');

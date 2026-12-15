@@ -2,9 +2,23 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseSync } from 'oxc-parser';
+import { checkElementsPaths } from '../bin/mechane-elements-check.mjs';
 import manifest from '../package.json' with { type: 'json' };
 
 const root = join(import.meta.dirname, '..');
+
+export function checkRecipes(): void {
+  const report = checkElementsPaths(['recipes'], { cwd: root });
+  assert.equal(
+    report.errors.length,
+    0,
+    `Recipes failed mechane-elements-check:\n${report.errors.map((err) => `${err.file}:${err.line} ${err.rule}: ${err.message}`).join('\n')}`,
+  );
+  assert.deepEqual(report.unsafeRefs, [], 'Recipes must not use /unsafe');
+  console.log(`mechane-elements-check: passed (${report.fileCount} recipe files)`);
+}
+
+if (import.meta.main) checkRecipes();
 
 const NON_BROWSER_EXPORT_KEYS: ReadonlySet<string> = new Set([
   './check',

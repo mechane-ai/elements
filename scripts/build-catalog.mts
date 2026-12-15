@@ -3,9 +3,8 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Expression, ObjectProperty, Program } from 'oxc-parser';
 import type { Catalog, PublicExport } from '../bin/mechane-elements-catalog.d.mts';
-import { checkElementsPaths } from '../bin/mechane-elements-check.mjs';
 import manifest from '../package.json' with { type: 'json' };
-import { parseSource, publicEntries } from './catalog-source.mts';
+import { checkRecipes, parseSource, publicEntries } from './catalog-source.mts';
 import { decodeCatalog } from './schemas.mts';
 
 const root = join(import.meta.dirname, '..');
@@ -415,12 +414,7 @@ function main(): void {
   const files = readdirSync(join(root, 'recipes'))
     .filter((file) => file.endsWith('.tsx'))
     .toSorted();
-  const recipeCheck = checkElementsPaths(['recipes'], { cwd: root });
-  assert.equal(
-    recipeCheck.errors.length,
-    0,
-    `Recipes failed mechane-elements-check:\n${recipeCheck.errors.map((err) => `${err.file}:${err.line} ${err.rule}: ${err.message}`).join('\n')}`,
-  );
+  checkRecipes();
   const recipes = files.map((file) => recipe(file, entries));
   const catalog = decodeCatalog({
     package: manifest.name,
