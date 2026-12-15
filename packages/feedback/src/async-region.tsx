@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { accessibility } from '../../foundations/src/accessibility.ts';
 import { conditions, loading } from '../../foundations/src/constants.stylex.ts';
-import { motion } from '../../foundations/src/tokens.stylex.ts';
+import { colors, motion } from '../../foundations/src/tokens.stylex.ts';
 
 type LoadingClock = { readonly identity: string | number; readonly startedAt: number };
 
@@ -17,6 +17,14 @@ const styles = stylex.create({
   region: { position: 'relative', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', flex: 1 },
   content: { minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', flex: 1 },
   hidden: { visibility: 'hidden' },
+  refreshing: {
+    position: 'absolute',
+    insetInline: 0,
+    top: 0,
+    height: 2,
+    backgroundColor: colors.accent,
+    pointerEvents: 'none',
+  },
   reveal: {
     animationName: { default: reveal, [conditions.reducedMotion]: 'none' },
     animationDuration: `${loading.revealMs}ms`,
@@ -119,10 +127,45 @@ export type AsyncRegionProps = {
       readonly state: 'ready';
       /** Marks the retained content wrapper busy during a background refresh without unmounting children. */
       readonly isRefreshing?: boolean | undefined;
+      readonly hasRefreshStatus?: boolean | undefined;
       readonly children: ReactNode;
     }
   | { readonly state: 'failed'; readonly children: ReactNode }
 );
+
+function useElapsed(startedAt: number, delayMs: number): boolean {
+  const [visibleSince, setVisibleSince] = useState(() => (Date.now() - startedAt >= delayMs ? startedAt : undefined));
+  useEffect(() => {
+    if (visibleSince === startedAt) return;
+    const remaining = Math.max(0, delayMs - (Date.now() - startedAt));
+    const timer = setTimeout(() => setVisibleSince(startedAt), remaining);
+    return () => clearTimeout(timer);
+  }, [startedAt, delayMs, visibleSince]);
+  return visibleSince === startedAt;
+}
+
+/** Reserve chrome on the same clock as its body, without announcing the same read twice. */
+export function PendingChrome({ children }: { readonly children: ReactNode }): ReactNode {
+  const scope = useContext(LoadingStarted);
+  const [start] = useState(Date.now);
+  const visible = useElapsed(scope?.startedAt ?? start, PLACEHOLDER_DELAY_MS);
+  return (
+    <span aria-hidden {...stylex.props(!visible && styles.hidden)}>
+      {children}
+    </span>
+  );
+}
+
+// A refetch belongs to the current region. It must never add a row or displace toolbar actions.
+function RefreshSignal({ label }: { readonly label: string }): ReactNode {
+  const [start] = useState(Date.now);
+  const visible = useElapsed(start, PLACEHOLDER_DELAY_MS);
+  return visible ? (
+    <span role="status" data-mechane-freshness="syncing" {...stylex.props(styles.refreshing)}>
+      <span {...stylex.props(accessibility.hidden)}>Updating {label}</span>
+    </span>
+  ) : null;
+}
 
 type PendingContentProps = {
   readonly placeholderDelayMs: number;
@@ -139,19 +182,8 @@ function PendingContent({
   placeholderDelayMs,
   presentation,
 }: PendingContentProps): ReactNode {
-  const [shownFor, setShownFor] = useState<number | undefined>(() =>
-    Date.now() - startedAt >= placeholderDelayMs ? startedAt : undefined,
-  );
-
-  const isVisible = shownFor === startedAt;
+  const isVisible = useElapsed(startedAt, placeholderDelayMs);
   const isImage = presentation === 'image';
-
-  useEffect(() => {
-    const remaining = Math.max(0, placeholderDelayMs - (Date.now() - startedAt));
-    const timer = setTimeout(() => setShownFor(startedAt), remaining);
-
-    return () => clearTimeout(timer);
-  }, [startedAt, placeholderDelayMs]);
 
   return (
     <>
@@ -181,16 +213,22 @@ function PendingContent({
 export function AsyncRegion(props: AsyncRegionProps): ReactNode {
   const scope = useContext(LoadingStarted);
 
+  const delay = props.placeholderDelayMs ?? PLACEHOLDER_DELAY_MS;
   const [presentation, setPresentation] = useState(() => ({
     state: props.state,
     scope,
     startedAt: scope?.startedAt ?? Date.now(),
-    wasPending: props.state === 'pending',
+    resourceKey: props.resourceKey,
+    shouldEnter: false,
   }));
 
   let current = presentation;
 
-  if (presentation.scope !== scope || presentation.state !== props.state) {
+  if (
+    presentation.scope !== scope ||
+    presentation.state !== props.state ||
+    presentation.resourceKey !== props.resourceKey
+  ) {
     const hasScopeChanged = presentation.scope !== scope;
     let startedAt = presentation.startedAt;
 
@@ -204,7 +242,13 @@ export function AsyncRegion(props: AsyncRegionProps): ReactNode {
       state: props.state,
       scope,
       startedAt,
-      wasPending: props.state === 'pending' || (!hasScopeChanged && presentation.wasPending),
+      resourceKey: props.resourceKey,
+      shouldEnter:
+        !hasScopeChanged &&
+        presentation.resourceKey === props.resourceKey &&
+        presentation.state === 'pending' &&
+        props.state === 'ready' &&
+        (props.presentation === 'image' || Date.now() - startedAt >= delay),
     };
 
     setPresentation(current);
@@ -228,7 +272,7 @@ export function AsyncRegion(props: AsyncRegionProps): ReactNode {
     >
       {props.state === 'pending' ? (
         <PendingContent
-          placeholderDelayMs={props.placeholderDelayMs ?? PLACEHOLDER_DELAY_MS}
+          placeholderDelayMs={delay}
           label={props.label}
           placeholder={props.placeholder}
           startedAt={current.startedAt}
@@ -238,12 +282,15 @@ export function AsyncRegion(props: AsyncRegionProps): ReactNode {
         <div {...stylex.props(styles.content)}>{props.children}</div>
       ) : (
         <ContentRevealFrame
-          shouldEnter={current.wasPending}
+          shouldEnter={current.shouldEnter}
           presentation={props.presentation ?? 'content'}
           isBusy={props.isRefreshing}
         >
           {props.children}
         </ContentRevealFrame>
+      )}
+      {props.state === 'ready' && props.isRefreshing && !props.hasRefreshStatus && (
+        <RefreshSignal key={props.resourceKey} label={props.label} />
       )}
     </div>
   );

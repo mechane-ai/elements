@@ -19,12 +19,15 @@ const styles = stylex.create({
 
 export type PageInsetProps = { readonly children: ReactNode };
 
+/** Standard spacing for controls inside an otherwise full-width surface. Nested insets share one gutter. */
 export function PageInset({ children }: PageInsetProps): ReactNode {
   const isNested = useContext(InsidePageInset);
 
   return (
     <InsidePageInset value={true}>
-      <div {...stylex.props(styles.content, isNested && styles.nested)}>{children}</div>
+      <div data-mechane-bleed="inset" {...stylex.props(styles.content, isNested && styles.nested)}>
+        {children}
+      </div>
     </InsidePageInset>
   );
 }

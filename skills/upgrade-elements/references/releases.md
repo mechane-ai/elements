@@ -2,6 +2,16 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.145.0
+
+- `PageInset` from `@mechane-ai/elements/layout` now provides the standard gutter inside a full-width section.
+  Nested insets share one gutter. Keep tables and section headings outside it.
+- Cold reads that finish before their placeholder appears display immediately. A delayed refresh indicator leaves
+  content and toolbar actions in place.
+- Charts fit their container on first paint. `chartSurface` uses the chart's default height or its static `height`
+  and reserves the legend row. Loading plots use faint guides at the requested height.
+- `MetricGrid layout="columns"` now fits two inline trends on phone widths when space allows.
+
 ## 0.144.0
 
 No breaking changes for application code. elements `0.144.0` adds bounded multi-pane workspace primitives and controlled analytical chart/timeline primitives for synchronized replay and trace workbenches.

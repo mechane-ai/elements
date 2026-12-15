@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Skeleton, SkeletonText } from '../../../feedback/src/skeleton.tsx';
+import { SkeletonText } from '../../../feedback/src/skeleton.tsx';
 import { colors, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartCursor } from '../chart-cursor.tsx';
 import { ChartData } from '../chart-data.tsx';
@@ -15,7 +15,7 @@ import { ChartReadHost } from '../figure/chart-read-host.tsx';
 import type { ChartReadProps } from '../figure/chart-read-host.tsx';
 import { formatTime, formatValue } from '../figure/figure-format.ts';
 import type { TimeFormat, ValueFormat } from '../figure/figure-format.ts';
-import { FigureEmpty, FigureFrame, FigureInvalid } from '../figure/figure-frame.tsx';
+import { FigureEmpty, FigureFrame, FigureInvalid, PlotPlaceholder } from '../figure/figure-frame.tsx';
 import type { FigureFrameInput, SeriesFigureProps } from '../figure/figure-props.ts';
 import { useTones } from '../figure/tone-scope.tsx';
 import { locateNearest } from '../plot/locate.ts';
@@ -364,7 +364,7 @@ function TimeChartPlaceholder({
       >
         <div {...stylex.props(styles.body)}>
           <div {...stylex.props(styles.placeholderPlot)}>
-            <Skeleton height={plotHeights[height] - TIME_AXIS_PX} />
+            <PlotPlaceholder height={plotHeights[height] - TIME_AXIS_PX} />
             <div {...stylex.props(styles.placeholderAxis)}>
               {showTimeAxis && (
                 <>

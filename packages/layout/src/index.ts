@@ -52,6 +52,8 @@ export { AppShell } from './app-shell.tsx';
 export { MechaneApp } from './mechane-app.tsx';
 export type { MechaneAppProps, MechaneRoute } from './mechane-app.tsx';
 export type { NavigationRailMenuProps } from './navigation-rail-menu.tsx';
+export { PageInset } from './page-inset.tsx';
+export type { PageInsetProps } from './page-inset.tsx';
 export { ReadingColumn } from './reading-column.tsx';
 export { FocusPage } from './focus-page.tsx';
 export type { FocusPageProps, FocusSurfaceKind } from './focus-page.tsx';

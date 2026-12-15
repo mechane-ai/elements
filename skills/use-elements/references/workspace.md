@@ -53,6 +53,13 @@ manual `placeholder` JSX):
   standalone confirmations outside `AppShell` (`route.areaId === null`). Accepts `SingleBody` with `'form' | 'reading' |
   'detail'` surfaces only.
 
+## Insets inside a full-width surface
+
+Let the page host space each closed surface. For a custom full-width section, import `PageInset` from
+`@mechane-ai/elements/layout` around controls, metrics or charts that share a gutter. Nested insets share the
+same padding. Keep the section heading and table outside it so their edges align with the workspace.
+Use `ReadingColumn` for a centered, width-limited passage of prose or a form.
+
 ## Body shapes & closed surfaces
 
 - **`SingleBody`**: `{ kind: 'single', surface, facts?, properties?, tools? }`

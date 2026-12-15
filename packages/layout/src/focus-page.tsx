@@ -3,7 +3,7 @@ import { CircleAlert } from 'lucide-react';
 import { useEffect, useId } from 'react';
 import type { ReactNode } from 'react';
 import { ActionCallout, Button, Heading, Status } from '../../core/src/index.ts';
-import { AsyncRegion } from '../../feedback/src/async-region.tsx';
+import { AsyncRegion, PendingChrome } from '../../feedback/src/async-region.tsx';
 import { EmptyState } from '../../feedback/src/feedback.tsx';
 import type { PageRead, ReadFailureKind } from '../../feedback/src/read-view.tsx';
 import { SkeletonText } from '../../feedback/src/skeleton.tsx';
@@ -118,7 +118,9 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
   const resolvedTitle = !canRenderReady
     ? typeof title === 'string'
       ? title
-      : null
+      : isColdFailure && title !== undefined
+        ? (errorTitle ?? DEFAULT_READ_ERROR_TITLES[typedRead.kind ?? 'retryable'])
+        : null
     : title !== undefined
       ? resolveValue(title, readyData)
       : null;
@@ -138,11 +140,6 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
   const resolvedActions = !canRenderReady || actions === undefined ? undefined : resolveValue(actions, readyData);
   const resolvedStatus = !canRenderReady || status === undefined ? undefined : resolveValue(status, readyData);
   const resolvedAlert = !canRenderReady || alert === undefined ? undefined : resolveValue(alert, readyData);
-  const effectiveFreshness =
-    typedRead !== undefined && canRenderReady && typedRead.status === 'pending'
-      ? ({ state: 'syncing' } as const)
-      : undefined;
-
   // Runtime compatibility for pre-compiled packages (e.g. identity-ui@0.4.0) that still pass children without body,
   // while keeping all read-state withholding, error/retry, and placeholder boundaries intact.
   const legacyChildren = body === undefined ? (props as { readonly children?: ReactNode }).children : undefined;
@@ -306,7 +303,7 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
     );
   }
 
-  const headerActions = renderCanonicalPageActions({ actions: resolvedActions, freshness: effectiveFreshness });
+  const headerActions = renderCanonicalPageActions({ actions: resolvedActions });
   const hasHeader = title !== undefined || headerActions !== undefined;
 
   return (
@@ -316,7 +313,9 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
           <div {...stylex.props(styles.header)}>
             {title !== undefined ? (
               resolvedTitle === null ? (
-                <SkeletonText width="14ch" />
+                <PendingChrome>
+                  <SkeletonText width="14ch" />
+                </PendingChrome>
               ) : (
                 <Heading>{resolvedTitle}</Heading>
               )

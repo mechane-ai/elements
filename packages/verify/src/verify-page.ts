@@ -547,7 +547,7 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
                 {
                   code: 'chart-in-full-bleed',
                   message:
-                    'Chart figure is rendered directly inside a full-bleed surface. Use bleed="inset" on WorkspacePage.',
+                    'Chart figure is rendered directly inside a full-bleed surface. Use chartSurface or place the chart in PageInset.',
                   selector: '[data-mechane-chart]',
                 },
               ];

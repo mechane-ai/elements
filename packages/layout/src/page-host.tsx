@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { ActionButton } from '../../core/src/actions.tsx';
 import { ActionCallout, Button, CopyValue, MutationButton, RouteLink, Status, Text } from '../../core/src/index.ts';
 import { StyledRouteLink } from '../../core/src/route-link.tsx';
-import { AsyncRegion } from '../../feedback/src/async-region.tsx';
+import { AsyncRegion, PendingChrome } from '../../feedback/src/async-region.tsx';
 import { EmptyState } from '../../feedback/src/feedback.tsx';
 import { Freshness } from '../../feedback/src/freshness.tsx';
 import type { FreshnessState } from '../../feedback/src/freshness.tsx';
@@ -925,7 +925,13 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
   const isStaleOrFailed = read !== undefined && canRenderReady && read.status !== 'ready';
   const readyData = (canRenderReady && read !== undefined ? read.data : undefined) as Data;
 
-  const resolvedTitle = !canRenderReady ? (typeof title === 'string' ? title : null) : resolveValue(title, readyData);
+  const resolvedTitle = canRenderReady
+    ? resolveValue(title, readyData)
+    : typeof title === 'string'
+      ? title
+      : isColdFailure
+        ? (errorTitle ?? DEFAULT_READ_ERROR_TITLES[read.kind ?? 'retryable'])
+        : null;
 
   const setAppPageTitle = appContext?.setPageTitle;
 
@@ -957,13 +963,10 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
       ? undefined
       : resolveValue(activeSingleBody.tools, readyData);
 
-  const effectiveFreshness: FreshnessState | undefined =
-    freshness ?? (read !== undefined && canRenderReady && read.status === 'pending' ? { state: 'syncing' } : undefined);
-
   const headerActions = renderCanonicalPageActions({
     actions: resolvedActions,
     tools: body.kind === 'single' ? resolvedBodyTools : undefined,
-    freshness: effectiveFreshness,
+    freshness,
   });
 
   const renderBreadcrumbCurrentTitle = (label: string): ReactNode =>
@@ -1010,7 +1013,9 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
           </span>
           {resolvedTitle === null ? (
             <span {...stylex.props(styles.breadcrumbCurrent)}>
-              <SkeletonText width="16ch" />
+              <PendingChrome>
+                <SkeletonText width="16ch" />
+              </PendingChrome>
             </span>
           ) : (
             renderBreadcrumbCurrentTitle(resolvedTitle)
@@ -1048,14 +1053,24 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
               </span>
             </Fragment>
           ))}
-          {resolvedTitle === null ? <SkeletonText width="16ch" /> : renderBreadcrumbCurrentTitle(resolvedTitle)}
+          {resolvedTitle === null ? (
+            <PendingChrome>
+              <SkeletonText width="16ch" />
+            </PendingChrome>
+          ) : (
+            renderBreadcrumbCurrentTitle(resolvedTitle)
+          )}
           {identityStatusNode}
         </span>
       );
     }
 
     if (resolvedTitle === null) {
-      return <SkeletonText width="16ch" />;
+      return (
+        <PendingChrome>
+          <SkeletonText width="16ch" />
+        </PendingChrome>
+      );
     }
 
     return identityStatusNode !== null ? (
@@ -1138,6 +1153,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         label={resolvedTitle ?? archetype}
         state="ready"
         isRefreshing={read.status === 'pending'}
+        hasRefreshStatus={freshness !== undefined}
         readState={read.status === 'ready' ? 'ready' : 'retained'}
         resourceKey={read.resourceKey}
         placeholder={renderPlaceholder()}

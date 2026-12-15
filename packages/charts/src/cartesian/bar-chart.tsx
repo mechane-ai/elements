@@ -1,9 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import { Skeleton } from '../../../feedback/src/skeleton.tsx';
 import type { ChartTone } from '../../../foundations/src/chart-tones.ts';
-import { spacing } from '../../../foundations/src/tokens.stylex.ts';
 import { categoricalLimits } from '../categorical-values.tsx';
 import { ChartCursor } from '../chart-cursor.tsx';
 import { ChartData } from '../chart-data.tsx';
@@ -18,7 +16,7 @@ import { ChartReadHost } from '../figure/chart-read-host.tsx';
 import type { ChartReadProps } from '../figure/chart-read-host.tsx';
 import { formatValue } from '../figure/figure-format.ts';
 import type { ValueFormat } from '../figure/figure-format.ts';
-import { FigureEmpty, FigureFrame, FigureInvalid } from '../figure/figure-frame.tsx';
+import { FigureEmpty, FigureFrame, FigureInvalid, PlotPlaceholder } from '../figure/figure-frame.tsx';
 import type { FigureFrameProps } from '../figure/figure-frame.tsx';
 import type { FigureFrameInput, FigureSelectionProps, SeriesFigureProps } from '../figure/figure-props.ts';
 import { useTones } from '../figure/tone-scope.tsx';
@@ -39,8 +37,6 @@ import type { ChartReferenceLine } from './reference-lines.tsx';
 import { clearLabels } from './value-labels.ts';
 
 export type { BarSeries, BarBucket, BarComposition, BarMarker, BarAnnotation } from './bar-data.ts';
-
-const styles = stylex.create({ placeholder: { marginBlock: spacing.md } });
 
 /** Room above the tallest bar for its note, in pixels. */
 const ANNOTATION_INSET = 18;
@@ -204,9 +200,7 @@ export function BarChartPlaceholder({
   return (
     <div aria-hidden inert>
       <BarChartFrame {...frame} title={title} status="loading" legend={legend} inspectionId={inspectionId} isLoading>
-        <div {...stylex.props(chartStyles.plot, styles.placeholder)}>
-          <Skeleton height={plotHeights[height]} />
-        </div>
+        <PlotPlaceholder height={plotHeights[height]} />
       </BarChartFrame>
     </div>
   );

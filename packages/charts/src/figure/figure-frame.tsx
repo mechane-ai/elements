@@ -24,6 +24,12 @@ const styles = stylex.create({
     columnGap: spacing.sm,
     rowGap: spacing.xs,
   },
+  loadingPlot: (height: number) => ({
+    height,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-around',
+  }),
   footnote: { display: 'grid', gap: spacing.xs, minWidth: 0 },
   note: { margin: 0, minWidth: 0, overflowWrap: 'anywhere' },
   compactDetail: {
@@ -163,6 +169,18 @@ export function FigureInvalid({ message, ...frame }: FigureFrameInput & { readon
   );
 }
 
+/** Reserve the exact plot area with quiet guides, without suggesting any observations. */
+export function PlotPlaceholder({ height }: { readonly height: number }): ReactNode {
+  return (
+    <div aria-hidden {...stylex.props(styles.loadingPlot(height))}>
+      <Skeleton height={1} />
+      <Skeleton height={1} />
+      <Skeleton height={1} />
+      <Skeleton height={1} />
+    </div>
+  );
+}
+
 /**
  * A figure before its first read: the same frame and plot height as the loaded chart, so nothing moves when the data
  * arrives. The enclosing async region owns the announcement.
@@ -178,7 +196,7 @@ export function FigureLoading({
   return (
     <div aria-hidden inert>
       <FigureFrame {...frame} status="loading" seriesLegend={hasLegend ? <ChartLegendLoading /> : undefined}>
-        <Skeleton height={plotHeights[height]} />
+        <PlotPlaceholder height={plotHeights[height]} />
       </FigureFrame>
     </div>
   );

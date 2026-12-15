@@ -31,7 +31,7 @@ type ChartInspectionProps = {
 const styles = stylex.create({
   frame: { minWidth: 0 },
   titleFrame: { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  legends: { display: 'grid', minWidth: 0 },
+  legends: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0 },
   legendLayer: { gridArea: '1 / 1' },
   reserved: { visibility: 'hidden', pointerEvents: 'none' },
   title: { display: { default: 'inline', [conditions.compactText]: 'none' } },
@@ -54,14 +54,16 @@ const styles = stylex.create({
     color: colors.ink,
     fontWeight: typography.mediumWeight,
     fontVariantNumeric: 'tabular-nums',
-    whiteSpace: 'nowrap',
+    minWidth: 0,
+    overflowWrap: 'anywhere',
   },
   inlineValue: {
     marginInlineStart: spacing.xs,
     color: colors.ink,
     fontWeight: typography.mediumWeight,
     fontVariantNumeric: 'tabular-nums',
-    whiteSpace: 'nowrap',
+    minWidth: 0,
+    overflowWrap: 'anywhere',
   },
   inlineReadoutBar: {
     display: 'flex',
@@ -77,9 +79,8 @@ const styles = stylex.create({
   },
   item: { display: 'flex', alignItems: 'baseline', gap: spacing.xs, minWidth: 0, overflowWrap: 'anywhere' },
   itemText: { minWidth: 0 },
-  loadingItem: { width: { default: '18%', [conditions.compactText]: 'auto' } },
+  loadingItem: { alignItems: 'center', width: 'min(9ch, 40%)' },
   loadingText: { flex: '1 1 0', minWidth: 0 },
-  secondLoadingLine: { display: { default: 'none', [conditions.compactText]: 'block' } },
   swatch: (tone: string) => ({ width: 8, height: 8, flexShrink: 0, backgroundColor: tone }),
   mobileValue: {
     display: { default: 'none', [conditions.compactText]: 'block' },
@@ -125,7 +126,7 @@ const styles = stylex.create({
   },
 });
 
-const UNKNOWN_LEGEND_SLOTS = 4;
+const UNKNOWN_LEGEND_SLOTS = 2;
 
 export function ChartLegendLoading(): ReactNode {
   return (
@@ -135,12 +136,6 @@ export function ChartLegendLoading(): ReactNode {
           <span {...stylex.props(styles.swatch(colors.line))} />
           <span {...stylex.props(styles.loadingText)}>
             <SkeletonText />
-            <span {...stylex.props(styles.secondLoadingLine)}>
-              <SkeletonText />
-            </span>
-            <span {...stylex.props(styles.mobileValue)}>
-              <SkeletonText />
-            </span>
           </span>
         </li>
       ))}
@@ -216,7 +211,7 @@ export function ChartInspection({
               <ChartSeriesMarker tone={item.tone} shape={item.shape} />
               <span {...stylex.props(styles.itemText)}>
                 {item.label}
-                <span {...stylex.props(styles.mobileValue)} />
+                {!isInline && <span {...stylex.props(styles.mobileValue)} />}
               </span>
             </li>
           ))}

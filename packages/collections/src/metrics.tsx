@@ -8,7 +8,8 @@ const styles = stylex.create({
   grid: { display: 'flex', flexWrap: 'wrap', rowGap: spacing.sm, columnGap: spacing.xl, minWidth: 0, margin: 0 },
   columns: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
+    // Keep room for two inline sparklines and the column gap on phones. Wider grids use 200px tracks.
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, clamp(128px, 45%, 200px)), 1fr))',
     gap: spacing.xl,
     minWidth: 0,
     margin: 0,
@@ -73,6 +74,8 @@ const styles = stylex.create({
   change: {
     display: 'inline-flex',
     alignItems: 'center',
+    maxWidth: '100%',
+    overflowWrap: 'anywhere',
     paddingBlock: spacing.xxs,
     paddingInline: spacing.sm,
     borderRadius: radii.sm,

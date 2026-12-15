@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 const INITIAL_WIDTH_PX = 640;
 
@@ -7,9 +7,15 @@ export function usePlotWidth(): { readonly ref: (element: HTMLDivElement | null)
   const [element, ref] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(INITIAL_WIDTH_PX);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (element === null) {
       return;
+    }
+
+    // ResizeObserver can run after the first paint. Fit the axes before revealing the first frame.
+    const initialWidth = element.getBoundingClientRect().width;
+    if (initialWidth > 0) {
+      setWidth(initialWidth);
     }
 
     const observer = new ResizeObserver(([entry]) => {

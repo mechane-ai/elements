@@ -56,7 +56,7 @@ type MarkedObservation = { readonly kind: SparklinePoint; readonly point: Record
 const pointNames = { minimum: 'Lowest', maximum: 'Highest', last: 'Latest' } satisfies Record<SparklinePoint, string>;
 
 const styles = stylex.create({
-  trend: { display: 'inline-block', width: 128, height: 32, flexShrink: 0, verticalAlign: 'middle' },
+  trend: { display: 'inline-block', width: 128, maxWidth: '100%', height: 32, flexShrink: 0, verticalAlign: 'middle' },
   fill: { display: 'block', minWidth: 0 },
   filled: { display: 'block', width: '100%', height: 'auto' },
   baseline: { stroke: colors.faint, strokeWidth: 1, strokeDasharray: '2 2', vectorEffect: 'non-scaling-stroke' },

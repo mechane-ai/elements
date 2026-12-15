@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
 import type { FreshnessState } from '../../feedback/src/freshness.tsx';
 import type { PageRead } from '../../feedback/src/read-view.tsx';
-import { Skeleton, SkeletonText } from '../../feedback/src/skeleton.tsx';
+import { SkeletonText } from '../../feedback/src/skeleton.tsx';
 import type {
   AlertSpec,
   BoundedPageActions,
@@ -12,7 +12,7 @@ import type {
   Value,
 } from '../../foundations/src/page-types.ts';
 import type { DocumentSurfaceKind } from '../../foundations/src/surface-descriptor.ts';
-import { pageGeometry, spacing } from '../../foundations/src/tokens.stylex.ts';
+import { pageGeometry } from '../../foundations/src/tokens.stylex.ts';
 import { PageHost, renderCanonicalPageActions, wrapSurfaceBleed } from './page-host.tsx';
 import type { PageBreadcrumb } from './page-host.tsx';
 import { PageLayout } from './page-layout.tsx';
@@ -108,21 +108,16 @@ export function WorkspacePage<Data = void, TabId extends string = string, Label 
   );
 }
 
-const placeholderStyles = stylex.create({
-  body: { display: 'flex', flexDirection: 'column', gap: spacing.lg, padding: pageGeometry.inset },
-  bar: { height: 20, width: '32%' },
-  block: { height: 220, width: '100%' },
-});
+const placeholderStyles = stylex.create({ body: { padding: pageGeometry.inset } });
 
 export type WorkspacePagePlaceholderProps = { readonly titleWidth?: string | undefined };
 
-/** Zero-CLS cold-start placeholder matching `WorkspacePage` header and body geometry before routes resolve. */
+/** Reserves the workspace toolbar while the route and its surface are still unknown. */
 export function WorkspacePagePlaceholder({ titleWidth = '14ch' }: WorkspacePagePlaceholderProps): ReactNode {
   return (
     <PageLayout title={<SkeletonText width={titleWidth} />}>
       <div data-mechane-page="workspace" {...stylex.props(placeholderStyles.body)}>
-        <Skeleton height={20} width="32%" />
-        <Skeleton height={220} width="100%" />
+        <SkeletonText lines={2} width="32ch" />
       </div>
     </PageLayout>
   );

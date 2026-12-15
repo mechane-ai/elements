@@ -255,6 +255,14 @@ export function chartSurface<ParentData = unknown>(input: ChartSurfaceInput<Pare
     return statusMatrixSurface(input.spec);
   }
 
+  // A props factory requires authorized data. Use the named chart's defaults until that data arrives.
+  const staticProps = typeof input.props === 'function' ? undefined : input.props;
+  const compact = input.chart === 'bar' || input.chart === 'line' || input.chart === 'area';
+  const height = staticProps && 'height' in staticProps ? staticProps.height : undefined;
+  const description = staticProps && 'description' in staticProps ? staticProps.description : undefined;
+  const labels = staticProps && 'labels' in staticProps ? staticProps.labels : undefined;
+  const hasLegend = compact || (input.chart === 'curve' && (labels ?? 'legend') === 'legend');
+
   return createSurface({
     kind: 'chart',
     bleed: 'inset',
@@ -322,6 +330,13 @@ export function chartSurface<ParentData = unknown>(input: ChartSurfaceInput<Pare
         }
       }
     },
-    renderPlaceholder: () => <ChartPlaceholder title={input.title} height="regular" />,
+    renderPlaceholder: () => (
+      <ChartPlaceholder
+        title={input.title}
+        description={description}
+        height={height ?? (compact ? 'compact' : 'regular')}
+        hasLegend={hasLegend}
+      />
+    ),
   });
 }
