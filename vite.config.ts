@@ -38,6 +38,7 @@ export default defineConfig({
   plugins: [stylexPlugin, react()],
   build: {
     emptyOutDir: false,
+    reportCompressedSize: false,
     lib: {
       entry: { ...entries, styles: `${manifest.exports['./styles.css']}?url` },
       formats: ['es'],

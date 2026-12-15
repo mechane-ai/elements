@@ -16,5 +16,10 @@ async function runCommand(command: string, args: ReadonlyArray<string>): Promise
 }
 
 rmSync(join(root, 'dist'), { recursive: true, force: true });
-await Promise.all([runCommand('vite', ['build']), runCommand('tsc', ['-p', 'tsconfig.build.json'])]);
-await emitStylexExtendArtifacts(root);
+// Each producer reads source and writes distinct files. Only this entry point clears dist.
+await Promise.all([
+  runCommand('vite', ['build']),
+  // Leave cores for the concurrent Vite and Babel transforms.
+  runCommand('tsc', ['-p', 'tsconfig.build.json', '--singleThreaded']),
+  emitStylexExtendArtifacts(root),
+]);

@@ -93,8 +93,9 @@ module.exports = {
     },
   ],
   options: {
+    // SWC reads type-only imports directly. tsPreCompilationDeps requires the pre-7 TypeScript API.
+    parser: 'swc',
     doNotFollow: { path: 'node_modules' },
-    tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.json' },
     enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['import', 'types', 'default'] },
   },
