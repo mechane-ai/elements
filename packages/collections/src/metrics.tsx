@@ -6,13 +6,18 @@ import { colors, radii, spacing, typography } from '../../foundations/src/tokens
 
 const styles = stylex.create({
   grid: { display: 'flex', flexWrap: 'wrap', rowGap: spacing.sm, columnGap: spacing.xl, minWidth: 0, margin: 0 },
+  columnContainer: { containerName: 'metric-grid', containerType: 'inline-size', minWidth: 0 },
   columns: {
-    display: 'grid',
+    'display': 'grid',
     // Keep room for two inline sparklines and the column gap on phones. Wider grids use 200px tracks.
-    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, clamp(128px, 45%, 200px)), 1fr))',
-    gap: spacing.xl,
-    minWidth: 0,
-    margin: 0,
+    'gridTemplateColumns': 'repeat(auto-fit, minmax(min(100%, clamp(128px, 45%, 200px)), 1fr))',
+    // Four readings should wrap in pairs when only three 200px columns and their gaps fit.
+    ':has(> :nth-child(4):last-child)': {
+      gridTemplateColumns: { '@container metric-grid (648px <= width < 872px)': 'repeat(2, minmax(0, 1fr))' },
+    },
+    'gap': spacing.xl,
+    'minWidth': 0,
+    'margin': 0,
   },
   metric: {
     display: 'inline-flex',
@@ -144,7 +149,8 @@ export type MetricProps = Omit<ComponentProps<'div'>, 'children' | 'dangerouslyS
 };
 
 export function MetricGrid({ layout = 'inline', ...props }: MetricGridProps): ReactNode {
-  return <dl data-mechane-surface="metrics" {...mergeProps(stylex.props(layouts[layout]), props)} />;
+  const grid = <dl data-mechane-surface="metrics" {...mergeProps(stylex.props(layouts[layout]), props)} />;
+  return layout === 'columns' ? <div {...stylex.props(styles.columnContainer)}>{grid}</div> : grid;
 }
 
 export function Metric({

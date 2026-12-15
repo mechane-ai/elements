@@ -150,9 +150,14 @@ export function PendingChrome({ children }: { readonly children: ReactNode }): R
   const [start] = useState(Date.now);
   const visible = useElapsed(scope?.startedAt ?? start, PLACEHOLDER_DELAY_MS);
   return (
-    <span aria-hidden {...stylex.props(!visible && styles.hidden)}>
-      {children}
-    </span>
+    <>
+      <span data-mechane-sr-only="" {...stylex.props(accessibility.hidden)}>
+        Page loading
+      </span>
+      <span aria-hidden {...stylex.props(!visible && styles.hidden)}>
+        {children}
+      </span>
+    </>
   );
 }
 

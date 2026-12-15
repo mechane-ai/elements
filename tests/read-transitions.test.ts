@@ -33,3 +33,18 @@ test('fast reads skip reveal and a background check keeps the focused control in
   render(h(AsyncRegion, { ...shared, state: 'ready', placeholderDelayMs: 0, children: 'Ready' }));
   assert.equal(reveals, 1);
 });
+
+test('a pending data-dependent page heading has a name without an extra loading announcement', async (context) => {
+  const { WorkspacePage, readingSurface } = await import('../packages/layout/src/index.ts');
+  const { container, render, get } = dom(context);
+  const body = { kind: 'single', surface: readingSurface<string>({ sections: [] }) } as const;
+  const title = (name: string) => name;
+  const resourceKey = 'workspace';
+  render(h(WorkspacePage<string>, { title, body, read: { status: 'pending', resourceKey } }));
+  const name = get('h1 [data-mechane-sr-only]');
+  assert.equal(name.textContent, 'Page loading');
+  assert.equal(name.closest('[aria-hidden=true], [inert]'), null);
+  assert.equal(container.querySelector('[role=status], [aria-live]'), null);
+  render(h(WorkspacePage<string>, { title, body, read: { status: 'ready', resourceKey, data: 'Activity' } }));
+  assert.equal(get('h1').textContent, 'Activity');
+});

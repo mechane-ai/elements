@@ -2,6 +2,11 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.145.1
+
+Pending page titles have an accessible name before the visual placeholder appears. The read region still owns
+the loading announcement. Four metrics in a column grid now wrap in pairs when only three columns would fit.
+
 ## 0.145.0
 
 - `PageInset` from `@mechane-ai/elements/layout` now provides the standard gutter inside a full-width section.
