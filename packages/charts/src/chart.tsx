@@ -82,6 +82,10 @@ const arrowDirections: Readonly<Record<string, readonly [number, number] | undef
   ArrowDown: [0, 1],
 };
 
+function targetsMark(event?: Event): boolean {
+  return event?.target instanceof Element && event.target.closest(MARK) !== null;
+}
+
 function has(items: ReadonlyArray<ChartItem>, id: string | null): id is string {
   return id !== null && items.some((item) => item.id === id);
 }
@@ -335,11 +339,20 @@ const chart = definePrimitive({
         }
       },
       point(event: PointerEvent, el: HTMLElement, reason: 'item-hover' | 'item-press'): void {
-        const box = el.getBoundingClientRect();
+        const { locate } = context.options();
 
-        const id = context
-          .options()
-          .locate?.({ x: event.clientX - box.left, y: event.clientY - box.top, width: box.width, height: box.height });
+        // A mark handles pointer entry itself. Its bubbling events must not clear the readout.
+        if (locate === undefined && targetsMark(event)) {
+          return;
+        }
+
+        const box = el.getBoundingClientRect();
+        const id = locate?.({
+          x: event.clientX - box.left,
+          y: event.clientY - box.top,
+          width: box.width,
+          height: box.height,
+        });
 
         if (id !== undefined) {
           show(id, { reason, event });
@@ -373,7 +386,7 @@ const chart = definePrimitive({
       press(event?: Event): void {
         const { inspected } = view(store.get());
 
-        if (event?.target instanceof Element && event.target.closest(MARK) !== null) {
+        if (targetsMark(event)) {
           return;
         }
 
@@ -425,7 +438,7 @@ const chart = definePrimitive({
         },
         mousedown: (event, { el }) => {
           // A press on a mark leaves focus on the plot, so the arrow keys carry on from the pressed mark.
-          if (el !== undefined && event.target instanceof Element && event.target.closest(MARK) !== null) {
+          if (el !== undefined && targetsMark(event)) {
             event.preventDefault();
             el.focus({ preventScroll: true });
           }

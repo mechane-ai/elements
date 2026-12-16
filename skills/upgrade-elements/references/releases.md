@@ -2,6 +2,11 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.145.4
+
+Chart readouts now stay visible when the pointer moves within a mark, including a scatter point.
+Moving into empty space clears the hover readout. No application changes are required.
+
 ## 0.145.3
 
 Page copy actions use their label as the accessible name and announce the result separately.
