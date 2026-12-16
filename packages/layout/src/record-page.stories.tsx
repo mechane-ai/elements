@@ -205,7 +205,7 @@ export const Meta: Story = {
                 <>
                   <Status tone="positive">Completed</Status>
                   <Badge>Production</Badge>
-                  <CopyValue value="run_01j9x7k2m4" label="Copy run ID" />
+                  <CopyValue value="run_01j9x7k2m4" label="run ID" />
                   <Timestamp dateTime="2026-12-07T22:15:00Z" label="Dec 7, 2026 · 22:15 UTC" />
                 </>
               }
@@ -254,7 +254,7 @@ export const Compact: Story = {
               meta={
                 <>
                   <Status tone="positive">Completed</Status>
-                  <CopyValue value="trace_01j9x7k2m4" label="Copy trace ID" />
+                  <CopyValue value="trace_01j9x7k2m4" label="trace ID" />
                 </>
               }
             />

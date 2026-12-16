@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex';
 import { Button as SdkButton } from '@ui-sdk/react/button';
 import type { ButtonState } from '@ui-sdk/react/button';
-import { Check, Copy } from 'lucide-react';
+import { Check, CircleAlert, Copy } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { accessibility } from '../../foundations/src/accessibility.ts';
@@ -54,6 +54,7 @@ const styles = stylex.create({
 const FEEDBACK_MS = 1600;
 type CopyStatus = 'idle' | 'pending' | 'copied' | 'failed';
 const feedbackStates: ReadonlySet<CopyStatus> = new Set(['copied', 'failed']);
+const copyIcons = { idle: Copy, pending: Copy, copied: Check, failed: CircleAlert };
 type CopySource = string | (() => string);
 type CopyFeedback = { readonly value: CopySource; readonly status: CopyStatus };
 
@@ -79,7 +80,13 @@ type CopyValueProps = Omit<ComponentProps<typeof SdkButton>, 'value' | 'children
   readonly display?: 'value' | 'icon';
 };
 
-export function CopyValue({
+export function CopyValue(props: CopyValueProps): ReactNode {
+  return <CopyButton {...props} />;
+}
+
+type CopyButtonProps = Omit<CopyValueProps, 'display'> & { readonly display?: CopyValueProps['display'] | 'action' };
+
+export function CopyButton({
   value,
   label,
   copiedLabel = 'Copied',
@@ -91,11 +98,11 @@ export function CopyValue({
   onClick,
   render,
   ...props
-}: CopyValueProps): ReactNode {
+}: CopyButtonProps): ReactNode {
   const [feedback, setFeedback] = useState<CopyFeedback>({ value, status: 'idle' });
   const operation = useRef(0);
   const id = useId();
-  const actionLabel = `Copy ${label}`;
+  const actionLabel = display === 'action' ? label : `Copy ${label}`;
   const status = feedback.value === value ? feedback.status : 'idle';
 
   useEffect(
@@ -136,13 +143,15 @@ export function CopyValue({
     }
   }
 
-  const Icon = status === 'copied' ? Check : Copy;
+  const Icon = copyIcons[status];
+  const visibleValue = children ?? (typeof value === 'string' ? value : label);
+  const selectable = display === 'value' && visibleValue === value;
 
   const messages = {
     idle: '',
     pending: '',
-    copied: `${label} copied`,
-    failed: `Could not copy ${label}. Select and copy the value.`,
+    copied: display === 'action' ? copiedLabel : `${label} copied`,
+    failed: selectable ? `Could not copy ${label}. Select and copy the value.` : 'Could not copy. Try again.',
   } satisfies Record<CopyStatus, string>;
 
   return (
@@ -158,16 +167,16 @@ export function CopyValue({
       }}
       {...mergeStyles<ButtonState>({ className, style, styles: stylex.props(render === undefined && styles.button) })}
       type="button"
-      aria-label={display === 'icon' ? actionLabel : undefined}
+      aria-label={display === 'value' ? undefined : actionLabel}
       aria-labelledby={props['aria-labelledby'] ?? (display === 'value' ? `${id}-action ${id}-display` : undefined)}
       aria-busy={status === 'pending' || props['aria-busy']}
       disabled={disabled || status === 'pending'}
       focusableWhenDisabled={status === 'pending' || props.focusableWhenDisabled === true}
     >
-      {display === 'value' && (
+      {display !== 'icon' && (
         <span id={`${id}-display`} {...stylex.props(styles.labels)}>
           <span aria-hidden={status === 'copied'} {...stylex.props(styles.value, valueVisibility[status])}>
-            {children ?? (typeof value === 'string' ? value : label)}
+            {display === 'action' ? label : visibleValue}
           </span>
           <span aria-hidden={status !== 'copied'} {...stylex.props(styles.value, copiedVisibility[status])}>
             {copiedLabel}

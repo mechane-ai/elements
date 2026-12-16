@@ -2,6 +2,12 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.145.3
+
+Page copy actions use their label as the accessible name and announce the result separately.
+Give a page action the full command, such as `Copy link`. For `CopyValue`, name the value, such as
+`record ID`. The control adds “Copy” and includes the visible identifier when present.
+
 ## 0.145.2
 
 Page layouts and `ReadView` build placeholders only for a pending read without usable data. No migration is required.

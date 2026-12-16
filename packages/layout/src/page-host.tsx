@@ -4,7 +4,8 @@ import { Fragment, useEffect, useId, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionButton } from '../../core/src/actions.tsx';
-import { ActionCallout, Button, CopyValue, MutationButton, RouteLink, Status, Text } from '../../core/src/index.ts';
+import { CopyButton } from '../../core/src/copy-value.tsx';
+import { ActionCallout, Button, MutationButton, RouteLink, Status, Text } from '../../core/src/index.ts';
 import { StyledRouteLink } from '../../core/src/route-link.tsx';
 import { AsyncRegion, PendingChrome } from '../../feedback/src/async-region.tsx';
 import { EmptyState } from '../../feedback/src/feedback.tsx';
@@ -353,15 +354,14 @@ function renderSingleAction(action: CanonicalPageAction): ReactNode {
 
   if (action.kind === 'copy') {
     return (
-      <CopyValue
+      <CopyButton
+        display="action"
         data-mechane-page-action=""
         render={<Button variant={resolveButtonVariant(action.emphasis, false)} density="compact" />}
         value={action.value}
         label={action.label}
         {...(action.copiedLabel !== undefined && { copiedLabel: action.copiedLabel })}
-      >
-        {action.label}
-      </CopyValue>
+      />
     );
   }
 
