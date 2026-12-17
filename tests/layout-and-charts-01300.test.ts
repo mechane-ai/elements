@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, test } from 'node:test';
 import { createElement } from 'react';
+import { flushSync } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type {
   AreaChartProps,
@@ -27,6 +28,7 @@ import type {
   WorkspaceTab,
 } from '../packages/layout/src/index.ts';
 import type { BreadcrumbLinkProps, SkipLinkProps } from '../packages/navigation/src/index.ts';
+import { dom } from './support/dom.ts';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -331,71 +333,39 @@ await describe('Stage 2B3 runtime contracts: AppShell, WorkspacePage, WorkbenchP
     assert.equal(record.title, 'Loss');
   });
 
-  await test('AppShell auto-mounts Toaster, propagates ToasterMountedContext to children, and respects hideToaster', async () => {
-    const { AppShell } = await import('../packages/layout/src/app-shell.tsx');
-    const { useIsToasterMounted } = await import('../packages/foundations/src/toaster-context.tsx');
-
-    let mountedInsideDefaultShell = false;
-    let mountedInsideHiddenShell = true;
-
-    function ToasterProbe({ onRead }: { readonly onRead: (mounted: boolean) => void }) {
-      onRead(useIsToasterMounted());
-
-      return createElement('div', null, 'probe');
-    }
-
-    const singleNav = {
-      kind: 'single' as const,
-      area: {
-        id: 'runs',
-        label: 'Runs',
-        icon: createElement('span', { 'aria-hidden': true }, 'R'),
-        href: '/runs',
-        groups: [{ links: [{ id: 'runs', label: 'Runs', href: '/runs', isSelected: true }] }],
-      },
+  await test('Shell and focused routes show each error once and yield to a custom host when hidden', async (context) => {
+    const { AppShell, MechaneApp } = await import('../packages/layout/src/index.ts');
+    const { Toaster, toast } = await import('../packages/feedback/src/index.ts');
+    const { render } = dom(context);
+    const area = {
+      id: 'runs',
+      label: 'Runs',
+      icon: createElement('span', null, 'R'),
+      href: '/runs',
+      groups: [{ links: [{ id: 'runs', label: 'Runs', href: '/runs', isSelected: true }] }],
     };
-
-    renderToStaticMarkup(
-      createElement(AppShell, {
-        appName: 'Arena',
-        navigation: singleNav,
-        children: createElement(ToasterProbe, {
-          onRead: (mounted) => {
-            mountedInsideDefaultShell = mounted;
-          },
-        }),
+    const children = createElement(Toaster, { containerAriaLabel: 'Custom' });
+    const regions = () => [...document.querySelectorAll('section[aria-label]')].map((region) => region.ariaLabel);
+    render(createElement(AppShell, { appName: 'Arena', navigation: { kind: 'single', area }, children }));
+    flushSync(() => {
+      toast.error({ id: 'refresh', title: 'Refresh failed', shouldPersist: true });
+    });
+    context.after(() => toast.dismiss({ id: 'refresh' }));
+    assert.deepEqual(regions(), ['Notifications']);
+    assert.match(document.querySelector('[aria-label="Notifications"]')!.textContent, /Refresh failed/);
+    render(
+      createElement(MechaneApp, {
+        name: 'Arena',
+        areas: [area],
+        route: { key: 'focus', areaId: null, title: 'Run' },
+        children,
       }),
     );
-
-    assert.equal(
-      mountedInsideDefaultShell,
-      true,
-      'AppShell must provide ToasterMountedContext value={true} around children so nested default Toasters deduplicate',
+    assert.deepEqual(regions(), ['Notifications']);
+    render(
+      createElement(AppShell, { appName: 'Arena', navigation: { kind: 'single', area }, hideToaster: true, children }),
     );
-
-    renderToStaticMarkup(
-      createElement(AppShell, {
-        appName: 'Arena',
-        navigation: singleNav,
-        hideToaster: true,
-        children: createElement(ToasterProbe, {
-          onRead: (mounted) => {
-            mountedInsideHiddenShell = mounted;
-          },
-        }),
-      }),
-    );
-
-    assert.equal(
-      mountedInsideHiddenShell,
-      false,
-      'AppShell with hideToaster={true} must leave ToasterMountedContext false so a child Toaster can mount',
-    );
-
-    const appShellSource = readFileSync(resolve(REPO_ROOT, 'packages/layout/src/app-shell.tsx'), 'utf8');
-
-    assert.match(appShellSource, /<ToasterMountedContext value=\{hasMountedToaster\}>/);
-    assert.match(appShellSource, /\{!hideToaster && !isToasterMountedInAncestor && <Toaster \/>\}/);
+    assert.deepEqual(regions(), ['Custom']);
   });
 
   await test('WorkspacePage applies Surface auto-bleed and suppresses sole chart title inside named tabs', async () => {

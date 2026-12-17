@@ -32,8 +32,10 @@ export function dom(context: TestContext) {
   }
   win.Element.prototype.getAnimations = () => [];
   win.ResizeObserver = Observer;
+  win.matchMedia ??= (media) => Object.assign(new win.EventTarget(), { media, matches: false }) as MediaQueryList;
   const keys = [
     'window',
+    'matchMedia',
     'DOMRect',
     'document',
     'Node',

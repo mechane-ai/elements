@@ -225,18 +225,4 @@ await describe('Stage 2A foundation contracts and ReadView hardening', async () 
     assert.match(asyncRegionSource, /data-mechane-read-state=\{resolvedReadState\}/);
     assert.match(asyncRegionSource, /'data-mechane-resource-key': props\.resourceKey/);
   });
-
-  await test('Toaster shares ToasterMountedContext and deduplicates default mounts', () => {
-    const toasterContextSource = readFileSync(
-      resolve(REPO_ROOT, 'packages/foundations/src/toaster-context.tsx'),
-      'utf8',
-    );
-    const toastSource = readFileSync(resolve(REPO_ROOT, 'packages/feedback/src/toast.tsx'), 'utf8');
-
-    assert.match(toasterContextSource, /export const ToasterMountedContext = createContext<boolean>\(false\)/);
-    assert.match(toasterContextSource, /export function useIsToasterMounted\(\): boolean/);
-    assert.match(toasterContextSource, /export function useDefaultToasterOwnership/);
-    assert.match(toastSource, /useIsToasterMounted\(\)/);
-    assert.match(toastSource, /useDefaultToasterOwnership/);
-  });
 });

@@ -1,12 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { LoadingScope } from '../../feedback/src/async-region.tsx';
-import { Toaster } from '../../feedback/src/toast.tsx';
+import { DefaultToasterScope } from '../../feedback/src/toast.tsx';
 import type { SyncVoid } from '../../foundations/src/action.ts';
 import type { TwoOrMore } from '../../foundations/src/page-types.ts';
 import { ThemeProvider } from '../../foundations/src/theme.tsx';
 import type { ThemePreference } from '../../foundations/src/theme.tsx';
-import { ToasterMountedContext, useIsToasterMounted } from '../../foundations/src/toaster-context.tsx';
 import { AppShell } from './app-shell.tsx';
 import type { AppArea, ShellAccountFooter, ShellNavigation, ShellScopeSwitcher } from './app-shell.tsx';
 
@@ -79,7 +78,6 @@ function MechaneAppInner<AreaId extends string, ScopeValue extends string>({
   children,
 }: Omit<MechaneAppProps<AreaId, ScopeValue>, 'theme'>): ReactNode {
   const [resolvedPageTitle, setResolvedPageTitle] = useState<string | null>(null);
-  const isToasterMountedInAncestor = useIsToasterMounted();
 
   const setPageTitle = useCallback((next: string | null) => {
     setResolvedPageTitle(next);
@@ -107,10 +105,9 @@ function MechaneAppInner<AreaId extends string, ScopeValue extends string>({
   if (route.areaId === null) {
     return (
       <MechaneAppContext value={contextValue}>
-        <ToasterMountedContext value={true}>
+        <DefaultToasterScope>
           <LoadingScope identity={route.key}>{children}</LoadingScope>
-          {!isToasterMountedInAncestor && <Toaster />}
-        </ToasterMountedContext>
+        </DefaultToasterScope>
       </MechaneAppContext>
     );
   }

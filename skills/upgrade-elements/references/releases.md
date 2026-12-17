@@ -2,6 +2,11 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.145.5
+
+`AppShell` and `MechaneApp` now show notifications on both standard and focused pages.
+Keep `hideToaster` on `AppShell` if your application supplies its own notification region.
+
 ## 0.145.4
 
 Chart readouts now stay visible when the pointer moves within a mark, including a scatter point.

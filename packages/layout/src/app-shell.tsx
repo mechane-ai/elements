@@ -1,11 +1,10 @@
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Toaster } from '../../feedback/src/toast.tsx';
+import { DefaultToasterScope } from '../../feedback/src/toast.tsx';
 import type { SyncVoid } from '../../foundations/src/action.ts';
 import { headerStyles } from '../../foundations/src/header-styles.ts';
 import type { TwoOrMore } from '../../foundations/src/page-types.ts';
-import { ToasterMountedContext, useIsToasterMounted } from '../../foundations/src/toaster-context.tsx';
 import { colors, pageGeometry, typography } from '../../foundations/src/tokens.stylex.ts';
 import { isCurrentPageClick, SkipLink } from '../../navigation/src/index.ts';
 import { Drawer } from '../../overlays/src/drawer.tsx';
@@ -292,8 +291,6 @@ export function AppShell<Id extends string = string, ScopeValue extends string =
   hideToaster = false,
   shouldFocus = false,
 }: AppShellProps<Id, ScopeValue>): ReactNode {
-  const isToasterMountedInAncestor = useIsToasterMounted();
-  const hasMountedToaster = isToasterMountedInAncestor || !hideToaster;
   const hasBottomBar = bottomBar !== undefined && bottomBar !== null && typeof bottomBar !== 'boolean';
   const { activeArea, railAreas } = validateAndResolveArea(navigation);
   const hasRail = railAreas !== null;
@@ -377,7 +374,7 @@ export function AppShell<Id extends string = string, ScopeValue extends string =
       }}
     >
       {!hideSkipLink && <SkipLink href={`#${mainId}`}>{skipLinkLabel}</SkipLink>}
-      <ToasterMountedContext value={hasMountedToaster}>
+      <DefaultToasterScope disabled={hideToaster}>
         <div data-mechane-shell="" data-mechane-active-area={activeArea.id} {...stylex.props(styles.shell)}>
           <div {...stylex.props(styles.workspace, hasBottomBar && styles.aboveBar)}>
             {hasRail && (
@@ -471,8 +468,7 @@ export function AppShell<Id extends string = string, ScopeValue extends string =
             </Sidebar>
           </Drawer.Popup>
         </Drawer.Root>
-        {!hideToaster && !isToasterMountedInAncestor && <Toaster />}
-      </ToasterMountedContext>
+      </DefaultToasterScope>
     </SidebarContext.Provider>
   );
 }

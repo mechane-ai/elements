@@ -11,7 +11,11 @@ import { CircleCheck, CircleX, Info, LoaderCircle, TriangleAlert, X } from 'luci
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { conditions, layers } from '../../foundations/src/constants.stylex.ts';
-import { useDefaultToasterOwnership, useIsToasterMounted } from '../../foundations/src/toaster-context.tsx';
+import {
+  ToasterMountedContext,
+  useDefaultToasterOwnership,
+  useIsToasterMounted,
+} from '../../foundations/src/toaster-context.tsx';
 import { colors, controls, motion, radii, shadows, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 import { notificationQueues } from './notifications.ts';
 
@@ -179,6 +183,23 @@ const statusIcons = {
   error: { Icon: CircleX, tone: styles.error },
   loading: { Icon: LoaderCircle, tone: styles.neutral },
 };
+
+export function DefaultToasterScope({
+  children,
+  disabled = false,
+}: {
+  readonly children: ReactNode;
+  readonly disabled?: boolean;
+}): ReactNode {
+  const inherited = useIsToasterMounted();
+
+  return (
+    <>
+      <ToasterMountedContext value={inherited || !disabled}>{children}</ToasterMountedContext>
+      {!disabled && !inherited && <Toaster />}
+    </>
+  );
+}
 
 export type ToasterProps = {
   readonly id?: string;
