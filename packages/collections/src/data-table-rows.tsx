@@ -43,6 +43,7 @@ import type {
   TableResultsApi,
   TableResultStatus,
 } from './table-results.tsx';
+import { TableRowAnchor } from './table-row-anchor.ts';
 import { useEndReached } from './use-end-reached.ts';
 
 const features = tableFeatures({});
@@ -374,11 +375,13 @@ export function TableRows<Row extends object>({
     findTrigger(id)?.click();
   });
 
+  const rowModel = table.getRowModel();
   const rendered =
     window === undefined
-      ? table.getRowModel().rows.map((row, index) => ({ row, index, spacerHeight: 0 }))
+      ? rowModel.rows.map((row) => ({ row, windowIndex: undefined, spacerHeight: 0 }))
       : rowWindow.items.flatMap((item, position, items) => {
-          const row = table.getRowModel().rows[item.index];
+          // The window refreshes after commit. Keep its rows mounted by ID and measure them at its own indexes.
+          const row = rowModel.rowsById[item.key];
           const previous = items[position - 1];
 
           if (row === undefined) {
@@ -387,7 +390,7 @@ export function TableRows<Row extends object>({
 
           const previousEnd = previous === undefined ? 0 : previous.start + previous.size;
 
-          return [{ row, index: item.index, spacerHeight: item.start - previousEnd }];
+          return [{ row, windowIndex: item.index, spacerHeight: item.start - previousEnd }];
         });
 
   const validHoveredId = rendered.some(({ row }) => row.id === hoveredId) ? hoveredId : undefined;
@@ -494,13 +497,15 @@ export function TableRows<Row extends object>({
             }
           }}
         >
-          {rendered.map(({ row, index, spacerHeight }) => {
+          {rendered.map(({ row, windowIndex, spacerHeight }) => {
+            const { index } = row;
             const rowIsActionable = actionableRows[index] === true;
 
             return (
               <Fragment key={row.id}>
                 {spacerHeight > 0 && (
-                  <tr aria-hidden="true">
+                  // Without the preceding row's collapsed border, the next row measures half a pixel shorter.
+                  <tr aria-hidden="true" {...stylex.props(rowSizing === 'content' && styles.rowDivider)}>
                     <td colSpan={columnCount} {...stylex.props(styles.spacer(spacerHeight))} />
                   </tr>
                 )}
@@ -508,7 +513,7 @@ export function TableRows<Row extends object>({
                   data-index={index}
                   data-row-id={row.id}
                   aria-rowindex={window === undefined ? undefined : index + 2}
-                  ref={window === undefined || rowSizing === 'fixed' ? undefined : rowWindow.measure(index)}
+                  ref={windowIndex === undefined || rowSizing === 'fixed' ? undefined : rowWindow.measure(windowIndex)}
                   onPointerMove={(event) => {
                     if (event.pointerType === 'mouse') {
                       setHoveredId(row.id);
@@ -533,6 +538,7 @@ export function TableRows<Row extends object>({
                   }}
                   {...stylex.props(
                     styles.row,
+                    styles.rowDivider,
                     isCompactDensity && styles.rowCompact,
                     rowIsActionable && styles.actionable,
                     (selectedIds?.has(row.id) === true || activeRowId === row.id) && styles.selected,
@@ -680,6 +686,9 @@ export function TableRows<Row extends object>({
         )}
       >
         {tableElement}
+        {focusRowId !== undefined && (
+          <TableRowAnchor viewport={viewport} isVirtualized={isVirtualized} rowId={focusRowId} />
+        )}
         {window !== undefined && <div aria-hidden {...stylex.props(styles.sizer(headerHeight + rowWindow.size))} />}
         <div
           ref={endElement}

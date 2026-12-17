@@ -111,10 +111,8 @@ export const tableStyles = stylex.create({
     },
   },
   sortIcon: { flexShrink: 0 },
-  row: {
-    'position': 'relative',
-    'isolation': 'isolate',
-    'height': tableGeometry.rowHeight,
+  row: { position: 'relative', isolation: 'isolate', height: tableGeometry.rowHeight },
+  rowDivider: {
     'borderBottomWidth': 1,
     'borderBottomStyle': 'solid',
     'borderBottomColor': colors.line,

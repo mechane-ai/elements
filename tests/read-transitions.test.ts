@@ -48,3 +48,40 @@ test('a pending data-dependent page heading has a name without an extra loading 
   render(h(WorkspacePage<string>, { title, body, read: { status: 'ready', resourceKey, data: 'Activity' } }));
   assert.equal(get('h1').textContent, 'Activity');
 });
+
+test('a table refresh keeps the restored row at the position the reader scrolled to', async (context) => {
+  const { DataTable, tableColumns } = await import('../packages/collections/src/index.ts');
+  const { render, get } = dom(context);
+  const rows = Array.from({ length: 20 }, (_, index) => ({ id: String(index) }));
+  const show = (items: typeof rows) =>
+    render(
+      h(DataTable<{ id: string }>, {
+        caption: 'Records',
+        query: { mode: 'static', reason: 'All records are visible' },
+        columns: [tableColumns.primary<{ id: string }>({ id: 'id', label: 'Record', text: (row) => row.id })],
+        rows: items,
+        getRowId: (row) => row.id,
+        rowAction: { kind: 'navigation', href: (row) => '/record/' + row.id },
+        empty: 'No records',
+        focusRowId: '2',
+        window: { height: 240 },
+      }),
+    );
+
+  show(rows);
+  const viewport = get('[role=region]');
+  const action = get('a[href="/record/2"]');
+  const row = action.closest('tr')!;
+  Object.defineProperty(viewport, 'clientHeight', { value: 240 });
+  viewport.getBoundingClientRect = () => new DOMRect(0, 60, 300, 240);
+  row.getBoundingClientRect = () =>
+    new DOMRect(0, 100 + (Number(row.getAttribute('aria-rowindex')) - 2) * 48 - viewport.scrollTop, 300, 48);
+  await new Promise(requestAnimationFrame);
+  assert.equal(document.activeElement, action);
+
+  viewport.scrollTop = 30;
+  const top = row.getBoundingClientRect().top;
+  show([...rows.map(({ id }) => ({ id: 'new' + id })), ...rows]);
+  assert.equal(row.getBoundingClientRect().top, top);
+  assert.equal(document.activeElement, action);
+});
