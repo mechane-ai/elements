@@ -5,8 +5,12 @@ import { ToolbarButton, ToolbarInput } from '@ui-sdk/react/toolbar';
 import { ListFilter, Search, X } from 'lucide-react';
 import { Children, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconButton } from '../../core/src/index.ts';
+import { PendingChrome } from '../../feedback/src/async-region.tsx';
+import { ButtonPlaceholder, FieldPlaceholder } from '../../feedback/src/control-placeholders.tsx';
 import { Input } from '../../forms/src/index.ts';
+import { useTabBarActionsSlot } from '../../foundations/src/tab-bar-actions-context.tsx';
 import { spacing } from '../../foundations/src/tokens.stylex.ts';
 import { Popover } from '../../overlays/src/index.ts';
 import { FilterChips } from './collection-controls.tsx';
@@ -40,6 +44,38 @@ const styles = stylex.create({
   contents: { display: 'contents' },
   popup: { width: 320, maxWidth: 'calc(100vw - 32px)' },
 });
+
+// The tab bar can wrap its controls onto another line outside the page's loading region.
+export function PendingTabControls({
+  find,
+  hasFilters,
+}: {
+  readonly find: 'button' | 'field' | undefined;
+  readonly hasFilters: boolean;
+}): ReactNode {
+  const slot = useTabBarActionsSlot();
+  if (slot === null || (find === undefined && !hasFilters)) {
+    return null;
+  }
+
+  return createPortal(
+    <span aria-hidden inert>
+      <PendingChrome>
+        <span {...stylex.props(styles.controls)}>
+          {find === 'button' && <ButtonPlaceholder isIconOnly />}
+          {find === 'field' && (
+            <span {...stylex.props(styles.find)}>
+              <FieldPlaceholder xstyle={styles.input} />
+              <ButtonPlaceholder isIconOnly />
+            </span>
+          )}
+          {hasFilters && <ButtonPlaceholder isIconOnly />}
+        </span>
+      </PendingChrome>
+    </span>,
+    slot,
+  );
+}
 
 export type CollectionControlsProps = {
   readonly label?: string;

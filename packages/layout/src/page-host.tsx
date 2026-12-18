@@ -733,6 +733,25 @@ export function renderFactList(facts: ReadonlyArray<ResolvedFact>): ReactNode {
   );
 }
 
+function renderIdentityPlaceholder(hasStatus: boolean, factCount: number): ReactNode {
+  if (!hasStatus && factCount === 0) {
+    return null;
+  }
+
+  return (
+    <div data-mechane-identity-band="" {...stylex.props(styles.identityBand, styles.factValue)}>
+      {hasStatus && <SkeletonText width={96} />}
+      {factCount > 0 && (
+        <div {...stylex.props(styles.factList)}>
+          {Array.from({ length: factCount }, (_, index) => (
+            <SkeletonText key={index} width={index === 0 ? 112 : 56} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function renderIdentityBand<Data>(
   status: StatusSpec | null | undefined,
   facts: ReadonlyArray<Fact<Data>> | undefined,
@@ -784,7 +803,7 @@ function renderSingleBodyContent<Data, Kind extends SurfaceKind>({
   readonly data: Data | undefined;
   readonly isColdLoading: boolean;
   readonly isStaleOrFailed: boolean;
-  readonly status: StatusSpec | null | undefined;
+  readonly status: Value<Data, StatusSpec | null> | undefined;
   readonly alert: AlertSpec | null | undefined;
   readonly owner: 'page' | 'tab';
   readonly surfaceId: string;
@@ -793,8 +812,10 @@ function renderSingleBodyContent<Data, Kind extends SurfaceKind>({
   const surfaceRecord = resolveSurfaceRecord(single.surface);
   const summaryRecord = single.summary !== undefined ? resolveSurfaceRecord(single.summary) : null;
   const propertiesRecord = single.properties !== undefined ? resolveSurfaceRecord(single.properties) : null;
-  const hasFacts = single.facts !== undefined && single.facts.length > 0;
-  const hasIdentityAboveSurface = (status !== undefined && status !== null) || hasFacts || summaryRecord !== null;
+  const resolvedStatus = isColdLoading || status === undefined ? undefined : resolveValue(status, data as Data);
+  const hasStatus = (isColdLoading ? status : resolvedStatus) != null;
+  const factCount = single.facts?.length ?? 0;
+  const hasIdentityAboveSurface = hasStatus || factCount > 0 || summaryRecord !== null;
   const isTabSoleSurface = owner === 'tab' && !hasIdentityAboveSurface && propertiesRecord === null;
 
   const hostContext: SurfaceHostContext = {
@@ -829,7 +850,9 @@ function renderSingleBodyContent<Data, Kind extends SurfaceKind>({
     </ChartHeaderOwnerContext>
   );
 
-  const identityNode = isColdLoading ? null : renderIdentityBand(status, single.facts, data as Data, isStaleOrFailed);
+  const identityNode = isColdLoading
+    ? renderIdentityPlaceholder(hasStatus, factCount)
+    : renderIdentityBand(resolvedStatus, single.facts, data as Data, isStaleOrFailed);
   const alertNode =
     !isColdLoading && alert !== undefined && alert !== null ? (
       <div data-mechane-alert-band="" {...stylex.props(styles.alertBand)}>
@@ -948,7 +971,6 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
   const resolvedActions = !canRenderReady || actions === undefined ? undefined : resolveValue(actions, readyData);
   const resolvedIdentityStatus =
     !canRenderReady || identityStatus === undefined ? undefined : resolveValue(identityStatus, readyData);
-  const resolvedStatus = !canRenderReady || status === undefined ? undefined : resolveValue(status, readyData);
   const resolvedAlert = !canRenderReady || alert === undefined ? undefined : resolveValue(alert, readyData);
 
   const activeSingleBody =
@@ -1174,7 +1196,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         data: undefined,
         isColdLoading: true,
         isStaleOrFailed: false,
-        status: undefined,
+        status,
         alert: undefined,
         owner: 'tab',
         surfaceId: `${baseId}-${activeTab.id}`,
@@ -1186,7 +1208,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         data: readyData,
         isColdLoading: false,
         isStaleOrFailed,
-        status: resolvedStatus,
+        status,
         alert: resolvedAlert,
         owner: 'tab',
         surfaceId: `${baseId}-${activeTab.id}`,
@@ -1244,7 +1266,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         data: undefined,
         isColdLoading: true,
         isStaleOrFailed: false,
-        status: undefined,
+        status,
         alert: undefined,
         owner: 'tab',
         surfaceId: `${baseId}-${activeTab.id}`,
@@ -1256,7 +1278,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
         data: readyData,
         isColdLoading: false,
         isStaleOrFailed,
-        status: resolvedStatus,
+        status,
         alert: resolvedAlert,
         owner: 'tab',
         surfaceId: `${baseId}-${activeTab.id}`,
@@ -1296,7 +1318,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
       data: undefined,
       isColdLoading: true,
       isStaleOrFailed: false,
-      status: undefined,
+      status,
       alert: undefined,
       owner: 'page',
       surfaceId: `${baseId}-surface`,
@@ -1307,7 +1329,7 @@ export function PageHost<Data, Kind extends SurfaceKind, TabId extends string = 
       data: readyData,
       isColdLoading: false,
       isStaleOrFailed,
-      status: resolvedStatus,
+      status,
       alert: resolvedAlert,
       owner: 'page',
       surfaceId: `${baseId}-surface`,

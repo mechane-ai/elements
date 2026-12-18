@@ -24,9 +24,11 @@ import { Metric, MetricGrid } from './metrics.tsx';
 import type { MetricChange } from './metrics.tsx';
 import type { AtomicTableQuery, CollectionQueryFilters } from './query-codec.ts';
 import type { CollectionBulkAction } from './selection.ts';
+import { atomicTableControls } from './table-query.tsx';
 import type { ControlledTableQuery, LocalTableQuery } from './table-query.tsx';
 import type { DataTableSortDetails, TableResultStatus } from './table-results.tsx';
 import type { DataTableSort } from './table-sort.ts';
+import { PendingTabControls } from './use-collection-controls.tsx';
 
 export type CollectionSurfaceSource<ParentData, Row> =
   | { readonly data: Value<ParentData, ReadonlyArray<Row>>; readonly read?: never }
@@ -78,6 +80,16 @@ const DEFAULT_LOCAL_QUERY: LocalTableQuery<never> = {
   search: { reason: 'Read-only collection without search' },
   filters: { reason: 'Read-only collection without filters' },
 };
+
+function pendingControls<Row, Filters extends CollectionQueryFilters>(query: CollectionSurfaceQuery<Row, Filters>) {
+  const { search, filters } = query.mode === 'atomic' ? atomicTableControls(query) : query;
+  let find: 'button' | 'field' | undefined;
+  if (search !== undefined && !('reason' in search)) {
+    find = typeof search === 'function' || search.value.length === 0 ? 'button' : 'field';
+  }
+
+  return <PendingTabControls find={find} hasFilters={Array.isArray(filters) && filters.length > 0} />;
+}
 
 /**
  * Creates a full-bleed opaque `Surface<'collection', ParentData>`.
@@ -150,15 +162,18 @@ export function collectionSurface<
       return <Section {...sectionProps} />;
     },
     renderPlaceholder: () => (
-      <DataTablePlaceholder
-        caption={caption}
-        columns={spec.columns}
-        hasSelectionColumn={spec.selectedIds !== undefined}
-        {...(spec.hideHeaders !== undefined && { hideHeaders: spec.hideHeaders })}
-        {...(spec.placeholderRows !== undefined && { rows: spec.placeholderRows })}
-        {...(spec.rowSizing !== undefined && { rowSizing: spec.rowSizing })}
-        {...(spec.density !== undefined && { density: spec.density })}
-      />
+      <>
+        {spec.query !== undefined && pendingControls(spec.query)}
+        <DataTablePlaceholder
+          caption={caption}
+          columns={spec.columns}
+          hasSelectionColumn={spec.selectedIds !== undefined}
+          {...(spec.hideHeaders !== undefined && { hideHeaders: spec.hideHeaders })}
+          {...(spec.placeholderRows !== undefined && { rows: spec.placeholderRows })}
+          {...(spec.rowSizing !== undefined && { rowSizing: spec.rowSizing })}
+          {...(spec.density !== undefined && { density: spec.density })}
+        />
+      </>
     ),
   });
 }
