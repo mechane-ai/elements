@@ -52,7 +52,7 @@ export type VerifyViolation = {
 export type VerifyReport = { readonly isPassed: boolean; readonly violations: ReadonlyArray<VerifyViolation> };
 
 export type VerifyOptions = {
-  /** Maximum outermost content blocks allowed in the active viewport/tab (default: 2). */
+  /** Maximum outermost content blocks in each visible page, pane or rail (default: 2). */
   readonly maxBlocks?: number | undefined;
   /** Maximum edge delta in CSS pixels for full-bleed and alignment checks (default: 2). */
   readonly edgeTolerancePx?: number | undefined;
@@ -441,8 +441,12 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
           .filter(isVisible)
           .flatMap((node): ReadonlyArray<VerifyViolation> => {
             const rect = node.getBoundingClientRect();
-            const leftDelta = Math.abs(rect.left - mainRect.left);
-            const rightDelta = Math.abs(rect.right - mainRect.right);
+            const column = node.parentElement?.closest(
+              '[data-mechane-primary-column], [data-mechane-surface-owner="workbench"], [data-mechane-inspector], [data-mechane-pane-id]',
+            );
+            const bounds = column?.getBoundingClientRect() ?? mainRect;
+            const leftDelta = Math.abs(rect.left - bounds.left);
+            const rightDelta = Math.abs(rect.right - bounds.right);
 
             if (leftDelta <= args.edgeTolerancePx && rightDelta <= args.edgeTolerancePx) {
               return [];
@@ -479,14 +483,19 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
           return !Array.from(element.querySelectorAll('[data-mechane-surface]')).some(isVisible);
         });
 
-  const totalBlocks = outermostSurfaces.length + fallbackBlocks.length;
+  const blocksByRegion = new Map<Element | null, number>();
+  for (const block of [...outermostSurfaces, ...fallbackBlocks]) {
+    const region = block.closest('aside[data-mechane-surface-owner], [data-mechane-inspector], [data-mechane-pane-id]');
+    blocksByRegion.set(region, (blocksByRegion.get(region) ?? 0) + 1);
+  }
+  const mostBlocks = Math.max(0, ...blocksByRegion.values());
 
   const blockViolations: ReadonlyArray<VerifyViolation> =
-    totalBlocks > args.maxBlocks
+    mostBlocks > args.maxBlocks
       ? [
           {
             code: 'too-many-blocks',
-            message: `Active view renders ${totalBlocks} top-level blocks (max ${args.maxBlocks}). Move additional views into WorkspacePage tabs or separate sidebar routes.`,
+            message: `A single region renders ${mostBlocks} top-level blocks (max ${args.maxBlocks}). Move additional views into WorkspacePage tabs or separate sidebar routes.`,
           },
         ]
       : [];
@@ -1184,12 +1193,12 @@ function runDomChecks(args: BrowserCheckArgs): ReadonlyArray<VerifyViolation> {
             }
           }
 
-          const OWNED_LEAF_SELECTOR =
-            '[data-mechane-block], [data-mechane-surface-owner], [data-mechane-surface], [data-mechane-identity-band], [data-mechane-alert-band], [data-mechane-toolbar], [data-mechane-tab-bar], [data-mechane-table], [data-mechane-chart], [data-mechane-details], [data-mechane-placeholder], [data-mechane-skeleton], [data-mechane-sr-only], [role="alert"], [aria-busy="true"]';
+          const OWNED_CONTENT_SELECTOR =
+            '[data-mechane-block], [data-mechane-surface-owner], [data-mechane-surface], [data-mechane-identity-band], [data-mechane-alert-band], [data-mechane-focus-header], [data-mechane-toolbar], [data-mechane-tab-bar], [data-mechane-table], [data-mechane-chart], [data-mechane-details], [data-mechane-placeholder], [data-mechane-skeleton], [role="alert"], [aria-busy="true"]';
+          const OWNED_LEAF_SELECTOR = OWNED_CONTENT_SELECTOR + ', [data-mechane-sr-only]';
           const PAGE_SLOT_SELECTOR =
             '[role="tabpanel"], [data-mechane-tab-panel], [data-mechane-page-body], [data-page-viewport], [data-mechane-read-state]';
-          const OWNED_DESCENDANT_SELECTOR =
-            '[data-mechane-page], [data-mechane-block], [data-mechane-surface-owner], [data-mechane-surface], [data-mechane-identity-band], [data-mechane-alert-band], [data-mechane-toolbar], [data-mechane-tab-bar], [data-mechane-table], [data-mechane-chart], [data-mechane-details], [data-mechane-placeholder], [data-mechane-skeleton], [role="alert"], [aria-busy="true"]';
+          const OWNED_DESCENDANT_SELECTOR = OWNED_CONTENT_SELECTOR + ', [data-mechane-page]';
 
           function hasVisibleElementContent(element: Element): boolean {
             return (

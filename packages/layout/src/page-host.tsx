@@ -901,7 +901,9 @@ function renderSingleBodyContent<Data, Kind extends SurfaceKind>({
       {alertNode}
       {summaryNode}
       <div {...stylex.props(styles.splitLayout)}>
-        <div {...stylex.props(styles.primaryColumn)}>{wrappedSurface}</div>
+        <div data-mechane-primary-column="" {...stylex.props(styles.primaryColumn)}>
+          {wrappedSurface}
+        </div>
         <aside
           aria-label="Properties"
           data-mechane-surface-owner={owner}

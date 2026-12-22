@@ -308,7 +308,7 @@ export function FocusPage<Data = void, Label extends string = string>(props: Foc
     <main id="main" tabIndex={-1} data-mechane-page="focus" {...stylex.props(styles.page)}>
       <div {...stylex.props(styles.content)}>
         {hasHeader ? (
-          <div {...stylex.props(styles.header)}>
+          <div data-mechane-focus-header="" {...stylex.props(styles.header)}>
             {title !== undefined ? (
               resolvedTitle === null ? (
                 <PendingChrome>
