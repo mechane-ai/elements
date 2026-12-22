@@ -5,7 +5,7 @@ import { RouteLink } from '../../../core/src/index.ts';
 import { Skeleton } from '../../../feedback/src/skeleton.tsx';
 import { chartToneColors } from '../../../foundations/src/chart-tones.ts';
 import { conditions } from '../../../foundations/src/constants.stylex.ts';
-import { colors, controls, motion, radii, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
+import { colors, controls, radii, spacing, typography } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartData } from '../chart-data.tsx';
 import { ChartReadout } from '../chart-frame.tsx';
 import { useLinkedInspection } from '../chart-link.tsx';
@@ -91,11 +91,6 @@ const styles = stylex.create({
   },
   canvas: (width: number, height: number) => ({ position: 'relative', width, height }),
   svg: { position: 'absolute', inset: 0, display: 'block', pointerEvents: 'none' },
-  transition: {
-    transitionProperty: 'opacity',
-    transitionDuration: { 'default': motion.duration, '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: motion.easing,
-  },
   group: { fill: colors.canvas, stroke: colors.line, strokeWidth: 1 },
   groupAccent: (color: string) => ({ stroke: color, strokeWidth: 2 }),
   groupLabel: {
@@ -316,7 +311,7 @@ function PipelineEdgeSvg({
       : `${placed.source.stage.label} → ${placed.target.stage.label}: ${placed.edge.label}`;
 
   return (
-    <g {...stylex.props(styles.transition, isDimmed && styles.dim)}>
+    <g {...stylex.props(isDimmed && styles.dim)}>
       <path
         d={placed.path}
         markerEnd={`url(#${markerUrl})`}
@@ -543,10 +538,7 @@ export function PipelineDiagram(props: PipelineDiagramProps): ReactNode {
                           lineage === undefined || placed.stageIds.some((stageId) => lineage.stageIds.has(stageId));
 
                         return (
-                          <g
-                            key={placed.group.id}
-                            {...stylex.props(styles.transition, isHighlighting && !isGroupLit && styles.groupDim)}
-                          >
+                          <g key={placed.group.id} {...stylex.props(isHighlighting && !isGroupLit && styles.groupDim)}>
                             <rect
                               x={placed.x}
                               y={placed.y}
@@ -708,7 +700,6 @@ function PipelineStageCard({
       title={accessibleLabel}
       {...stylex.props(
         styles.stage,
-        styles.transition,
         styles.stagePosition(placed.x, placed.y),
         styles.stageSize(placed.width, placed.height),
         styles.stageTone(chartToneColors[placed.tone]),

@@ -12,41 +12,32 @@ import type { OpenProps } from './overlay-root.tsx';
 
 const styles = stylex.create({
   popup: {
-    'position': 'fixed',
-    'top': '50%',
-    'left': '50%',
-    'transform': 'translate(-50%, -50%)',
-    'opacity': 1,
-    'zIndex': layers.dialog,
-    'boxSizing': 'border-box',
-    'width': 'min(440px, calc(100vw - 32px))',
-    'maxHeight': 'calc(100dvh - 32px)',
-    'overflowY': 'auto',
-    'overscrollBehavior': 'contain',
-    'padding': spacing.xl,
-    'borderWidth': 1,
-    'borderStyle': 'solid',
-    'borderColor': colors.line,
-    'borderRadius': radii.md,
-    'boxShadow': shadows.popup,
-    'backgroundColor': colors.surface,
-    'color': colors.ink,
-    'fontFamily': typography.fontFamily,
-    'fontWeight': typography.regularWeight,
-    'fontSize': typography.bodySize,
-    'lineHeight': typography.bodyLineHeight,
-    'overflowWrap': 'anywhere',
-    'WebkitFontSmoothing': 'antialiased',
-    'outlineWidth': 0,
-    ':is([data-starting-style], [data-ending-style])': { opacity: 0, transform: 'translate(-50%, -50%) scale(0.98)' },
+    position: 'fixed',
+    top: '50%',
+    left: '50%',
+    transform: 'translate(-50%, -50%)',
+    zIndex: layers.dialog,
+    boxSizing: 'border-box',
+    width: 'min(440px, calc(100vw - 32px))',
+    maxHeight: 'calc(100dvh - 32px)',
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    padding: spacing.xl,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    boxShadow: shadows.popup,
+    backgroundColor: colors.surface,
+    color: colors.ink,
+    fontFamily: typography.fontFamily,
+    fontWeight: typography.regularWeight,
+    fontSize: typography.bodySize,
+    lineHeight: typography.bodyLineHeight,
+    overflowWrap: 'anywhere',
+    WebkitFontSmoothing: 'antialiased',
+    outlineWidth: 0,
   },
-});
-
-type DialogMotion = 'standard' | 'none';
-
-const motionStyles = stylex.create<Record<DialogMotion, stylex.CSSProperties>>({
-  standard: {},
-  none: { transitionDuration: '0ms' },
 });
 
 export function styledDialogParts(parts: {
@@ -55,20 +46,11 @@ export function styledDialogParts(parts: {
   Title: typeof SDK.DialogTitle;
   Description: typeof SDK.DialogDescription;
 }) {
-  function Backdrop({
-    className,
-    style,
-    motion = 'standard',
-    ...props
-  }: ComponentProps<typeof parts.Backdrop> & { readonly motion?: DialogMotion }): ReactNode {
+  function Backdrop({ className, style, ...props }: ComponentProps<typeof parts.Backdrop>): ReactNode {
     return (
       <parts.Backdrop
         {...props}
-        {...mergeStyles<SDK.DialogBackdropState>({
-          className,
-          style,
-          styles: stylex.props(overlayStyles.transition, overlayStyles.backdrop, motionStyles[motion]),
-        })}
+        {...mergeStyles<SDK.DialogBackdropState>({ className, style, styles: stylex.props(overlayStyles.backdrop) })}
       />
     );
   }
@@ -77,12 +59,8 @@ export function styledDialogParts(parts: {
     className,
     style,
     xstyle,
-    motion = 'standard',
     ...props
-  }: ComponentProps<typeof parts.Content> & {
-    readonly xstyle?: PlacementStyle;
-    readonly motion?: DialogMotion;
-  }): ReactNode {
+  }: ComponentProps<typeof parts.Content> & { readonly xstyle?: PlacementStyle }): ReactNode {
     return (
       <QueryFrameContext value={undefined}>
         <parts.Content
@@ -90,13 +68,7 @@ export function styledDialogParts(parts: {
           {...mergeStyles<SDK.DialogContentState>({
             className,
             style,
-            styles: stylex.props(
-              overlayStyles.content,
-              overlayStyles.transition,
-              styles.popup,
-              motionStyles[motion],
-              xstyle,
-            ),
+            styles: stylex.props(overlayStyles.content, styles.popup, xstyle),
           })}
         />
       </QueryFrameContext>

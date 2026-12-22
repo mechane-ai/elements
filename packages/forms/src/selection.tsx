@@ -21,7 +21,7 @@ import type {
 } from '../../foundations/src/control-state.ts';
 import { mergeStyles } from '../../foundations/src/style-composition.ts';
 import type { PlacementStyle } from '../../foundations/src/style-composition.ts';
-import { colors, controls, motion, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
+import { colors, controls, radii, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 
 const GROUP_OUTLINE_WIDTH_PX = 1;
 const SWITCH_TRACK_WIDTH_PX = 36;
@@ -206,20 +206,16 @@ const styles = stylex.create({
   segments: { position: 'relative', isolation: 'isolate' },
   // The UI SDK measures the checked item into these variables. The box moves by transform, so only that animates.
   segmentIndicator: {
-    'position': 'absolute',
-    'zIndex': -1,
-    'top': 0,
-    'left': 0,
-    'width': 'var(--segmented-control-indicator-width)',
-    'height': 'var(--segmented-control-indicator-height)',
-    'transform': 'translate(var(--segmented-control-indicator-left, 0), var(--segmented-control-indicator-top, 0))',
-    'borderRadius': radii.sm,
-    'backgroundColor': colors.canvas,
-    'pointerEvents': 'none',
-    'transitionProperty': 'transform',
-    'transitionTimingFunction': motion.easing,
-    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0s' },
-    ':is([data-activation-direction="none"])': { transitionDuration: '0s' },
+    position: 'absolute',
+    zIndex: -1,
+    top: 0,
+    left: 0,
+    width: 'var(--segmented-control-indicator-width)',
+    height: 'var(--segmented-control-indicator-height)',
+    transform: 'translate(var(--segmented-control-indicator-left, 0), var(--segmented-control-indicator-top, 0))',
+    borderRadius: radii.sm,
+    backgroundColor: colors.canvas,
+    pointerEvents: 'none',
   },
   segment: { ':is([data-checked])': { color: colors.ink } },
 });

@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { conditions, layers } from '../../foundations/src/constants.stylex.ts';
+import { layers } from '../../foundations/src/constants.stylex.ts';
 import { colors, radii, shadows, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 
 export interface FloatingHoverContent {
@@ -21,7 +21,6 @@ interface AnchorRect {
 interface HoverCardState {
   readonly content: FloatingHoverContent;
   readonly rect: AnchorRect;
-  readonly isGliding: boolean;
 }
 
 export interface FloatingHoverCardProps {
@@ -71,12 +70,6 @@ const styles = stylex.create({
     fontSize: typography.captionSize,
     lineHeight: typography.captionLineHeight,
     fontVariantNumeric: 'tabular-nums',
-    willChange: 'transform',
-  },
-  cardGlide: {
-    transitionProperty: 'transform',
-    transitionDuration: { default: '80ms', [conditions.reducedMotion]: '0ms' },
-    transitionTimingFunction: 'ease-out',
   },
   cardTransform: (x: number, y: number) => ({ transform: `translate3d(${x}px, ${y}px, 0)` }),
   primary: {
@@ -119,7 +112,7 @@ function resolveCardPosition(
 
 /**
  * Shared hover/focus controller for dense micro-pips and matrix cells. Bridges gaps with a 90ms leave grace timer,
- * glides smoothly across neighbors once open, and dismisses cleanly on container exit, Escape, or scroll.
+ * moves to a neighbor at once, and dismisses cleanly on container exit, Escape, or scroll.
  */
 export function useFloatingHoverCard(): FloatingHoverController {
   const [state, setState] = useState<HoverCardState | null>(null);
@@ -137,7 +130,7 @@ export function useFloatingHoverCard(): FloatingHoverController {
       clearLeaveTimer();
       const rect = readAnchorRect(anchor);
 
-      setState((previous) => ({ content, rect, isGliding: previous !== null }));
+      setState({ content, rect });
     },
     [clearLeaveTimer],
   );
@@ -241,7 +234,7 @@ export function FloatingHoverCard({ state }: FloatingHoverCardProps): ReactNode 
       data-mechane-hover-card=""
       data-open="true"
       data-placement={placement}
-      {...stylex.props(styles.card, state.isGliding && styles.cardGlide, styles.cardTransform(x, y))}
+      {...stylex.props(styles.card, styles.cardTransform(x, y))}
     >
       <span data-hover-card-primary="" {...stylex.props(styles.primary)}>
         {state.content.primary}

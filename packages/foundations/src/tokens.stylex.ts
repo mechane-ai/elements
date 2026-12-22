@@ -122,11 +122,7 @@ export const reportGeometry = stylex.defineVars({ headerHeight: '36px' });
 
 export const radii = stylex.defineVars({ sm: '4px', md: '6px' });
 
-export const motion = stylex.defineVars({
-  duration: '140ms',
-  easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
-  drawerDuration: '220ms',
-  drawerEasing: 'cubic-bezier(0.32, 0.72, 0, 1)',
-});
+/** For what arrives or changes by itself. Hover, press, selection, opening and closing take no time. */
+export const motion = stylex.defineVars({ duration: '140ms', easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
 
 export const shadows = stylex.defineVars({ popup: '0 4px 16px #00000014', selection: 'inset 2px 0 currentColor' });

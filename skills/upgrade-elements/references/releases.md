@@ -2,6 +2,16 @@
 
 Newer releases appear first. Each section lists what an application must change, then what it may adopt.
 
+## 0.146.0
+
+Hover, press, selection, opening and closing now change at once. Dialogs, disclosures, segmented controls, hover cards,
+chart highlights, status tiles and timeline handles have no transition. Loaders, arriving content, notifications,
+progress values and lessons still move.
+
+- Remove `motion` from `Dialog.Backdrop` and `Dialog.Popup`. No dialog has a transition, so there is nothing to turn off.
+- `motion.drawerDuration` and `motion.drawerEasing` are gone. Nothing used them.
+- A wrapper design system should remove the transitions of its own hover, press and selected states.
+
 ## 0.145.5
 
 `AppShell` and `MechaneApp` now show notifications on both standard and focused pages.

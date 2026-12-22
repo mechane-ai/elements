@@ -231,6 +231,16 @@ axes or colors. If you want to draw an SVG mark, use or request a chart instead.
 - Write one stories file titled `Kits/<Kit name>` with a story per component, one page that composes them and a `States`
   story. Export the components from the kit's `index.ts` and add the entry to `package.json`.
 
+## Motion
+
+Hover, press, focus, selection, opening and closing change in one frame, in both directions. Give them no `transition`,
+and give a menu, dialog, tab or disclosure no entrance or exit. People do these all day, and even a short fade reads as
+lag.
+
+Move what happens by itself or is there to delight: work in progress, content or a notification that arrives, a value
+that changes while someone watches, a lesson that plays. Use the `motion` tokens, and show a still state with reduced
+motion. `tests/motion.test.ts` lists the files that keep a transition. Add one only for a reason of this kind.
+
 ## A teaching part
 
 The teaching layers live in `packages/teaching/src`: `lesson`, `time`, `scene`, `article`, `mdx`, `spec` and `agent`.

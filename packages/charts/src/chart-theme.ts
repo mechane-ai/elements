@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import type { ChartTone } from '../../foundations/src/chart-tones.ts';
-import { colors, controls, motion, typography } from '../../foundations/src/tokens.stylex.ts';
+import { colors, controls, typography } from '../../foundations/src/tokens.stylex.ts';
 import type { ChartMarkShape } from './chart-series-marker.tsx';
 
 export type ChartLegendItem = {
@@ -52,11 +52,6 @@ export const chartStyles = stylex.create({
     strokeWidth: { default: 0, [stylex.when.ancestor(':focus-visible')]: controls.focusWidth },
     strokeDasharray: '4 3',
     vectorEffect: 'non-scaling-stroke',
-  },
-  emphasis: {
-    transitionProperty: 'opacity',
-    transitionDuration: { 'default': motion.duration, '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: motion.easing,
   },
   receded: { opacity: 0.45 },
 });

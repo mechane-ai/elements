@@ -67,7 +67,7 @@ export function LineMark({ d, tone, stroke = 'solid', emphasis = 'normal' }: Lin
     <path
       d={d}
       stroke={toneColor(tone, emphasis)}
-      {...stylex.props(chartStyles.mark, chartStyles.emphasis, styles.line, strokes[stroke], lineEmphasis[emphasis])}
+      {...stylex.props(chartStyles.mark, styles.line, strokes[stroke], lineEmphasis[emphasis])}
     />
   );
 }
@@ -83,20 +83,14 @@ export function AreaMark({ d, tone, emphasis = 'normal', isPale = false }: AreaM
     <path
       d={d}
       fill={toneColor(tone, emphasis)}
-      {...stylex.props(styles.area, isPale && styles.paleArea, chartStyles.emphasis, fillEmphasis[emphasis])}
+      {...stylex.props(styles.area, isPale && styles.paleArea, fillEmphasis[emphasis])}
     />
   );
 }
 
 /** A pale band of uncertainty around a line: an interval, a spread across seeds or a range of runs. */
 export function BandMark({ d, tone, emphasis = 'normal' }: Omit<LineMarkProps, 'stroke'>): ReactNode {
-  return (
-    <path
-      d={d}
-      fill={toneColor(tone, emphasis)}
-      {...stylex.props(styles.band, chartStyles.emphasis, fillEmphasis[emphasis])}
-    />
-  );
+  return <path d={d} fill={toneColor(tone, emphasis)} {...stylex.props(styles.band, fillEmphasis[emphasis])} />;
 }
 
 export type DotMarkProps = MarkState & {
@@ -135,7 +129,6 @@ export function DotMark({
       stroke={isHollow ? color : chartToneOutlines[tone]}
       {...stylex.props(
         chartStyles.outlined,
-        chartStyles.emphasis,
         isHollow && styles.hollow,
         fillEmphasis[emphasis],
         isInspected && chartStyles.inspected,
@@ -186,7 +179,6 @@ export function BarMark({
       stroke={isHollow ? color : chartToneOutlines[tone]}
       {...stylex.props(
         chartStyles.outlined,
-        chartStyles.emphasis,
         isHollow && styles.hollow,
         isHollow && styles.hollowBar,
         fillEmphasis[emphasis],
@@ -253,7 +245,6 @@ export function SymbolMark({
       stroke={isHollow ? color : chartToneOutlines[tone]}
       {...stylex.props(
         chartStyles.outlined,
-        chartStyles.emphasis,
         isHollow && styles.hollow,
         fillEmphasis[emphasis],
         isSelected ? chartStyles.selected : isInspected && chartStyles.inspected,
@@ -292,7 +283,6 @@ export function LinkMark({
         styles.pointerless,
         styles.linkWidth(width),
         strokes[stroke],
-        chartStyles.emphasis,
         fillEmphasis[emphasis],
       )}
     />
@@ -353,7 +343,7 @@ export function IntervalMark({
       x2={x2}
       y2={y2}
       stroke={toneColor(tone, emphasis)}
-      {...stylex.props(styles.interval, chartStyles.emphasis, fillEmphasis[emphasis])}
+      {...stylex.props(styles.interval, fillEmphasis[emphasis])}
     />
   );
 }

@@ -1,19 +1,13 @@
 import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
 import type { ChartTone } from '../../../foundations/src/chart-tones.ts';
-import { motion } from '../../../foundations/src/tokens.stylex.ts';
 import { BarMark } from '../plot/plot-marks.tsx';
 import type { MarkState } from '../plot/plot-marks.tsx';
 import type { BarBucket, BarSeries } from './bar-data.ts';
 
-/** Bars draw at unit height and scale into place, so focusing a series moves them with an interruptible transition. */
+/** Bars draw at unit height and scale into place. */
 const styles = stylex.create({
-  mark: {
-    transformOrigin: '0 0',
-    transitionProperty: 'transform, opacity',
-    transitionDuration: { 'default': motion.duration, '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: motion.easing,
-  },
+  mark: { transformOrigin: '0 0' },
   geometry: (transform: string, opacity: number) => ({ transform, opacity }),
 });
 

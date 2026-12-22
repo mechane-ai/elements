@@ -197,8 +197,8 @@ export function CommandPalette({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger !== undefined && <Dialog.Trigger render={trigger} />}
-      <Dialog.Backdrop motion="none" />
-      <Dialog.Popup motion="none">
+      <Dialog.Backdrop />
+      <Dialog.Popup>
         <div {...stylex.props(styles.content)}>
           <Dialog.Title>{title}</Dialog.Title>
           <Command

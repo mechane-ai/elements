@@ -409,9 +409,6 @@ const styles = stylex.create({
     'fontVariantNumeric': 'tabular-nums',
     'cursor': 'default',
     'overflow': 'hidden',
-    'transitionProperty': 'background-color, box-shadow',
-    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    'transitionTimingFunction': motion.easing,
     'outlineStyle': 'none',
     ':focus-visible': {
       outlineWidth: controls.focusWidth,

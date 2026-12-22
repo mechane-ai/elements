@@ -61,11 +61,10 @@ await describe('0.137.0 continuous floating hover cards on RunProgressMap and St
     assert.ok(html.includes('Alpha · Seed 1 · Win · 14,200 ticks'));
   });
 
-  await test('enforces grace-timer glide, reduced-motion, and token-only styling on FloatingHoverCard', () => {
+  await test('enforces the leave grace timer and token-only styling on FloatingHoverCard', () => {
     const hoverCardSource = readFileSync(resolve(REPO_ROOT, 'packages/core/src/floating-hover-card.tsx'), 'utf8');
 
     assert.match(hoverCardSource, /LEAVE_GRACE_MS = 90/);
-    assert.match(hoverCardSource, /transitionDuration: \{ default: '80ms', \[conditions\.reducedMotion\]: '0ms' \}/);
     assert.match(hoverCardSource, /createPortal/);
     assert.doesNotMatch(hoverCardSource, /#[0-9a-f]{3,8}/i);
   });

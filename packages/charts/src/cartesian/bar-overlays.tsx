@@ -101,7 +101,7 @@ export function BarMarkers({ markers, categoryIds, span, barTop, y, isReceded }:
             });
 
             return (
-              <g key={categoryId} {...stylex.props(chartStyles.emphasis, isReceded(categoryId) && chartStyles.receded)}>
+              <g key={categoryId} {...stylex.props(isReceded(categoryId) && chartStyles.receded)}>
                 {segments.map(({ key, ...segment }) => (
                   <IntervalMark key={key} {...segment} tone={marker.tone ?? 'neutral'} />
                 ))}
@@ -133,7 +133,7 @@ export function BarAnnotations({
         const placed = labelInside({ x: annotation.x, text: annotation.text, left, right });
 
         return (
-          <g key={annotation.id} {...stylex.props(chartStyles.emphasis, annotation.isReceded && chartStyles.receded)}>
+          <g key={annotation.id} {...stylex.props(annotation.isReceded && chartStyles.receded)}>
             <LabelMark x={placed.x} y={annotation.y} anchor={placed.anchor}>
               {annotation.text}
             </LabelMark>

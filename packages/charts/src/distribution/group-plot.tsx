@@ -79,7 +79,6 @@ export function ShapeMark({
       stroke={chartToneOutlines[tone]}
       {...stylex.props(
         chartStyles.outlined,
-        chartStyles.emphasis,
         fills[fill],
         isInspected && chartStyles.inspected,
         isSelected && chartStyles.selected,

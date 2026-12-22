@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import type { PlacementStyle } from '../../foundations/src/style-composition.ts';
-import { chartColors, colors, controls, motion, radii, spacing } from '../../foundations/src/tokens.stylex.ts';
+import { chartColors, colors, controls, radii, spacing } from '../../foundations/src/tokens.stylex.ts';
 
 export type TimelineMarkerTone = 'neutral' | 'positive' | 'warning' | 'negative' | 'accent';
 
@@ -162,18 +162,11 @@ const styles = stylex.create({
     borderRadius: radii.sm,
     backgroundColor: colors.surface,
     pointerEvents: 'none',
-    transitionProperty: 'transform',
-    transitionDuration: { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    transitionTimingFunction: motion.easing,
   },
   thumbHover: {
     transform: { default: 'translate(-50%, -50%)', [conditions.hoverPointer]: 'translate(-50%, -50%) scale(1.12)' },
   },
-  thumbDragging: {
-    backgroundColor: colors.canvas,
-    transform: 'translate(-50%, -50%) scale(1.15)',
-    transitionDuration: '0ms',
-  },
+  thumbDragging: { backgroundColor: colors.canvas, transform: 'translate(-50%, -50%) scale(1.15)' },
   insetOffset: (insetInlineStart: string) => ({ insetInlineStart }),
   railArea: { position: 'relative' },
   markersLayer: {
@@ -211,9 +204,6 @@ const styles = stylex.create({
     ':hover:not(:disabled)': {
       transform: { default: 'translate(-50%, -50%)', [conditions.hoverPointer]: 'translate(-50%, -50%) scale(1.18)' },
     },
-    'transitionProperty': 'transform',
-    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    'transitionTimingFunction': motion.easing,
   },
   markerPip: {
     display: 'block',

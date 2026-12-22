@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { chartToneColors, chartToneOutlines } from '../../../foundations/src/chart-tones.ts';
-import { colors, controls, motion, spacing } from '../../../foundations/src/tokens.stylex.ts';
+import { colors, controls, spacing } from '../../../foundations/src/tokens.stylex.ts';
 import { ChartData } from '../chart-data.tsx';
 import { ChartReadout } from '../chart-frame.tsx';
 import { hasUniqueIds } from '../chart-input.ts';
@@ -52,11 +52,6 @@ const styles = stylex.create({
   node: (color: string, outline: string) => ({ fill: color, stroke: outline, strokeWidth: 1 }),
   lit: { fillOpacity: 0.62 },
   dim: { opacity: 0.2 },
-  transition: {
-    transitionProperty: 'opacity',
-    transitionDuration: { 'default': motion.duration, '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: motion.easing,
-  },
   selected: { stroke: colors.ink, strokeWidth: 2, vectorEffect: 'non-scaling-stroke' },
   interactive: { cursor: 'pointer' },
 });
@@ -334,7 +329,6 @@ export function FlowDiagram(props: FlowDiagramProps): ReactNode {
                             {...stylex.props(
                               hasWidth ? styles.ribbon(color) : styles.thread(color),
                               placed.link.value === null && styles.unavailable,
-                              styles.transition,
                               isLit && hasWidth && styles.lit,
                               isInspecting && !isLit && styles.dim,
                               isSelected && styles.selected,
@@ -352,7 +346,6 @@ export function FlowDiagram(props: FlowDiagramProps): ReactNode {
                         render={<rect x={placed.x} y={placed.y} width={FLOW_NODE_WIDTH_PX} height={placed.height} />}
                         {...stylex.props(
                           styles.node(chartToneColors[placed.tone], chartToneOutlines[placed.tone]),
-                          styles.transition,
                           isInspecting && !isNodeLit(placed) && styles.dim,
                           selected === placed.node.id && styles.selected,
                           onSelectedChange !== undefined && styles.interactive,
@@ -429,12 +422,7 @@ function FlowLabels({
               y={isMiddle ? placed.y - MIDDLE_LABEL_GAP_PX : (centers[index] ?? placed.y)}
               textAnchor={isMiddle ? 'middle' : isFirst ? 'end' : 'start'}
               dominantBaseline={isMiddle ? 'auto' : 'middle'}
-              {...stylex.props(
-                chartStyles.label,
-                chartStyles.haloLabel,
-                styles.transition,
-                !isLit(placed) && styles.dim,
-              )}
+              {...stylex.props(chartStyles.label, chartStyles.haloLabel, !isLit(placed) && styles.dim)}
             >
               <tspan {...stylex.props(chartStyles.strongLabel)}>{name}</tspan> {amount}
             </text>

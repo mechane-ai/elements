@@ -1153,11 +1153,7 @@ export function TraceTimeline({
                         return (
                           <g
                             key={traceLink.id}
-                            {...stylex.props(
-                              chartStyles.emphasis,
-                              styles.linkGroup,
-                              !isEmphasized && styles.linkGroupReceded,
-                            )}
+                            {...stylex.props(styles.linkGroup, !isEmphasized && styles.linkGroupReceded)}
                           >
                             {traceLink.label !== undefined && traceLink.label.length > 0 && (
                               <title>{traceLink.label}</title>

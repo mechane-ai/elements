@@ -65,6 +65,8 @@ Check 360 pixels wide, a tablet width and a wide desktop.
 
 - Switch to the dark theme and open every menu, dialog, popover and tooltip. A portaled panel in the wrong theme means
   the theme is not on the document root.
+- Point at, press, select, open and close every control. Each change is complete in the next frame, on the way in and on
+  the way out. Only loaders, arriving content, notifications, live values and lessons move.
 - Turn on reduced motion. Fades and slides stop, and nothing waits for an animation to finish. A scene lands on its new
   state at once and a `Playback` jumps to its end.
 

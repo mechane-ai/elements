@@ -5,15 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, CopyValue } from '../../core/src/index.ts';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
-import {
-  colors,
-  controls,
-  motion,
-  radii,
-  spacing,
-  syntaxColors,
-  typography,
-} from '../../foundations/src/tokens.stylex.ts';
+import { colors, controls, radii, spacing, syntaxColors, typography } from '../../foundations/src/tokens.stylex.ts';
 import { useScrollTabIndex } from '../../foundations/src/use-scroll-tab-index.ts';
 import { viewerStyles } from './viewer-styles.ts';
 import { Viewer } from './viewer.tsx';
@@ -111,9 +103,6 @@ const styles = stylex.create({
     height: 12,
     color: colors.muted,
     transform: { default: 'rotate(-90deg)', [stylex.when.ancestor('[aria-expanded="true"]')]: 'rotate(0deg)' },
-    transitionProperty: 'transform',
-    transitionDuration: { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    transitionTimingFunction: motion.easing,
   },
   panel: { paddingBottom: 0, overflowWrap: 'anywhere' },
   children: {

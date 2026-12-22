@@ -458,11 +458,7 @@ export function ContourPlot(props: ContourPlotProps): ReactNode {
                   />
                   <PlotClip box={box}>
                     {lines.map((line) => (
-                      <path
-                        key={line.id}
-                        d={line.d}
-                        {...stylex.props(chartStyles.mark, chartStyles.emphasis, styles.level(line.color))}
-                      />
+                      <path key={line.id} d={line.d} {...stylex.props(chartStyles.mark, styles.level(line.color))} />
                     ))}
                     {focusedLines.map((line) => (
                       <path

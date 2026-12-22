@@ -6,7 +6,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { conditions } from '../../foundations/src/constants.stylex.ts';
 import type { OpenStateProperties, ValueStateProperties } from '../../foundations/src/control-state.ts';
 import { mergeStyles } from '../../foundations/src/style-composition.ts';
-import { colors, controls, motion, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
+import { colors, controls, spacing, typography } from '../../foundations/src/tokens.stylex.ts';
 
 const styles = stylex.create({
   root: {
@@ -61,13 +61,7 @@ const styles = stylex.create({
     'fontWeight': typography.regularWeight,
     ':hover:not([data-disabled])': { color: { default: null, [conditions.hoverPointer]: colors.ink } },
   },
-  inlineIcon: {
-    width: 14,
-    height: 14,
-    transitionProperty: 'transform',
-    transitionDuration: { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    transitionTimingFunction: motion.easing,
-  },
+  inlineIcon: { width: 14, height: 14 },
   icon: {
     flexShrink: 0,
     width: controls.iconSize,

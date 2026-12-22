@@ -689,10 +689,7 @@ function BarChartContent({
 
                     if (composedBucket !== undefined) {
                       return (
-                        <g
-                          key={category.id}
-                          {...stylex.props(chartStyles.emphasis, isReceded(category.id) && chartStyles.receded)}
-                        >
+                        <g key={category.id} {...stylex.props(isReceded(category.id) && chartStyles.receded)}>
                           <CompositionBars
                             {...state}
                             bucket={composedBucket}

@@ -161,9 +161,6 @@ const styles = stylex.create({
     'borderWidth': 0,
     'borderRadius': 0,
     'backgroundColor': colors.canvas,
-    'transitionProperty': 'box-shadow, transform',
-    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    'transitionTimingFunction': motion.easing,
     ':hover': { boxShadow: `0 0 0 1px ${colors.ink}` },
   },
   pipVisualHovered: {

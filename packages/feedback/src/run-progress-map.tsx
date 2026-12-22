@@ -192,9 +192,6 @@ const styles = stylex.create({
     'backgroundColor': colors.surface,
     'color': colors.ink,
     'textDecoration': 'none',
-    'transitionProperty': 'border-color, background-color',
-    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    'transitionTimingFunction': motion.easing,
     'outlineStyle': 'none',
     ':focus-visible': {
       outlineWidth: controls.focusWidth,
@@ -275,9 +272,6 @@ const styles = stylex.create({
     'fontWeight': typography.mediumWeight,
     'fontVariantNumeric': 'tabular-nums',
     'overflow': 'hidden',
-    'transitionProperty': 'border-color, background-color',
-    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    'transitionTimingFunction': motion.easing,
     'outlineStyle': 'none',
     ':focus-visible': {
       outlineWidth: controls.focusWidth,
@@ -365,9 +359,6 @@ const styles = stylex.create({
     'color': colors.ink,
     'textDecoration': 'none',
     'boxSizing': 'border-box',
-    'transitionProperty': 'background-color',
-    'transitionDuration': { default: motion.duration, [conditions.reducedMotion]: '0ms' },
-    'transitionTimingFunction': motion.easing,
     'outlineStyle': 'none',
     ':focus-visible': {
       outlineWidth: controls.focusWidth,

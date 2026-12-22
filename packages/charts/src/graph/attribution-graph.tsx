@@ -610,7 +610,7 @@ export function AttributionGraph(props: AttributionGraphProps): ReactNode {
                 isInspected={inspected === node.id}
                 isSelected={selected === node.id}
               />
-              <g {...stylex.props(chartStyles.emphasis, labelEmphasis[emphasis], styles.exact)}>
+              <g {...stylex.props(labelEmphasis[emphasis], styles.exact)}>
                 <NodeLabel label={fitLabel(node.label, layout.labelWidth)} placed={placed} isUp={isUp} />
               </g>
               <circle cx={placed.x} cy={placed.y} r={HIT_RADIUS} {...stylex.props(styles.hit)} />
